@@ -14,6 +14,8 @@ public class AsyncConfig {
 
   public static final String FCM_EXECUTOR = "fcmTaskExecutor";
 
+  public static final String ALIMTALK_EXECUTOR = "alimTalkTaskExecutor";
+
   @Bean(name = FCM_EXECUTOR)
   public Executor fcmTaskExecutor() {
     ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
@@ -21,6 +23,19 @@ public class AsyncConfig {
     executor.setMaxPoolSize(16);
     executor.setQueueCapacity(1000);
     executor.setThreadNamePrefix("fcm-async-");
+    // 풀/큐 포화 시 호출 스레드가 직접 실행 — 알림 누락 방지
+    executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
+    executor.initialize();
+    return executor;
+  }
+
+  @Bean(name = ALIMTALK_EXECUTOR)
+  public Executor alimTalkTaskExecutor() {
+    ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+    executor.setCorePoolSize(4);
+    executor.setMaxPoolSize(8);
+    executor.setQueueCapacity(1000);
+    executor.setThreadNamePrefix("alimtalk-async-");
     // 풀/큐 포화 시 호출 스레드가 직접 실행 — 알림 누락 방지
     executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
     executor.initialize();

@@ -6,6 +6,7 @@ import com.zette.backend.domain.v1.contract.repository.ContractRepository;
 import com.zette.backend.domain.v1.coupon.entity.Coupon;
 import com.zette.backend.domain.v1.coupon.repository.CouponRepository;
 import com.zette.backend.domain.v1.coupon.service.CouponService;
+import com.zette.backend.domain.v1.notification.alimtalk.AlimTalkService;
 import com.zette.backend.domain.v1.notification.service.NotificationService;
 import com.zette.backend.domain.v1.payment.client.DanalPaymentClient;
 import com.zette.backend.domain.v1.payment.dto.pg.DanalCancelRequest;
@@ -80,6 +81,7 @@ public class PaymentService {
   private final CouponDiscountService couponDiscountService;
   private final CouponService couponService;
   private final NotificationService notificationService;
+  private final AlimTalkService alimTalkService;
   private final EncryptionService encryptionService;
   private final DanalPaymentClient danalPaymentClient;
   private final RefundRepository refundRepository;
@@ -318,6 +320,7 @@ public class PaymentService {
     }
 
     notificationService.sendPaymentSuccessNotification(payment);
+    alimTalkService.sendPaymentComplete(payment);
 
     return PaymentSuccessCallbackResponse.builder()
         .status("success")
@@ -345,6 +348,7 @@ public class PaymentService {
               payment.setStatus(PaymentStatus.FAILED);
               paymentRepository.save(payment);
               notificationService.sendPaymentFailNotification(payment);
+              alimTalkService.sendPaymentFail(payment);
             });
 
     return PaymentFailCallbackResponse.builder()
@@ -423,6 +427,9 @@ public class PaymentService {
     if (payment.getCoupon() != null) {
       couponService.revertConsumption(payment.getId());
     }
+
+    // 취소·환불 통합 알림톡 (자발적 취소는 전액 환불)
+    alimTalkService.sendPaymentCancelled(payment, refund.getRefundAmount());
 
     return PaymentCancelResponse.builder()
         .paymentId(payment.getId())
@@ -510,6 +517,9 @@ public class PaymentService {
       if (payment.getCoupon() != null) {
         couponService.revertConsumption(payment.getId());
       }
+
+      // 캡처된 결제를 관리자 환불한 경우에만 취소·환불 통합 알림톡 발송 (캡처 전 건은 금액 이동이 없어 미발송)
+      alimTalkService.sendPaymentCancelled(payment, refundAmount);
     }
 
     return PaymentCancelResponse.builder()
@@ -554,6 +564,8 @@ public class PaymentService {
     if (contract != null && contract.getStatus() == ContractStatus.TRANSFERRING) {
       contract.setStatus(ContractStatus.PAID);
     }
+
+    alimTalkService.sendTransferComplete(payment);
 
     Map<String, Object> result = new HashMap<>();
     result.put("paymentId", payment.getId());

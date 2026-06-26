@@ -15,6 +15,7 @@ import com.zette.backend.domain.v1.contract.entity.Contract.ReviewStage;
 import com.zette.backend.domain.v1.contract.entity.ContractFileVersion;
 import com.zette.backend.domain.v1.contract.repository.ContractFileVersionRepository;
 import com.zette.backend.domain.v1.contract.repository.ContractRepository;
+import com.zette.backend.domain.v1.notification.alimtalk.AlimTalkService;
 import com.zette.backend.domain.v1.notification.entity.Notification.NotificationType;
 import com.zette.backend.domain.v1.notification.service.NotificationService;
 import com.zette.backend.domain.v1.payment.entity.Payment;
@@ -25,6 +26,7 @@ import com.zette.backend.domain.v1.user.repository.UserRepository;
 import com.zette.backend.global.exception.CustomException;
 import com.zette.backend.global.exception.ErrorCode;
 import com.zette.backend.global.service.EncryptionService;
+import com.zette.backend.global.util.MaskingUtil;
 import com.zette.backend.global.util.OciUtil;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -53,6 +55,7 @@ public class ContractService {
   private final OciUtil ociUtil;
   private final EncryptionService encryptionService;
   private final NotificationService notificationService;
+  private final AlimTalkService alimTalkService;
   private final PreSettlementService preSettlementService;
 
   @Transactional
@@ -115,7 +118,19 @@ public class ContractService {
               .build());
     }
 
+    // E1 알림톡은 계좌가 실제로 '등록 확정'되는 시점(검수 통과 → REGISTERED)에 발송한다.
+    // 검수 탈락 가능성이 있는 DRAFT 생성 시점에는 보내지 않는다.
+
     return toDecryptedResponse(contract);
+  }
+
+  /** 임대인 계좌 등록·변경 확인(E1) 알림톡 발송. 계좌번호는 복호화 후 마스킹하여 전달한다. */
+  private void sendLandlordAccountAlimTalk(Contract contract, User user) {
+    String accountNumber = safeDecrypt(contract.getLandlordAccountNumber());
+    String bankName = contract.getLandlordBankName() != null ? contract.getLandlordBankName() : "";
+    String accountInfo =
+        (bankName.isBlank() ? "" : bankName + " ") + MaskingUtil.maskAccountNumber(accountNumber);
+    alimTalkService.sendLandlordAccountRegistered(user, contract.getLandlordName(), accountInfo);
   }
 
   /**
@@ -137,6 +152,8 @@ public class ContractService {
               if (c.getReviewStage() == ReviewStage.PENDING) {
                 c.setStatus(ContractStatus.REGISTERED);
                 c.setReviewStage(ReviewStage.AUTO_PASSED);
+                // E1. 임대인 계좌 등록 확정 알림톡
+                sendLandlordAccountAlimTalk(c, c.getUser());
               }
             });
   }
@@ -206,6 +223,8 @@ public class ContractService {
     if (mismatches.isEmpty() && !highRent) {
       c.setStatus(ContractStatus.REGISTERED);
       c.setReviewStage(ReviewStage.AUTO_PASSED);
+      // E1. 임대인 계좌 등록 확정 알림톡
+      sendLandlordAccountAlimTalk(c, c.getUser());
       return null;
     }
 
@@ -320,6 +339,9 @@ public class ContractService {
     contract.setReviewedAt(LocalDateTime.now());
     contract.setReviewedBy(adminId);
     contract.setReviewComment(comment);
+
+    // E1. 임대인 계좌 등록 확정 알림톡 (관리자 수동 승인 경로)
+    sendLandlordAccountAlimTalk(contract, contract.getUser());
 
     notificationService.createAndSendNotification(
         contract.getUser(),
@@ -487,6 +509,13 @@ public class ContractService {
       throw new CustomException(ErrorCode.CANNOT_MODIFY_EXPIRED_CONTRACT);
     }
 
+    // 변경 전 임대인 계좌 정보 스냅샷 (E1 알림톡: 실제 변경 시에만 발송하기 위함)
+    boolean wasRegistered = contract.getStatus() == ContractStatus.REGISTERED;
+    String oldAccount = safeDecrypt(contract.getLandlordAccountNumber());
+    String oldBankName = contract.getLandlordBankName();
+    String oldLandlordName = contract.getLandlordName();
+    String oldDepositorName = contract.getLandlordDepositorName();
+
     if (request.getTenantName() != null) {
       contract.setTenantName(request.getTenantName());
     }
@@ -596,7 +625,20 @@ public class ContractService {
       contract.setStatus(request.getStatus());
     }
 
+    boolean landlordAccountChanged =
+        !java.util.Objects.equals(oldAccount, safeDecrypt(contract.getLandlordAccountNumber()))
+            || !java.util.Objects.equals(oldBankName, contract.getLandlordBankName())
+            || !java.util.Objects.equals(oldLandlordName, contract.getLandlordName())
+            || !java.util.Objects.equals(oldDepositorName, contract.getLandlordDepositorName());
+
     contract = contractRepository.save(contract);
+
+    // E1. 이미 등록 완료된(REGISTERED) 계약의 임대인 계좌가 실제로 바뀐 경우에만 '변경 확인' 알림톡 발송.
+    // DRAFT/검수중 계약은 등록 확정 시점(REGISTERED 전이)에 발송되므로 여기서는 제외 → 중복 방지.
+    if (wasRegistered && landlordAccountChanged) {
+      sendLandlordAccountAlimTalk(contract, contract.getUser());
+    }
+
     return toDecryptedResponse(contract);
   }
 
