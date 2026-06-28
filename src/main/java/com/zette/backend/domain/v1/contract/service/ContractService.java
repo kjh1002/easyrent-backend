@@ -1,0 +1,754 @@
+package com.zette.backend.domain.v1.contract.service;
+
+import com.zette.backend.domain.v1.contract.dto.request.CreateContractRequest;
+import com.zette.backend.domain.v1.contract.dto.request.UpdateContractRequest;
+import com.zette.backend.domain.v1.contract.dto.response.ContractCancelResponse;
+import com.zette.backend.domain.v1.contract.dto.response.ContractFileViewUrlResponse;
+import com.zette.backend.domain.v1.contract.dto.response.ContractListResponse;
+import com.zette.backend.domain.v1.contract.dto.response.ContractPageResponse;
+import com.zette.backend.domain.v1.contract.dto.response.ContractResponse;
+import com.zette.backend.domain.v1.contract.dto.response.ContractUploadUrlResponse;
+import com.zette.backend.domain.v1.contract.entity.Contract;
+import com.zette.backend.domain.v1.contract.entity.Contract.ContractStatus;
+import com.zette.backend.domain.v1.contract.entity.Contract.PaymentType;
+import com.zette.backend.domain.v1.contract.entity.Contract.ReviewStage;
+import com.zette.backend.domain.v1.contract.entity.ContractFileVersion;
+import com.zette.backend.domain.v1.contract.repository.ContractFileVersionRepository;
+import com.zette.backend.domain.v1.contract.repository.ContractRepository;
+import com.zette.backend.domain.v1.notification.entity.Notification.NotificationType;
+import com.zette.backend.domain.v1.notification.service.NotificationService;
+import com.zette.backend.domain.v1.payment.entity.Payment;
+import com.zette.backend.domain.v1.payment.repository.PaymentRepository;
+import com.zette.backend.domain.v1.payment.service.PreSettlementService;
+import com.zette.backend.domain.v1.user.entity.User;
+import com.zette.backend.domain.v1.user.repository.UserRepository;
+import com.zette.backend.global.exception.CustomException;
+import com.zette.backend.global.exception.ErrorCode;
+import com.zette.backend.global.service.EncryptionService;
+import com.zette.backend.global.util.OciUtil;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class ContractService {
+
+  private final ContractRepository contractRepository;
+  private final ContractFileVersionRepository contractFileVersionRepository;
+  private final UserRepository userRepository;
+  private final PaymentRepository paymentRepository;
+  private final OciUtil ociUtil;
+  private final EncryptionService encryptionService;
+  private final NotificationService notificationService;
+  private final PreSettlementService preSettlementService;
+
+  @Transactional
+  public ContractResponse create(Long userId, CreateContractRequest request) {
+    User user =
+        userRepository
+            .findByIdAndDeletedFalse(userId)
+            .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
+
+    validatePaymentDay(request.getPaymentType(), request.getPaymentDay());
+
+    Contract contract =
+        Contract.builder()
+            .user(user)
+            .tenantName(request.getTenantName())
+            .landlordName(request.getLandlordName())
+            .landlordPhone(request.getLandlordPhone())
+            .landlordBankName(request.getLandlordBankName())
+            .landlordAccountNumber(encryptionService.encrypt(request.getLandlordAccountNumber()))
+            .landlordDepositorName(request.getLandlordDepositorName())
+            .propertyAddress(request.getPropertyAddress())
+            .propertyAddressAlias(request.getPropertyAddressAlias())
+            .isCorporate(request.getIsCorporate() != null ? request.getIsCorporate() : false)
+            .propertyType(request.getPropertyType())
+            .rentAmount(request.getRentAmount())
+            .managementFee(request.getManagementFee())
+            .contractRentAmount(request.getContractRentAmount())
+            .isExtended(request.getIsExtended() != null ? request.getIsExtended() : false)
+            .paymentType(request.getPaymentType())
+            .paymentDay(request.getPaymentDay())
+            .contractFileUrl(request.getContractFileUrl())
+            .extensionFileUrl(request.getExtensionFileUrl())
+            .businessFileUrl(request.getBusinessFileUrl())
+            .build();
+
+    // 신규 계약은 분석 완료 전까지 DRAFT. 비동기 분석 워커가 성공 시 REGISTERED 로 전이.
+    contract.setStatus(ContractStatus.DRAFT);
+
+    String detail = request.getPropertyAddressDetail();
+    contract.setPropertyAddressDetail(detail != null && !detail.isBlank() ? detail : null);
+
+    if (request.getPaymentType() == PaymentType.ONE_TIME) {
+      if (request.getOneTimePaymentDate() != null) {
+        contract.setNextPaymentDate(request.getOneTimePaymentDate());
+      } else {
+        contract.setNextPaymentDate(LocalDate.now());
+      }
+    } else {
+      contract.setNextPaymentDate(calculateNextPaymentDate(contract));
+    }
+
+    contract = contractRepository.save(contract);
+
+    if (request.getContractFileUrl() != null && !request.getContractFileUrl().isBlank()) {
+      contractFileVersionRepository.save(
+          ContractFileVersion.builder()
+              .contract(contract)
+              .fileUrl(request.getContractFileUrl())
+              .versionNumber(1)
+              .build());
+    }
+
+    return toDecryptedResponse(contract);
+  }
+
+  /**
+   * 비동기 분석 워커가 Gemini 자동 검수 통과 시 호출. reviewStage=PENDING 인 계약을 REGISTERED / AUTO_PASSED 로
+   * 전이(status 는 DRAFT/REVIEW_PENDING 무관). 다른 단계(이미 사람/AI 검수 처리됨 등)는 멱등 no-op.
+   */
+  @Transactional
+  public void markActiveAfterAnalysis(Long contractId) {
+    if (contractId == null) {
+      return;
+    }
+    contractRepository
+        .findByIdAndDeletedFalse(contractId)
+        .ifPresent(
+            c -> {
+              // reviewStage==PENDING 이 "AI 미완료 + 수동조치 전"을 유일하게 식별한다.
+              // 프론트가 제출 시 status 를 REVIEW_PENDING 으로 먼저 바꿔도 워커가 전이를 끝낼 수 있도록
+              // status(DRAFT/REVIEW_PENDING) 는 가드에서 제외하고 reviewStage 만 본다.
+              if (c.getReviewStage() == ReviewStage.PENDING) {
+                c.setStatus(ContractStatus.REGISTERED);
+                c.setReviewStage(ReviewStage.AUTO_PASSED);
+              }
+            });
+  }
+
+  /**
+   * 비동기 분석 워커가 Gemini 자동 검수 실패 시 호출. status=REVIEW_PENDING 로 바꿔 관리자 수동 검수 큐로 진입시킨다. 사용자에게는 "검수 중"
+   * 알림 발송.
+   */
+  @Transactional
+  public void markPendingManualReview(Long contractId, String aiFailReason) {
+    if (contractId == null) {
+      return;
+    }
+    contractRepository
+        .findByIdAndDeletedFalse(contractId)
+        .ifPresent(
+            c -> {
+              if (c.getReviewStage() != ReviewStage.PENDING) {
+                return;
+              }
+              c.setStatus(ContractStatus.REVIEW_PENDING);
+              c.setReviewStage(ReviewStage.AUTO_FAILED);
+              c.setAiFailReason(aiFailReason);
+
+              notificationService.createAndSendNotification(
+                  c.getUser(),
+                  NotificationType.CONTRACT_REVIEW,
+                  "계약서를 추가로 확인하고 있어요",
+                  "AI가 확인하기 어려운 부분이 있어 관리자가 직접 검수 중이에요. 잠시만 기다려주세요.",
+                  c.getId(),
+                  "CONTRACT");
+            });
+  }
+
+  /**
+   * 사용자 입력값 ↔ AI가 계약서에서 추출한 값을 대조해 자동 검수를 판정한다. 임대인/임차인명·월세금액·계좌번호·주소가 모두 일치하면 AUTO_PASSED,
+   * 하나라도 불일치(또는 문서에서 못 읽음)면 AUTO_FAILED → 관리자 수동 검수 큐로 보낸다. reviewStage=PENDING 인 계약만 처리(멱등).
+   */
+  @Transactional
+  public void reviewAgainstDocument(Long contractId, GeminiOcrService.ExtractedLeaseFields ai) {
+    if (contractId == null || ai == null) {
+      return;
+    }
+    contractRepository
+        .findByIdAndDeletedFalse(contractId)
+        .ifPresent(
+            c -> {
+              // reviewStage==PENDING 만으로 멱등성을 보장한다(프론트가 status 를 REVIEW_PENDING 으로
+              // 먼저 바꾼 경우에도 자동 대조가 정상 동작하도록 status 가드는 제거). [[stuck-pending bug fix]]
+              if (c.getReviewStage() != ReviewStage.PENDING) {
+                return;
+              }
+              java.util.List<String> mismatches = new java.util.ArrayList<>();
+              if (!nameMatches(c.getLandlordName(), ai.landlordName())) mismatches.add("임대인명");
+              if (!nameMatches(c.getTenantName(), ai.tenantName())) mismatches.add("임차인명");
+              if (!amountMatches(c.getRentAmount(), ai.monthlyRent())) mismatches.add("월세금액");
+              if (!accountMatches(
+                  safeDecrypt(c.getLandlordAccountNumber()), ai.landlordAccountNumber()))
+                mismatches.add("계좌번호");
+              if (!addressMatches(fullAddress(c), ai.propertyAddress())) mismatches.add("주소");
+
+              if (mismatches.isEmpty()) {
+                c.setStatus(ContractStatus.REGISTERED);
+                c.setReviewStage(ReviewStage.AUTO_PASSED);
+              } else {
+                c.setStatus(ContractStatus.REVIEW_PENDING);
+                c.setReviewStage(ReviewStage.AUTO_FAILED);
+                c.setAiFailReason("입력값과 계약서 내용이 일치하지 않습니다: " + String.join(", ", mismatches));
+                notificationService.createAndSendNotification(
+                    c.getUser(),
+                    NotificationType.CONTRACT_REVIEW,
+                    "계약서를 추가로 확인하고 있어요",
+                    "입력하신 정보와 계약서 내용을 대조 중이에요. 관리자가 직접 확인하고 있으니 잠시만 기다려주세요.",
+                    c.getId(),
+                    "CONTRACT");
+              }
+            });
+  }
+
+  /** 공백 제거 + 소문자화 정규화. */
+  private static String norm(String s) {
+    return s == null ? "" : s.replaceAll("\\s+", "").toLowerCase();
+  }
+
+  /** 이름 일치: 정규화 후 동일 (AI가 못 읽어 빈 값이면 불일치 처리). */
+  private static boolean nameMatches(String stored, String ai) {
+    String a = norm(stored);
+    return !a.isEmpty() && a.equals(norm(ai));
+  }
+
+  /** 금액 일치: 정수 동일. */
+  private static boolean amountMatches(java.math.BigDecimal stored, long ai) {
+    return stored == null ? ai == 0 : stored.longValue() == ai;
+  }
+
+  /** 계좌 일치: 숫자만 추출해 동일 (하이픈 등 무시). */
+  private static boolean accountMatches(String stored, String ai) {
+    String a = stored == null ? "" : stored.replaceAll("[^0-9]", "");
+    String b = ai == null ? "" : ai.replaceAll("[^0-9]", "");
+    return !a.isEmpty() && a.equals(b);
+  }
+
+  /**
+   * 주소 일치: 정규화 후 동일/포함이면 일치. 지번↔도로명 표기 차이를 보정하기 위해, 공통 "법정동(…동)" 과 "호수(…호)" 를 모두 공유하면 같은 곳으로 본다(예:
+   * "보국문로8길 80 (정릉동) 403호" ↔ "정릉동 226-25 403호").
+   */
+  private static boolean addressMatches(String stored, String ai) {
+    if (norm(stored).isEmpty() || norm(ai).isEmpty()) return false;
+    String a = norm(stored);
+    String b = norm(ai);
+    if (a.equals(b) || a.contains(b) || b.contains(a)) return true;
+    java.util.Set<String> dong = suffixTokens(stored, "동");
+    dong.retainAll(suffixTokens(ai, "동"));
+    java.util.Set<String> ho = suffixTokens(stored, "호");
+    ho.retainAll(suffixTokens(ai, "호"));
+    return !dong.isEmpty() && !ho.isEmpty();
+  }
+
+  /**
+   * 문자열에서 "{글자/숫자}+{접미}" 토큰(예: 정릉동, 403호) 집합 추출. 구분자(공백/괄호/쉼표 등)를 공백으로 바꿔 토큰 경계를 살린 뒤 추출하므로
+   * "성북구정릉동"처럼 greedy 하게 붙지 않는다.
+   */
+  private static java.util.Set<String> suffixTokens(String s, String suffix) {
+    java.util.Set<String> out = new java.util.HashSet<>();
+    if (s == null) return out;
+    String spaced = s.replaceAll("[^가-힣0-9]+", " ");
+    java.util.regex.Matcher m =
+        java.util.regex.Pattern.compile("([가-힣0-9]+" + suffix + ")").matcher(spaced);
+    while (m.find()) out.add(m.group(1));
+    return out;
+  }
+
+  private static String fullAddress(Contract c) {
+    String base = c.getPropertyAddress();
+    if (base == null) return "";
+    String detail = c.getPropertyAddressDetail();
+    return (detail == null || detail.isBlank()) ? base : base + " " + detail;
+  }
+
+  private String safeDecrypt(String encrypted) {
+    if (encrypted == null || encrypted.isBlank()) return "";
+    try {
+      return encryptionService.decrypt(encrypted);
+    } catch (Exception e) {
+      return encrypted;
+    }
+  }
+
+  /**
+   * 관리자가 수동 검수에서 승인. AUTO_FAILED 상태인 계약만 처리. status=REGISTERED + reviewStage=MANUAL_APPROVED.
+   *
+   * @return 처리된 계약
+   */
+  @Transactional
+  public Contract approveManualReview(Long contractId, Long adminId, String comment) {
+    Contract contract =
+        contractRepository
+            .findByIdAndDeletedFalse(contractId)
+            .orElseThrow(() -> new CustomException(ErrorCode.CONTRACT_NOT_FOUND));
+
+    if (contract.getReviewStage() != ReviewStage.AUTO_FAILED) {
+      throw new CustomException(ErrorCode.INVALID_CONTRACT_REVIEW_STATE);
+    }
+
+    contract.setStatus(ContractStatus.REGISTERED);
+    contract.setReviewStage(ReviewStage.MANUAL_APPROVED);
+    contract.setReviewedAt(LocalDateTime.now());
+    contract.setReviewedBy(adminId);
+    contract.setReviewComment(comment);
+
+    notificationService.createAndSendNotification(
+        contract.getUser(),
+        NotificationType.CONTRACT_REVIEW,
+        "계약서 검수가 완료되었어요",
+        "관리자 검수가 승인되어 계약이 활성화되었어요.",
+        contract.getId(),
+        "CONTRACT");
+
+    return contract;
+  }
+
+  /**
+   * 관리자가 수동 검수에서 반려. AUTO_FAILED 상태인 계약만 처리. status=CANCELLED + reviewStage=MANUAL_REJECTED, 사유 필수.
+   *
+   * @return 처리된 계약
+   */
+  @Transactional
+  public Contract rejectManualReview(Long contractId, Long adminId, String reason) {
+    if (reason == null || reason.isBlank()) {
+      throw new CustomException(ErrorCode.INVALID_INPUT);
+    }
+    Contract contract =
+        contractRepository
+            .findByIdAndDeletedFalse(contractId)
+            .orElseThrow(() -> new CustomException(ErrorCode.CONTRACT_NOT_FOUND));
+
+    if (contract.getReviewStage() != ReviewStage.AUTO_FAILED) {
+      throw new CustomException(ErrorCode.INVALID_CONTRACT_REVIEW_STATE);
+    }
+
+    LocalDateTime now = LocalDateTime.now();
+    contract.setStatus(ContractStatus.CANCELLED);
+    contract.setReviewStage(ReviewStage.MANUAL_REJECTED);
+    contract.setReviewedAt(now);
+    contract.setReviewedBy(adminId);
+    contract.setReviewComment(reason);
+    contract.setCancelledAt(now);
+
+    notificationService.createAndSendNotification(
+        contract.getUser(),
+        NotificationType.CONTRACT_REVIEW,
+        "계약서가 반려되었어요",
+        "사유: " + reason,
+        contract.getId(),
+        "CONTRACT");
+
+    return contract;
+  }
+
+  /**
+   * nextPaymentDate 가 today 인 SCHEDULED 계약을 TRANSFERRING 으로 전이.
+   *
+   * @return 전이된 계약 수
+   */
+  @Transactional
+  public int markDuePaymentsAsTransferring(LocalDate today) {
+    List<Contract> due =
+        contractRepository.findByStatusAndNextPaymentDateAndDeletedFalse(
+            ContractStatus.SCHEDULED, today);
+    for (Contract c : due) {
+      c.setStatus(ContractStatus.TRANSFERRING);
+    }
+    return due.size();
+  }
+
+  /**
+   * nextPaymentDate 가 today 이전인 PAID 계약을 REGISTERED 로 복귀시키고 nextPaymentDate 를 다음 사이클로 갱신.
+   * RECURRING/ONE_TIME 모두 동일 적용 — ONE_TIME 도 결제 자동화만 안 할 뿐 계약 사이클은 계속 굴린다.
+   *
+   * @return 전이된 계약 수
+   */
+  @Transactional
+  public int restorePaidToRegistered(LocalDate today) {
+    List<Contract> completed =
+        contractRepository.findByStatusAndNextPaymentDateBeforeAndDeletedFalse(
+            ContractStatus.PAID, today);
+    for (Contract c : completed) {
+      c.setStatus(ContractStatus.REGISTERED);
+      c.setNextPaymentDate(calculateNextPaymentDate(c));
+    }
+    return completed.size();
+  }
+
+  /**
+   * 결제 미진입 상태(REGISTERED/REVIEW_PENDING) 계약 중 nextPaymentDate 가 today 이전인 건을 다음 사이클로 갱신. 상태는 그대로
+   * 유지. RECURRING/ONE_TIME 모두 동일 적용. DRAFT 는 {@code DraftCleanupScheduler} 가 24h 후 정리하므로 본 메서드 대상이
+   * 아니다.
+   *
+   * @return 갱신된 계약 수
+   */
+  @Transactional
+  public int rollForwardOverduePrePayment(LocalDate today) {
+    int count = 0;
+    for (ContractStatus status :
+        List.of(ContractStatus.REGISTERED, ContractStatus.REVIEW_PENDING)) {
+      List<Contract> overdue =
+          contractRepository.findByStatusAndNextPaymentDateBeforeAndDeletedFalse(status, today);
+      for (Contract c : overdue) {
+        c.setNextPaymentDate(calculateNextPaymentDate(c));
+        count++;
+      }
+    }
+    return count;
+  }
+
+  public ContractPageResponse getContracts(Long userId, ContractStatus status, int page, int size) {
+    Pageable pageable = PageRequest.of(page, size);
+    Page<Contract> contractPage =
+        contractRepository.findByUserIdAndStatus(userId, status, pageable);
+
+    List<Long> contractIds = contractPage.getContent().stream().map(Contract::getId).toList();
+    Map<Long, Long> latestPaymentIdByContract =
+        contractIds.isEmpty()
+            ? Collections.emptyMap()
+            : paymentRepository.findLatestPaymentIdsByContractIds(contractIds).stream()
+                .collect(Collectors.toMap(row -> (Long) row[0], row -> (Long) row[1]));
+
+    List<ContractListResponse> contracts =
+        contractPage.getContent().stream()
+            .map(c -> ContractListResponse.from(c, latestPaymentIdByContract.get(c.getId())))
+            .toList();
+
+    return ContractPageResponse.builder()
+        .feeRate(2.5)
+        .contracts(contracts)
+        .totalPages(contractPage.getTotalPages())
+        .totalElements(contractPage.getTotalElements())
+        .currentPage(contractPage.getNumber())
+        .build();
+  }
+
+  public ContractResponse getContract(Long userId, Long contractId) {
+    Contract contract =
+        contractRepository
+            .findByIdAndUserIdAndDeletedFalse(contractId, userId)
+            .orElseThrow(() -> new CustomException(ErrorCode.CONTRACT_NOT_FOUND));
+    ContractResponse response = toDecryptedResponse(contract);
+    applyPreSettlement(response, contract);
+    return response;
+  }
+
+  /** 선정산(당일/주말·공휴일·연휴 결제) 판정 결과를 응답에 채운다. */
+  private void applyPreSettlement(ContractResponse response, Contract contract) {
+    PreSettlementService.PreSettlementInfo info =
+        preSettlementService.evaluate(LocalDate.now(), contract.getNextPaymentDate());
+    response.setIsPreSettlement(info.applicable());
+    response.setPreSettlementType(info.type() != null ? info.type().name() : null);
+    response.setPreSettlementFeeRate(preSettlementService.feeRatePercent());
+    response.setPreSettlementFee(
+        info.applicable()
+            ? preSettlementService.calculateFee(
+                contract.getRentAmount(), contract.getManagementFee())
+            : BigDecimal.ZERO);
+  }
+
+  @Transactional
+  public ContractResponse update(Long userId, Long contractId, UpdateContractRequest request) {
+    Contract contract =
+        contractRepository
+            .findByIdAndUserIdAndDeletedFalse(contractId, userId)
+            .orElseThrow(() -> new CustomException(ErrorCode.CONTRACT_NOT_FOUND));
+
+    if (contract.getStatus() == ContractStatus.CANCELLED) {
+      throw new CustomException(ErrorCode.CANNOT_MODIFY_EXPIRED_CONTRACT);
+    }
+
+    if (request.getTenantName() != null) {
+      contract.setTenantName(request.getTenantName());
+    }
+    if (request.getLandlordName() != null) {
+      contract.setLandlordName(request.getLandlordName());
+    }
+    if (request.getLandlordPhone() != null) {
+      contract.setLandlordPhone(request.getLandlordPhone());
+    }
+    if (request.getLandlordBankName() != null) {
+      contract.setLandlordBankName(request.getLandlordBankName());
+    }
+    if (request.getLandlordAccountNumber() != null) {
+      contract.setLandlordAccountNumber(
+          encryptionService.encrypt(request.getLandlordAccountNumber()));
+    }
+    if (request.getLandlordDepositorName() != null) {
+      contract.setLandlordDepositorName(request.getLandlordDepositorName());
+    }
+    if (request.getPropertyAddress() != null) {
+      contract.setPropertyAddress(request.getPropertyAddress());
+    }
+    if (request.getPropertyAddressDetail() != null) {
+      contract.setPropertyAddressDetail(
+          request.getPropertyAddressDetail().isBlank() ? null : request.getPropertyAddressDetail());
+    }
+    if (request.getPropertyAddressAlias() != null) {
+      contract.setPropertyAddressAlias(request.getPropertyAddressAlias());
+    }
+    if (request.getIsCorporate() != null) {
+      contract.setIsCorporate(request.getIsCorporate());
+    }
+    if (request.getPropertyType() != null) {
+      contract.setPropertyType(request.getPropertyType());
+    }
+    if (request.getRentAmount() != null) {
+      contract.setRentAmount(request.getRentAmount());
+    }
+    if (request.getManagementFee() != null) {
+      contract.setManagementFee(request.getManagementFee());
+    }
+    if (request.getContractRentAmount() != null) {
+      contract.setContractRentAmount(request.getContractRentAmount());
+    }
+    if (request.getIsExtended() != null) {
+      contract.setIsExtended(request.getIsExtended());
+    }
+    if (request.getAutoRenewal() != null) {
+      contract.setAutoRenewal(request.getAutoRenewal());
+    }
+    if (request.getPaymentType() != null) {
+      contract.setPaymentType(request.getPaymentType());
+    }
+    if (request.getPaymentDay() != null) {
+      validatePaymentDay(contract.getPaymentType(), request.getPaymentDay());
+      contract.setPaymentDay(request.getPaymentDay());
+      if (contract.getPaymentType() == PaymentType.RECURRING) {
+        contract.setNextPaymentDate(calculateNextPaymentDate(contract));
+      }
+    }
+    // ONE_TIME 결제일 처리
+    if (request.getOneTimePaymentDate() != null) {
+      contract.setNextPaymentDate(request.getOneTimePaymentDate());
+    } else if (request.getPaymentType() == PaymentType.ONE_TIME
+        && request.getOneTimePaymentDate() == null
+        && request.getPaymentDay() != null) {
+      // paymentDay만 보내고 oneTimePaymentDate가 없으면 paymentDay 기반으로 설정
+      LocalDate now = LocalDate.now();
+      LocalDate next = now.withDayOfMonth(Math.min(request.getPaymentDay(), now.lengthOfMonth()));
+      if (next.isBefore(now) || next.isEqual(now)) {
+        next = next.plusMonths(1);
+      }
+      contract.setNextPaymentDate(next);
+    }
+
+    boolean needsReVerification = false;
+
+    if (isFileChanged(request.getContractFileUrl(), contract.getContractFileUrl())) {
+      int nextVersion =
+          contractFileVersionRepository.findMaxVersionNumberByContractId(contractId).orElse(0) + 1;
+      contractFileVersionRepository.save(
+          ContractFileVersion.builder()
+              .contract(contract)
+              .fileUrl(request.getContractFileUrl())
+              .versionNumber(nextVersion)
+              .build());
+      contract.setContractFileUrl(request.getContractFileUrl());
+      needsReVerification = true;
+    }
+
+    if (isFileChanged(request.getExtensionFileUrl(), contract.getExtensionFileUrl())) {
+      contract.setExtensionFileUrl(request.getExtensionFileUrl());
+      needsReVerification = true;
+    }
+
+    if (isFileChanged(request.getBusinessFileUrl(), contract.getBusinessFileUrl())) {
+      contract.setBusinessFileUrl(request.getBusinessFileUrl());
+      needsReVerification = true;
+    }
+
+    if (needsReVerification) {
+      contract.setStatus(ContractStatus.DRAFT);
+    }
+
+    // 프론트에서 검증 완료 후 명시적으로 상태 변경 요청 시 반영
+    if (request.getStatus() != null) {
+      contract.setStatus(request.getStatus());
+    }
+
+    contract = contractRepository.save(contract);
+    return toDecryptedResponse(contract);
+  }
+
+  /**
+   * 사용자 DELETE 요청 진입점. 현재 상태에 따라 두 흐름으로 분기한다:
+   *
+   * <ul>
+   *   <li>SCHEDULED → 결제 취소 (status = CANCELLED, deleted = true). PG 결제는 완료됐고 관리자 송금은 아직이라 회수 가능한
+   *       정상 결제 취소 창.
+   *   <li>DRAFT / REGISTERED → 등록 내역 삭제 (deleted = true, 상태 미변경). 결제 자체가 진행되지 않은 단계라 "취소할 결제" 가 없어
+   *       CANCELLED 로 흘리지 않는다.
+   *   <li>그 외 (TRANSFERRING / PAID / CANCELLED) → {@code CONTRACT_NOT_DELETABLE}. 송금이 이미 진행 중이거나
+   *       완료된 상태는 사용자 단독으로 되돌릴 수 없다.
+   * </ul>
+   *
+   * <p>CANCELLED 와 "등록 내역 삭제" 는 도메인상 다른 개념이다 (계약 상태 재설계 문서 §2 참조). 본 메서드는 단일 HTTP DELETE 엔드포인트가 두
+   * 흐름을 모두 받아 처리하도록 dispatch 역할을 한다.
+   */
+  @Transactional
+  public ContractCancelResponse delete(Long userId, Long contractId) {
+    Contract contract =
+        contractRepository
+            .findByIdAndUserIdAndDeletedFalse(contractId, userId)
+            .orElseThrow(() -> new CustomException(ErrorCode.CONTRACT_NOT_FOUND));
+
+    ContractStatus status = contract.getStatus();
+    if (status == ContractStatus.SCHEDULED) {
+      return cancelPayment(contract, userId);
+    }
+    if (status == ContractStatus.DRAFT || status == ContractStatus.REGISTERED) {
+      return deleteRegistration(contract);
+    }
+    throw new CustomException(ErrorCode.CONTRACT_NOT_DELETABLE);
+  }
+
+  private ContractCancelResponse cancelPayment(Contract contract, Long userId) {
+    Long contractId = contract.getId();
+    List<Payment> pendingPayments =
+        paymentRepository.findByUserIdAndStatus(userId, Payment.PaymentStatus.PENDING);
+    boolean hasPendingForContract =
+        pendingPayments.stream().anyMatch(p -> p.getContract().getId().equals(contractId));
+    if (hasPendingForContract) {
+      throw new CustomException(ErrorCode.PENDING_PAYMENT_EXISTS);
+    }
+
+    LocalDateTime now = LocalDateTime.now();
+    contract.setStatus(ContractStatus.CANCELLED);
+    contract.setCancelledAt(now);
+    contract.setDeleted(true);
+    contractRepository.save(contract);
+
+    paymentRepository
+        .findActiveCycleByContractId(contractId)
+        .ifPresent(
+            payment -> {
+              payment.setCancelledAt(now);
+              paymentRepository.save(payment);
+            });
+
+    return ContractCancelResponse.builder()
+        .message("결제가 취소되었습니다.")
+        .contractId(contractId)
+        .status(ContractStatus.CANCELLED)
+        .cancelledAt(now)
+        .build();
+  }
+
+  private ContractCancelResponse deleteRegistration(Contract contract) {
+    LocalDateTime now = LocalDateTime.now();
+    contract.setDeleted(true);
+    contractRepository.save(contract);
+
+    return ContractCancelResponse.builder()
+        .message("등록 내역이 삭제되었습니다.")
+        .contractId(contract.getId())
+        .status(contract.getStatus())
+        .cancelledAt(now)
+        .build();
+  }
+
+  public ContractUploadUrlResponse createUploadUrl(Long userId, String fileName) {
+    User user =
+        userRepository
+            .findByIdAndDeletedFalse(userId)
+            .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
+    var result = ociUtil.createContractUploadUrl(userId, user.getProviderId(), fileName);
+    return ContractUploadUrlResponse.builder()
+        .uploadUrl(result.uploadUrl())
+        .fileUrl(result.fileUrl())
+        .viewUrl(result.viewUrl())
+        .objectName(result.objectName())
+        .expiresAt(result.expiresAt())
+        .build();
+  }
+
+  /**
+   * 계약서/연장서/사업자등록증 파일 조회용 Presigned URL 발급.
+   *
+   * @param type lease(기본), extension, business
+   */
+  public ContractFileViewUrlResponse getContractFileViewUrl(
+      Long userId, Long contractId, String type) {
+    Contract contract =
+        contractRepository
+            .findByIdAndUserIdAndDeletedFalse(contractId, userId)
+            .orElseThrow(() -> new CustomException(ErrorCode.CONTRACT_NOT_FOUND));
+
+    String fileUrl = null;
+    if ("extension".equalsIgnoreCase(type)) {
+      fileUrl = contract.getExtensionFileUrl();
+    } else if ("business".equalsIgnoreCase(type)) {
+      fileUrl = contract.getBusinessFileUrl();
+    } else {
+      fileUrl = contract.getContractFileUrl();
+    }
+
+    if (fileUrl == null || fileUrl.isBlank()) {
+      throw new CustomException(ErrorCode.RESOURCE_NOT_FOUND);
+    }
+    String viewUrl = ociUtil.createContractReadUrl(fileUrl);
+    if (viewUrl == null) {
+      throw new CustomException(ErrorCode.INTERNAL_SERVER_ERROR);
+    }
+    Date expiresAt = new Date(System.currentTimeMillis() + 3600 * 1000L);
+    return ContractFileViewUrlResponse.builder().viewUrl(viewUrl).expiresAt(expiresAt).build();
+  }
+
+  /** 계좌번호를 복호화하여 ContractResponse를 생성 */
+  private ContractResponse toDecryptedResponse(Contract contract) {
+    ContractResponse response = ContractResponse.from(contract);
+    response.setLandlordAccountNumber(
+        encryptionService.decrypt(contract.getLandlordAccountNumber()));
+    return response;
+  }
+
+  /** 파일 URL이 새로 지정되었고 기존 값과 다른 경우 true */
+  private boolean isFileChanged(String newUrl, String currentUrl) {
+    return newUrl != null && !newUrl.isBlank() && !newUrl.equals(currentUrl);
+  }
+
+  private void validatePaymentDay(PaymentType paymentType, Integer paymentDay) {
+    if (paymentType == PaymentType.RECURRING
+        && (paymentDay == null || paymentDay < 1 || paymentDay > 28)) {
+      throw new CustomException(ErrorCode.INVALID_PAYMENT_DAY);
+    }
+  }
+
+  /**
+   * 다음 사이클의 nextPaymentDate 계산. anchor 일자는 contract.paymentDay 우선, 없으면 현재 nextPaymentDate 의 일자. 월
+   * 말일을 초과하면 해당 월 말일로 보정. 오늘 이후 가장 가까운 anchor 일자를 반환.
+   */
+  private LocalDate calculateNextPaymentDate(Contract contract) {
+    Integer anchorDay = contract.getPaymentDay();
+    if (anchorDay == null && contract.getNextPaymentDate() != null) {
+      anchorDay = contract.getNextPaymentDate().getDayOfMonth();
+    }
+    if (anchorDay == null) {
+      return null;
+    }
+    LocalDate now = LocalDate.now();
+    YearMonth currentMonth = YearMonth.from(now);
+    LocalDate nextDate = currentMonth.atDay(Math.min(anchorDay, currentMonth.lengthOfMonth()));
+    if (!nextDate.isAfter(now)) {
+      YearMonth nextMonth = currentMonth.plusMonths(1);
+      nextDate = nextMonth.atDay(Math.min(anchorDay, nextMonth.lengthOfMonth()));
+    }
+    return nextDate;
+  }
+}

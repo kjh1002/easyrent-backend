@@ -1,0 +1,221 @@
+package com.zette.backend.domain.v1.contract.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zette.backend.domain.v1.contract.entity.AnalysisJob;
+import com.zette.backend.domain.v1.contract.entity.AnalysisJobStatus;
+import com.zette.backend.domain.v1.contract.service.AnalysisQueuePublisher.QueuePayload;
+import com.zette.backend.domain.v1.contract.service.GeminiOcrService.AnalysisResult;
+import com.zette.backend.global.exception.CustomException;
+import com.zette.backend.global.exception.ErrorCode;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
+import java.util.Base64;
+import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.stereotype.Component;
+
+/**
+ * Redis List 큐를 BRPOP 으로 소비하는 비동기 분석 워커.
+ *
+ * <p>실패 정책:
+ *
+ * <ul>
+ *   <li>429 (레이트리미트) : 같은 워커에서 백오프 후 재시도 (최대 N회)
+ *   <li>그 외 예외 : FAILED 마킹
+ * </ul>
+ */
+@Slf4j
+@Component
+public class AnalysisJobWorker {
+
+  @Value("${analysis.worker.thread-count:8}")
+  private int threadCount;
+
+  @Value("${analysis.worker.poll-timeout-ms:5000}")
+  private long pollTimeoutMs;
+
+  @Value("${analysis.worker.max-attempts:5}")
+  private int maxAttempts;
+
+  @Value("${analysis.worker.rate-limit-backoff-ms:2000}")
+  private long rateLimitBackoffMs;
+
+  private final RedisTemplate<String, String> redisTemplate;
+  private final ObjectMapper objectMapper;
+  private final AnalysisJobService jobService;
+  private final GeminiOcrService geminiOcrService;
+  private final ContractService contractService;
+
+  private final java.util.List<Thread> workers = new java.util.ArrayList<>();
+  private volatile boolean running = false;
+
+  public AnalysisJobWorker(
+      RedisTemplate<String, String> redisTemplate,
+      ObjectMapper objectMapper,
+      AnalysisJobService jobService,
+      GeminiOcrService geminiOcrService,
+      ContractService contractService) {
+    this.redisTemplate = redisTemplate;
+    this.objectMapper = objectMapper;
+    this.jobService = jobService;
+    this.geminiOcrService = geminiOcrService;
+    this.contractService = contractService;
+  }
+
+  @PostConstruct
+  void start() {
+    running = true;
+    for (int i = 0; i < threadCount; i++) {
+      Thread t = new Thread(this::loop, "analysis-worker-" + i);
+      t.setDaemon(true);
+      t.start();
+      workers.add(t);
+    }
+    log.info("[AnalysisJobWorker] {} 개 워커 스레드 시작", threadCount);
+  }
+
+  @PreDestroy
+  void stop() {
+    running = false;
+    for (Thread t : workers) {
+      t.interrupt();
+    }
+    log.info("[AnalysisJobWorker] 워커 종료 신호 전달");
+  }
+
+  private void loop() {
+    while (running) {
+      try {
+        String payload =
+            redisTemplate
+                .opsForList()
+                .rightPop(AnalysisQueuePublisher.QUEUE_KEY, pollTimeoutMs, TimeUnit.MILLISECONDS);
+        if (payload != null) {
+          process(payload);
+        }
+      } catch (Exception e) {
+        if (!running) {
+          return;
+        }
+        log.error("[AnalysisJobWorker] 폴링 오류: {}", e.getMessage(), e);
+        sleepQuiet(1000);
+      }
+    }
+  }
+
+  private void process(String payloadJson) {
+    QueuePayload payload;
+    try {
+      payload = objectMapper.readValue(payloadJson, QueuePayload.class);
+    } catch (Exception e) {
+      log.error("[AnalysisJobWorker] 페이로드 파싱 실패: {}", e.getMessage(), e);
+      return;
+    }
+    String jobId = payload.jobId();
+
+    Optional<AnalysisJob> jobOpt = jobService.find(jobId);
+    if (jobOpt.isEmpty()) {
+      log.warn("[AnalysisJobWorker] 잡 상태 없음 jobId={} (만료 또는 누락)", jobId);
+      return;
+    }
+    if (jobOpt.get().status() == AnalysisJobStatus.CANCELLED) {
+      return;
+    }
+
+    byte[] bytes;
+    try {
+      bytes = Base64.getDecoder().decode(payload.fileContentBase64());
+    } catch (Exception e) {
+      jobService.save(jobOpt.get().asFailed("파일 디코딩 실패"));
+      return;
+    }
+
+    int attempts = 0;
+    while (attempts < maxAttempts) {
+      attempts++;
+      AnalysisJob current = jobService.find(jobId).orElse(jobOpt.get());
+      if (current.status() == AnalysisJobStatus.CANCELLED) {
+        return;
+      }
+      jobService.save(current.withAttempts(attempts).withStatus(AnalysisJobStatus.PROCESSING));
+
+      try {
+        AnalysisResult result =
+            geminiOcrService.analyzeBytes(
+                bytes, payload.fileName(), payload.mimeType(), payload.fileType());
+        jobService.save(
+            current.withAttempts(attempts).asDone(result.success(), result.failReason()));
+        if (payload.contractId() != null) {
+          try {
+            if (result.success()) {
+              if ("lease".equals(payload.fileType())) {
+                // 유효성 통과 → 사용자 입력값과 계약서 내용을 대조해 자동 검수
+                var extracted = geminiOcrService.extractLeaseFields(bytes, payload.mimeType());
+                if (extracted.isPresent()) {
+                  contractService.reviewAgainstDocument(payload.contractId(), extracted.get());
+                } else {
+                  // 추출 실패 → 대조 불가 → 안전하게 수동 검수로
+                  contractService.markPendingManualReview(
+                      payload.contractId(), "계약서 내용을 자동으로 읽지 못했어요. 관리자가 직접 확인할게요.");
+                }
+              } else {
+                // 연장/사업자 등은 대조 없이 기존 흐름(유효성만)
+                contractService.markActiveAfterAnalysis(payload.contractId());
+              }
+            } else {
+              // Gemini 보류 → 관리자 수동 검수 큐로 이관
+              contractService.markPendingManualReview(payload.contractId(), result.failReason());
+            }
+          } catch (Exception e) {
+            log.error(
+                "[AnalysisJobWorker] contract 상태 전이 실패 jobId={} contractId={}: {}",
+                jobId,
+                payload.contractId(),
+                e.getMessage(),
+                e);
+            // 대조/전이 중 오류 → 안전 폴백: 수동 검수
+            try {
+              contractService.markPendingManualReview(
+                  payload.contractId(), "계약서 자동 대조 중 오류가 발생했어요. 관리자가 직접 확인할게요.");
+            } catch (Exception ignored) {
+              // 폴백도 실패하면 포기 (job 은 이미 done 처리됨)
+            }
+          }
+        }
+        return;
+      } catch (CustomException e) {
+        if (e.getErrorCode() == ErrorCode.TOO_MANY_REQUESTS && attempts < maxAttempts) {
+          sleepQuiet(computeBackoffMs(attempts));
+          continue;
+        }
+        log.warn("[AnalysisJobWorker] 레이트리미트 한도 초과 jobId={} attempts={}", jobId, attempts);
+        jobService.save(current.withAttempts(attempts).asFailed("너무 많은 요청입니다. 잠시 후 다시 시도해주세요."));
+        return;
+      } catch (Exception e) {
+        log.error("[AnalysisJobWorker] 처리 실패 jobId={}: {}", jobId, e.getMessage(), e);
+        jobService.save(current.withAttempts(attempts).asFailed("문서 분석 중 오류가 발생했어요. 다시 시도해주세요."));
+        return;
+      }
+    }
+
+    jobService.save(jobOpt.get().withAttempts(attempts).asFailed("잠시 후 다시 시도해주세요."));
+  }
+
+  /** 지수 백오프 + 지터: base * 2^(attempt-1) * random(0.5~1.5). thundering herd 방지. */
+  private long computeBackoffMs(int attempts) {
+    long base = rateLimitBackoffMs * (1L << Math.min(attempts - 1, 4));
+    double jitter = 0.5 + Math.random();
+    return (long) (base * jitter);
+  }
+
+  private void sleepQuiet(long ms) {
+    try {
+      Thread.sleep(ms);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+  }
+}

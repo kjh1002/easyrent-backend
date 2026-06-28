@@ -1,0 +1,195 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.0.2'
+    id 'io.spring.dependency-management' version '1.1.7'
+    id 'com.diffplug.spotless' version '6.25.0'
+    id 'jacoco'
+}
+
+group = 'com.zette'
+version = '0.0.1-SNAPSHOT'
+description = 'backend'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+configurations {
+    compileOnly {
+        extendsFrom annotationProcessor
+    }
+}
+
+repositories {
+    mavenCentral()
+    maven { url 'https://jitpack.io' }
+}
+
+dependencies {
+    // Spring Boot Starters
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+
+    // Database
+    runtimeOnly 'org.mariadb.jdbc:mariadb-java-client'
+
+    // Redis
+    implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+
+    // Lombok
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok'
+
+    // Dev Tools
+    developmentOnly 'org.springframework.boot:spring-boot-devtools'
+    annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+
+    // Swagger/OpenAPI
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.1'
+
+    // JWT
+    implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
+    runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
+    runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'
+
+    //WebClient
+    implementation 'org.springframework.boot:spring-boot-starter-webflux'
+
+    // OCI Object Storage (Presigned URL 방식)
+    implementation 'com.oracle.oci.sdk:oci-java-sdk-objectstorage:3.79.0'
+    implementation 'com.oracle.oci.sdk:oci-java-sdk-common-httpclient-jersey3:3.79.0'
+
+    // Solapi SMS
+    implementation 'com.solapi:sdk:1.0.3'
+
+    // Firebase Admin SDK
+    implementation 'com.google.firebase:firebase-admin:9.2.0'
+
+    // Bucket4j - Gemini API 호출 레이트리미터 (RPM + TPM 듀얼 버킷)
+    implementation 'com.bucket4j:bucket4j-core:8.10.1'
+
+    // Test
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.security:spring-security-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+}
+
+spotless {
+    java {
+        target 'src/*/java/**/*.java'
+        googleJavaFormat('1.19.2')
+        removeUnusedImports()
+        trimTrailingWhitespace()
+        endWithNewline()
+
+        targetExclude 'build/**'
+    }
+}
+
+jacoco {
+    toolVersion = '0.8.12'
+}
+
+jacocoTestReport {
+    dependsOn test
+    reports {
+        xml.required = true
+        html.required = true
+    }
+}
+
+jacocoTestCoverageVerification {
+    violationRules {
+        rule {
+            limit {
+                minimum = 0.70
+            }
+        }
+    }
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    finalizedBy jacocoTestReport
+    // enabled = false  // 성능 측정을 위해 일시 활성화 (측정 끝나면 복원)
+
+    // perf 프로필 properties는 git 추적 밖(../_test/)에서 로드 — 시크릿 구조 노출 방지
+    systemProperty 'spring.config.additional-location', "file:${rootDir}/../_test/"
+}
+
+tasks.withType(JavaCompile) {
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-parameters']
+}
+
+tasks.register('commitlintCheck') {
+    doLast {
+        def commitMsgFile = file('.git/COMMIT_EDITMSG')
+        if (commitMsgFile.exists()) {
+            def commitMsg = commitMsgFile.text.trim()
+            def pattern = ~/^\[(FEAT|FIX|DOCS|STYLE|REFACTOR|TEST|CHORE|PERF|CI|BUILD|REVERT|INIT|SWAGGER)\].+$/
+
+            if (!pattern.matcher(commitMsg).find()) {
+                throw new GradleException("""
+╔═════════════════════════════════════╗
+║  ❌ 커밋 메시지 형식이 올바르지 않습니다!    ║
+╚═════════════════════════════════════╝
+
+📝 올바른 형식: [TYPE] 커밋 메시지
+
+✅ 사용 가능한 TYPE:
+  [FEAT]     - 새로운 기능 추가
+  [FIX]      - 버그 수정
+  [DOCS]     - 문서 수정
+  [STYLE]    - 코드 포맷팅, 세미콜론 등
+  [REFACTOR] - 코드 리팩토링
+  [TEST]     - 테스트 코드 추가/수정
+  [CHORE]    - 빌드 업무, 패키지 매니저 수정
+  [PERF]     - 성능 개선
+  [CI]       - CI 설정 파일 수정
+  [BUILD]    - 빌드 시스템 수정
+  [REVERT]   - 이전 커밋 되돌리기
+  [INIT]     - 프로젝트 초기 설정
+
+💡 예시:
+  [FEAT] 사용자 회원가입 API 추가
+  [FIX] 로그인 시 NPE 오류 수정
+  [DOCS] README에 설치 가이드 추가
+
+현재 커밋 메시지: ${commitMsg}
+""")
+            }
+            println "✅ 커밋 메시지 형식이 올바릅니다!"
+        }
+    }
+}
+
+tasks.register('installGitHooks') {
+    doLast {
+        def hooksDir = file('.git/hooks')
+        if (!hooksDir.exists()) {
+            hooksDir.mkdirs()
+        }
+
+        def commitMsgHook = file('.git/hooks/commit-msg')
+        commitMsgHook.text = '''#!/bin/sh
+./gradlew commitlintCheck
+'''
+        commitMsgHook.setExecutable(true)
+
+        def preCommitHook = file('.git/hooks/pre-commit')
+        preCommitHook.text = '''#!/bin/sh
+./gradlew spotlessCheck
+'''
+        preCommitHook.setExecutable(true)
+
+        println "✅ Git hooks 설치 완료!"
+        println "  - commit-msg: Commitlint 체크"
+        println "  - pre-commit: Spotless 체크"
+    }
+}

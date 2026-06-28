@@ -1,0 +1,262 @@
+package com.zette.backend.global.util;
+
+import com.oracle.bmc.objectstorage.ObjectStorage;
+import com.oracle.bmc.objectstorage.model.CreatePreauthenticatedRequestDetails;
+import com.oracle.bmc.objectstorage.model.PreauthenticatedRequest;
+import com.oracle.bmc.objectstorage.requests.CreatePreauthenticatedRequestRequest;
+import com.oracle.bmc.objectstorage.requests.GetNamespaceRequest;
+import com.oracle.bmc.objectstorage.responses.CreatePreauthenticatedRequestResponse;
+import com.oracle.bmc.objectstorage.responses.GetNamespaceResponse;
+import com.zette.backend.global.exception.CustomException;
+import com.zette.backend.global.exception.ErrorCode;
+import java.net.URLDecoder;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+/**
+ * OCI Object Storage - Pre-authenticated Request(PAR) 방식 업로드 URL 발급.
+ *
+ * <p>클라이언트가 직접 OCI에 파일을 업로드할 수 있도록 Presigned URL을 생성한다.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class OciUtil {
+
+  /** 계약서 업로드 허용 확장자 - 이미지 및 PDF (jpg, jpeg, png, webp, heic, pdf) */
+  private static final List<String> ALLOWED_EXTENSIONS =
+      Arrays.asList("jpg", "jpeg", "png", "webp", "heic", "pdf");
+
+  private static final int PAR_EXPIRY_HOURS = 1;
+
+  @Value("${oci.config.tenancy:}")
+  private String tenancy;
+
+  @Value("${oci.config.region:ap-chuncheon-1}")
+  private String region;
+
+  @Value("${bucket.name:}")
+  private String bucketName;
+
+  private final ObjectStorage objectStorage;
+
+  /**
+   * 계약서 업로드용 Presigned URL(PAR) 발급.
+   *
+   * <p>파일명 형식: contracts/{userId}/{providerId}_{yyyyMMddHHmmss}.{ext} - 버전 관리 및 관리자 조회용
+   *
+   * @param userId 사용자 ID (경로 구분용)
+   * @param providerId 사용자 프로바이더 ID (파일명 식별용, 소셜 로그인 ID)
+   * @param fileName 원본 파일명 (확장자 검증용, null 가능)
+   * @return uploadUrl(PUT용), fileUrl(계약 생성 시 사용), objectName, expiresAt
+   */
+  public PresignedUploadResult createContractUploadUrl(
+      Long userId, String providerId, String fileName) {
+    if (bucketName == null || bucketName.isBlank()) {
+      throw new CustomException(ErrorCode.INTERNAL_SERVER_ERROR);
+    }
+    String extension = getFileExtension(fileName);
+    if (extension != null && !ALLOWED_EXTENSIONS.contains(extension.toLowerCase())) {
+      throw new CustomException(ErrorCode.INVALID_FILE_TYPE);
+    }
+    if (extension == null) {
+      extension = "png";
+    }
+
+    String safeProviderId = sanitizeForObjectName(providerId != null ? providerId : "user");
+    String dateTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+    String objectName =
+        "contracts/" + userId + "/" + safeProviderId + "_" + dateTime + "." + extension;
+
+    String namespace = getNamespace();
+    Date expiresAt = new Date(System.currentTimeMillis() + PAR_EXPIRY_HOURS * 3600 * 1000L);
+
+    CreatePreauthenticatedRequestDetails details =
+        CreatePreauthenticatedRequestDetails.builder()
+            .name("contract-upload-" + UUID.randomUUID().toString().substring(0, 8))
+            .bucketListingAction(PreauthenticatedRequest.BucketListingAction.Deny)
+            .objectName(objectName)
+            .accessType(CreatePreauthenticatedRequestDetails.AccessType.ObjectWrite)
+            .timeExpires(expiresAt)
+            .build();
+
+    CreatePreauthenticatedRequestRequest request =
+        CreatePreauthenticatedRequestRequest.builder()
+            .namespaceName(namespace)
+            .bucketName(bucketName)
+            .createPreauthenticatedRequestDetails(details)
+            .build();
+
+    try {
+      CreatePreauthenticatedRequestResponse response =
+          objectStorage.createPreauthenticatedRequest(request);
+      String accessUri = response.getPreauthenticatedRequest().getAccessUri();
+      String uploadUrl = "https://objectstorage." + region + ".oraclecloud.com" + accessUri;
+      String fileUrl = buildObjectUrl(namespace, objectName);
+      // 업로드 직후 미리보기용 읽기 PAR 발급 (동일 객체, 비공개 버킷에서 GET 가능하도록)
+      String viewUrl = createReadParForObject(namespace, objectName, expiresAt);
+      return new PresignedUploadResult(uploadUrl, fileUrl, viewUrl, objectName, expiresAt);
+    } catch (Exception e) {
+      log.error("Failed to create OCI PAR", e);
+      throw new CustomException(ErrorCode.INTERNAL_SERVER_ERROR);
+    }
+  }
+
+  /** 동일 객체에 대한 읽기용 PAR 생성 (미리보기/표시용) */
+  private String createReadParForObject(String namespace, String objectName, Date expiresAt) {
+    CreatePreauthenticatedRequestDetails details =
+        CreatePreauthenticatedRequestDetails.builder()
+            .name("contract-read-" + UUID.randomUUID().toString().substring(0, 8))
+            .bucketListingAction(PreauthenticatedRequest.BucketListingAction.Deny)
+            .objectName(objectName)
+            .accessType(CreatePreauthenticatedRequestDetails.AccessType.ObjectRead)
+            .timeExpires(expiresAt)
+            .build();
+    CreatePreauthenticatedRequestRequest request =
+        CreatePreauthenticatedRequestRequest.builder()
+            .namespaceName(namespace)
+            .bucketName(bucketName)
+            .createPreauthenticatedRequestDetails(details)
+            .build();
+    CreatePreauthenticatedRequestResponse response =
+        objectStorage.createPreauthenticatedRequest(request);
+    String accessUri = response.getPreauthenticatedRequest().getAccessUri();
+    return "https://objectstorage." + region + ".oraclecloud.com" + accessUri;
+  }
+
+  private String getNamespace() {
+    GetNamespaceRequest request = GetNamespaceRequest.builder().compartmentId(tenancy).build();
+    GetNamespaceResponse response = objectStorage.getNamespace(request);
+    return response.getValue();
+  }
+
+  private String buildObjectUrl(String namespace, String objectName) {
+    String encoded = URLEncoder.encode(objectName, StandardCharsets.UTF_8).replace("+", "%20");
+    return String.format(
+        "https://objectstorage.%s.oraclecloud.com/n/%s/b/%s/o/%s",
+        region, namespace, bucketName, encoded);
+  }
+
+  private String getFileExtension(String filename) {
+    if (filename == null || !filename.contains(".")) {
+      return null;
+    }
+    return filename.substring(filename.lastIndexOf(".") + 1);
+  }
+
+  /** OCI object name에 사용할 수 있도록 특수문자 제거 (경로 분리자 등) */
+  private String sanitizeForObjectName(String input) {
+    if (input == null || input.isBlank()) {
+      return "user";
+    }
+    return input.replaceAll("[^a-zA-Z0-9_-]", "_");
+  }
+
+  /**
+   * 계약서/연장서/사업자등록증 조회용 읽기 Presigned URL(PAR) 발급.
+   *
+   * <p>lease/extension/business 동일 로직. fileUrl에서 namespace·bucket 추출 후 사용(임대차 업로드 시 저장된 값과 일치).
+   *
+   * @param contractFileUrl Contract에 저장된 OCI object URL (lease/extension/business 공통)
+   * @return 읽기용 PAR URL (1시간 유효), 없으면 null
+   */
+  public String createContractReadUrl(String contractFileUrl) {
+    return createContractReadUrl(contractFileUrl, PAR_EXPIRY_HOURS * 3600L);
+  }
+
+  /**
+   * 만료시간을 지정하는 읽기 PAR 발급. 관리자 미리보기처럼 단기 노출이 필요한 경우 사용.
+   *
+   * @param contractFileUrl Contract에 저장된 OCI object URL
+   * @param expirySeconds PAR 유효시간(초)
+   * @return 읽기용 PAR URL, 없으면 null
+   */
+  public String createContractReadUrl(String contractFileUrl, long expirySeconds) {
+    if (contractFileUrl == null || contractFileUrl.isBlank()) {
+      return null;
+    }
+    OciUrlParts parts = parseOciObjectUrl(contractFileUrl);
+    if (parts == null) {
+      return null;
+    }
+    String ns = parts.namespace != null ? parts.namespace : getNamespace();
+    String bucket = parts.bucketName != null ? parts.bucketName : bucketName;
+    if (bucket == null || bucket.isBlank()) {
+      return null;
+    }
+
+    Date expiresAt = new Date(System.currentTimeMillis() + expirySeconds * 1000L);
+
+    CreatePreauthenticatedRequestDetails details =
+        CreatePreauthenticatedRequestDetails.builder()
+            .name("contract-read-" + UUID.randomUUID().toString().substring(0, 8))
+            .bucketListingAction(PreauthenticatedRequest.BucketListingAction.Deny)
+            .objectName(parts.objectName)
+            .accessType(CreatePreauthenticatedRequestDetails.AccessType.ObjectRead)
+            .timeExpires(expiresAt)
+            .build();
+
+    CreatePreauthenticatedRequestRequest request =
+        CreatePreauthenticatedRequestRequest.builder()
+            .namespaceName(ns)
+            .bucketName(bucket)
+            .createPreauthenticatedRequestDetails(details)
+            .build();
+
+    try {
+      CreatePreauthenticatedRequestResponse response =
+          objectStorage.createPreauthenticatedRequest(request);
+      String accessUri = response.getPreauthenticatedRequest().getAccessUri();
+      return "https://objectstorage." + region + ".oraclecloud.com" + accessUri;
+    } catch (Exception e) {
+      log.error("Failed to create OCI read PAR", e);
+      return null;
+    }
+  }
+
+  /**
+   * OCI object URL 파싱 (형식: .../n/{namespace}/b/{bucket}/o/{objectName}) lease/extension/business 모두
+   * 동일 형식.
+   */
+  private OciUrlParts parseOciObjectUrl(String fileUrl) {
+    try {
+      int nIdx = fileUrl.indexOf("/n/");
+      int bIdx = fileUrl.indexOf("/b/");
+      int oIdx = fileUrl.indexOf("/o/");
+      if (nIdx < 0 || bIdx < 0 || oIdx < 0 || nIdx >= bIdx || bIdx >= oIdx) {
+        return null;
+      }
+      String namespace = fileUrl.substring(nIdx + 3, bIdx);
+      String bucketNameFromUrl = fileUrl.substring(bIdx + 3, oIdx);
+      String encoded = fileUrl.substring(oIdx + 3);
+      int queryIdx = encoded.indexOf('?');
+      if (queryIdx >= 0) {
+        encoded = encoded.substring(0, queryIdx);
+      }
+      String objectName = URLDecoder.decode(encoded, StandardCharsets.UTF_8);
+      if (objectName.isBlank()) {
+        return null;
+      }
+      return new OciUrlParts(namespace, bucketNameFromUrl, objectName);
+    } catch (Exception e) {
+      log.warn("Failed to parse OCI URL: {}", fileUrl, e);
+      return null;
+    }
+  }
+
+  private record OciUrlParts(String namespace, String bucketName, String objectName) {}
+
+  /** Presigned URL 발급 결과 */
+  public record PresignedUploadResult(
+      String uploadUrl, String fileUrl, String viewUrl, String objectName, Date expiresAt) {}
+}

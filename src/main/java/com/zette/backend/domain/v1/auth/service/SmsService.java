@@ -1,0 +1,108 @@
+package com.zette.backend.domain.v1.auth.service;
+
+import com.zette.backend.global.exception.CustomException;
+import com.zette.backend.global.exception.ErrorCode;
+import com.zette.backend.global.security.JwtTokenProvider;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Random;
+import java.util.concurrent.TimeUnit;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.stereotype.Service;
+
+/** SMS 인증번호 발송/검증 (Redis 저장, 60초 rate limit) */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class SmsService {
+
+  private static final String SMS_VERIFY_PREFIX = "sms:verify:";
+  private static final String SMS_RATE_LIMIT_PREFIX = "sms:ratelimit:";
+  private static final int CODE_EXPIRATION_SECONDS = 300;
+  private static final int RATE_LIMIT_SECONDS = 5;
+
+  private final RedisTemplate<String, String> redisTemplate;
+  private final JwtTokenProvider jwtTokenProvider;
+  private final SmsSender smsSender;
+
+  /** 6자리 인증번호 생성 후 Redis 저장 (300초 만료, 5초 rate limit) */
+  public Map<String, Object> sendVerificationCode(String phone) {
+    // Redis rate limit 키로 5초 내 재요청 차단 (1분 재전송 방지는 프론트에서 처리)
+    String rateLimitKey = SMS_RATE_LIMIT_PREFIX + phone;
+    if (Boolean.TRUE.equals(redisTemplate.hasKey(rateLimitKey))) {
+      Map<String, Object> errorData = new HashMap<>();
+      errorData.put("retryAfter", RATE_LIMIT_SECONDS);
+      throw new CustomException(ErrorCode.TOO_MANY_REQUESTS, errorData);
+    }
+
+    String code = generateVerificationCode();
+    String verifyKey = SMS_VERIFY_PREFIX + phone;
+    // Redis에 인증번호 저장 (180초 TTL) - DB 대신 사용하는 이유: 임시 데이터, 빠른 만료
+    redisTemplate.opsForValue().set(verifyKey, code, CODE_EXPIRATION_SECONDS, TimeUnit.SECONDS);
+    redisTemplate.opsForValue().set(rateLimitKey, "1", RATE_LIMIT_SECONDS, TimeUnit.SECONDS);
+
+    // 실제 문자 발송 (Solapi 등 외부 서비스)
+    smsSender.sendVerificationCode(phone, code);
+
+    log.info("SMS verification code generated for {}", maskPhone(phone));
+
+    Map<String, Object> result = new HashMap<>();
+    result.put("message", "인증번호가 발송되었습니다.");
+    result.put("expiresIn", CODE_EXPIRATION_SECONDS);
+    return result;
+  }
+
+  /** Redis 저장 인증번호 검증 후 verifyToken(JWT) 발급 */
+  public Map<String, Object> verifyCode(String phone, String code) {
+    String verifyKey = SMS_VERIFY_PREFIX + phone;
+    String storedCode = redisTemplate.opsForValue().get(verifyKey);
+
+    // Redis에 없으면 만료 또는 미발송
+    if (storedCode == null) {
+      Map<String, Object> errorData = new HashMap<>();
+      errorData.put("expiredAt", null);
+      throw new CustomException(ErrorCode.CODE_EXPIRED, errorData);
+    }
+
+    if (!storedCode.equals(code)) {
+      throw new CustomException(ErrorCode.INVALID_CODE);
+    }
+
+    // 검증 성공 시 Redis 키 삭제 (1회용)
+    redisTemplate.delete(verifyKey);
+
+    String verifyToken = jwtTokenProvider.createVerifyToken(phone);
+
+    Map<String, Object> result = new HashMap<>();
+    result.put("verified", true);
+    result.put("verifyToken", verifyToken);
+    result.put("expiresIn", 600);
+    return result;
+  }
+
+  /** verifyToken(JWT) 유효성 검증 */
+  public void validateVerifyToken(String verifyToken) {
+    if (verifyToken == null || !jwtTokenProvider.validateToken(verifyToken)) {
+      throw new CustomException(ErrorCode.INVALID_VERIFY_TOKEN);
+    }
+  }
+
+  public String getPhoneFromVerifyToken(String verifyToken) {
+    return jwtTokenProvider.getPhoneFromVerifyToken(verifyToken);
+  }
+
+  private String generateVerificationCode() {
+    Random random = new Random();
+    int code = 100000 + random.nextInt(900000);
+    return String.valueOf(code);
+  }
+
+  private String maskPhone(String phone) {
+    if (phone == null || phone.length() < 8) {
+      return "***";
+    }
+    return phone.substring(0, 3) + "-****-" + phone.substring(phone.length() - 4);
+  }
+}

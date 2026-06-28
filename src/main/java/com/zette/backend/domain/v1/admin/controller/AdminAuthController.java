@@ -1,0 +1,127 @@
+package com.zette.backend.domain.v1.admin.controller;
+
+import com.zette.backend.domain.v1.admin.entity.AdminAccount;
+import com.zette.backend.domain.v1.admin.service.AdminAuthService;
+import com.zette.backend.global.security.AdminPrincipal;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.constraints.NotBlank;
+import java.util.HashMap;
+import java.util.Map;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** 관리자 인증 API — 서버측 아이디/비밀번호 + 선택적 TOTP 2FA. 소셜 로그인 경유하지 않는다. */
+@RestController
+@RequestMapping("/api/v1/admin/auth")
+@RequiredArgsConstructor
+@Tag(name = "관리자 인증", description = "관리자 로그인/2FA")
+public class AdminAuthController {
+
+  private final AdminAuthService adminAuthService;
+
+  @PostMapping("/login")
+  @Operation(summary = "관리자 로그인(1차) — 2FA 켜져 있으면 mfaToken 반환")
+  public Map<String, Object> login(@RequestBody LoginRequest req) {
+    AdminAuthService.LoginResult result =
+        adminAuthService.login(req.getUsername(), req.getPassword());
+    return toLoginResponse(result);
+  }
+
+  @PostMapping("/verify-otp")
+  @Operation(summary = "관리자 2FA OTP 검증 → 액세스 토큰 발급")
+  public Map<String, Object> verifyOtp(@RequestBody VerifyOtpRequest req) {
+    AdminAuthService.LoginResult result =
+        adminAuthService.verifyOtp(req.getMfaToken(), req.getOtp());
+    return toLoginResponse(result);
+  }
+
+  @GetMapping("/me")
+  @Operation(summary = "현재 관리자 정보")
+  public Map<String, Object> me(@AuthenticationPrincipal AdminPrincipal principal) {
+    return adminSummary(adminAuthService.get(principal.getId()));
+  }
+
+  @PostMapping("/change-password")
+  @Operation(summary = "비밀번호 변경")
+  public Map<String, Object> changePassword(
+      @AuthenticationPrincipal AdminPrincipal principal, @RequestBody ChangePasswordRequest req) {
+    adminAuthService.changePassword(
+        principal.getId(), req.getCurrentPassword(), req.getNewPassword());
+    return Map.of("message", "비밀번호가 변경되었습니다.");
+  }
+
+  @PostMapping("/2fa/setup")
+  @Operation(summary = "2FA 설정 시작 — 시크릿/otpauth URL 반환(인증앱 등록용)")
+  public Map<String, Object> setup2fa(@AuthenticationPrincipal AdminPrincipal principal) {
+    AdminAuthService.TotpSetup setup = adminAuthService.setupTotp(principal.getId());
+    return Map.of("secret", setup.secret(), "otpAuthUrl", setup.otpAuthUrl());
+  }
+
+  @PostMapping("/2fa/enable")
+  @Operation(summary = "2FA 활성화 — 인증앱 OTP 검증")
+  public Map<String, Object> enable2fa(
+      @AuthenticationPrincipal AdminPrincipal principal, @RequestBody OtpRequest req) {
+    adminAuthService.enableTotp(principal.getId(), req.getOtp());
+    return Map.of("message", "2단계 인증이 활성화되었습니다.");
+  }
+
+  @PostMapping("/2fa/disable")
+  @Operation(summary = "2FA 해제 — 비밀번호 확인")
+  public Map<String, Object> disable2fa(
+      @AuthenticationPrincipal AdminPrincipal principal, @RequestBody ChangePasswordRequest req) {
+    adminAuthService.disableTotp(principal.getId(), req.getCurrentPassword());
+    return Map.of("message", "2단계 인증이 해제되었습니다.");
+  }
+
+  private Map<String, Object> toLoginResponse(AdminAuthService.LoginResult result) {
+    Map<String, Object> body = new HashMap<>();
+    body.put("mfaRequired", result.mfaRequired());
+    if (result.mfaRequired()) {
+      body.put("mfaToken", result.mfaToken());
+    } else {
+      body.put("accessToken", result.accessToken());
+      body.put("admin", adminSummary(result.admin()));
+    }
+    return body;
+  }
+
+  static Map<String, Object> adminSummary(AdminAccount a) {
+    Map<String, Object> m = new HashMap<>();
+    m.put("id", a.getId());
+    m.put("username", a.getUsername());
+    m.put("name", a.getName());
+    m.put("role", a.getRole().name());
+    m.put("totpEnabled", a.isTotpEnabled());
+    return m;
+  }
+
+  @Getter
+  public static class LoginRequest {
+    @NotBlank private String username;
+    @NotBlank private String password;
+  }
+
+  @Getter
+  public static class VerifyOtpRequest {
+    @NotBlank private String mfaToken;
+    @NotBlank private String otp;
+  }
+
+  @Getter
+  public static class ChangePasswordRequest {
+    @NotBlank private String currentPassword;
+    private String newPassword;
+  }
+
+  @Getter
+  public static class OtpRequest {
+    @NotBlank private String otp;
+  }
+}

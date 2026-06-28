@@ -1,0 +1,143 @@
+package com.zette.backend.domain.v1.payment.entity;
+
+import com.zette.backend.domain.v1.contract.entity.Contract;
+import com.zette.backend.domain.v1.coupon.entity.Coupon;
+import com.zette.backend.domain.v1.user.entity.User;
+import com.zette.backend.global.common.BaseTimeEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import lombok.AccessLevel;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+@Entity
+@Table(name = "payments")
+@Getter
+@Setter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class Payment extends BaseTimeEntity {
+
+  @Id
+  @GeneratedValue(strategy = GenerationType.IDENTITY)
+  private Long id;
+
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "user_id", nullable = false)
+  private User user;
+
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "contract_id", nullable = false)
+  private Contract contract;
+
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "coupon_id")
+  private Coupon coupon;
+
+  @Column(nullable = false, unique = true, length = 50, name = "order_id")
+  private String orderId;
+
+  @Column(length = 100, name = "order_name")
+  private String orderName;
+
+  @Column(length = 100, name = "pg_transaction_id")
+  private String pgTransactionId;
+
+  @Enumerated(EnumType.STRING)
+  @Column(length = 20)
+  private PaymentMethod method = PaymentMethod.CARD;
+
+  @Column(length = 20, name = "card_number")
+  private String cardNumber;
+
+  @Column(length = 50, name = "card_company")
+  private String cardCompany;
+
+  @Column(name = "installment_months")
+  private Integer installmentMonths = 0;
+
+  @Column(name = "base_amount", precision = 15, scale = 0)
+  private BigDecimal baseAmount;
+
+  @Column(name = "coupon_discount", precision = 15, scale = 0)
+  private BigDecimal couponDiscount = BigDecimal.ZERO;
+
+  @Column(name = "point_discount", precision = 15, scale = 0)
+  private BigDecimal pointDiscount = BigDecimal.ZERO;
+
+  @Column(name = "fee", precision = 15, scale = 0)
+  private BigDecimal fee = BigDecimal.ZERO;
+
+  @Column(name = "pre_settlement_fee", precision = 15, scale = 0)
+  private BigDecimal preSettlementFee = BigDecimal.ZERO;
+
+  @Column(nullable = false, name = "final_amount", precision = 15, scale = 0)
+  private BigDecimal finalAmount;
+
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 20)
+  private PaymentStatus status = PaymentStatus.PENDING;
+
+  @Column(length = 500, name = "receipt_url")
+  private String receiptUrl;
+
+  @Column(name = "approved_at")
+  private LocalDateTime approvedAt;
+
+  @Column(name = "transferred_at")
+  private LocalDateTime transferredAt;
+
+  @Column(name = "cancelled_at")
+  private LocalDateTime cancelledAt;
+
+  @Builder
+  public Payment(
+      User user,
+      Contract contract,
+      Coupon coupon,
+      String orderId,
+      String orderName,
+      BigDecimal baseAmount,
+      BigDecimal couponDiscount,
+      BigDecimal pointDiscount,
+      BigDecimal fee,
+      BigDecimal preSettlementFee,
+      BigDecimal finalAmount) {
+    this.user = user;
+    this.contract = contract;
+    this.coupon = coupon;
+    this.orderId = orderId;
+    this.orderName = orderName;
+    this.baseAmount = baseAmount;
+    this.couponDiscount = couponDiscount != null ? couponDiscount : BigDecimal.ZERO;
+    this.pointDiscount = pointDiscount != null ? pointDiscount : BigDecimal.ZERO;
+    this.fee = fee != null ? fee : BigDecimal.ZERO;
+    this.preSettlementFee = preSettlementFee != null ? preSettlementFee : BigDecimal.ZERO;
+    this.finalAmount = finalAmount;
+  }
+
+  public enum PaymentMethod {
+    CARD,
+    TRANSFER
+  }
+
+  public enum PaymentStatus {
+    PENDING,
+    COMPLETED,
+    FAILED,
+    /** 결제 취소 — 결제일 D-1 23:00 KST 이전에만 가능. 이전엔 REFUNDED 로 부르던 상태. */
+    CANCELED
+  }
+}

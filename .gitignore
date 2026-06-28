@@ -1,0 +1,54 @@
+.gradle
+build/
+!gradle/wrapper/gradle-wrapper.jar
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+bin/
+!**/src/main/**/bin/
+!**/src/test/**/bin/
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+out/
+!**/src/main/**/out/
+!**/src/test/**/out/
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+
+### VS Code ###
+.vscode/
+
+### Firebase ###
+firebase-service-account.json
+
+### resources 서브모듈로 관리 ###
+src/main/resources/application*.properties
+src/main/resources/application*.yml
+
+### OCI Private Key (민감 정보) ###
+src/main/resources/oci/private-key.pem
+
+### 로컬 전용 (커밋 제외) ###
+compile-java.sh
+# === 시크릿 (절대 커밋 금지 — CI/배포 단계에서 주입) ===
+src/main/resources/firebase-service-account.json
+src/main/resources/oci/*.pem
+src/main/resources/application-local.properties
+.env

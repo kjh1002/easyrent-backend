@@ -1,0 +1,17 @@
+package com.zette.backend;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
+import org.springframework.scheduling.annotation.EnableScheduling;
+
+/** Zette 월세 결제 서비스 메인 애플리케이션 */
+@SpringBootApplication
+@EnableJpaAuditing
+@EnableScheduling
+public class BackendApplication {
+
+  public static void main(String[] args) {
+    SpringApplication.run(BackendApplication.class, args);
+  }
+}

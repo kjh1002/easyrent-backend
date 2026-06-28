@@ -1,0 +1,24 @@
+package com.zette.backend.domain.v1.payment.dto.pg;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+/** 다날 결제 취소(cancel) API 응답 */
+@Getter
+@Setter
+@NoArgsConstructor
+@JsonIgnoreProperties(ignoreUnknown = true)
+public class DanalCancelResponse {
+
+  private static final String SUCCESS_CODE = "SUCCESS";
+
+  private String code;
+  private String message;
+  private String transactionId;
+
+  public boolean isSuccess() {
+    return SUCCESS_CODE.equalsIgnoreCase(code);
+  }
+}

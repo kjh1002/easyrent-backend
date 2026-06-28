@@ -1,0 +1,103 @@
+package com.zette.backend.global.security;
+
+import io.jsonwebtoken.ExpiredJwtException;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
+import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+/** JWT 인증 필터 - Bearer 토큰 추출/검증 후 SecurityContext에 사용자 정보 설정 */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
+  public static final String AUTH_ERROR_ATTRIBUTE = "auth_error";
+  public static final String AUTH_ERROR_EXPIRED = "expired";
+  public static final String AUTH_ERROR_INVALID = "invalid";
+
+  private static final String AUTHORIZATION_HEADER = "Authorization";
+  private static final String BEARER_PREFIX = "Bearer ";
+  private static final String ACCESS_TOKEN_COOKIE_NAME = "access_token";
+
+  private final JwtTokenProvider jwtTokenProvider;
+  private final CustomUserDetailsService userDetailsService;
+
+  @Override
+  protected void doFilterInternal(
+      HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
+      throws ServletException, IOException {
+    String jwt = getJwtFromRequest(request);
+
+    if (StringUtils.hasText(jwt)) {
+      try {
+        var claims = jwtTokenProvider.getClaims(jwt); // 검증 포함
+
+        if ("ADMIN".equals(claims.get("principal", String.class))) {
+          // 관리자 토큰 — 단, 보호 자원 접근은 ACCESS 타입만(MFA_CHALLENGE 는 OTP 검증 전용이라 제외).
+          if ("ACCESS".equals(claims.get("type", String.class))) {
+            Long adminId = Long.parseLong(claims.getSubject());
+            var principal =
+                new AdminPrincipal(
+                    adminId,
+                    claims.get("username", String.class),
+                    claims.get("role", String.class));
+            var authentication =
+                new UsernamePasswordAuthenticationToken(
+                    principal, null, principal.getAuthorities());
+            authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+            SecurityContextHolder.getContext().setAuthentication(authentication);
+          }
+        } else {
+          Long userId = Long.parseLong(claims.getSubject());
+          var userDetails = userDetailsService.loadUserById(userId);
+          var authentication =
+              new UsernamePasswordAuthenticationToken(
+                  userDetails, null, userDetails.getAuthorities());
+          authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+          SecurityContextHolder.getContext().setAuthentication(authentication);
+        }
+      } catch (ExpiredJwtException e) {
+        request.setAttribute(AUTH_ERROR_ATTRIBUTE, AUTH_ERROR_EXPIRED);
+        log.debug("Expired JWT token: {}", e.getMessage());
+      } catch (Exception e) {
+        request.setAttribute(AUTH_ERROR_ATTRIBUTE, AUTH_ERROR_INVALID);
+        log.debug("Invalid JWT token: {}", e.getMessage());
+      }
+    }
+
+    filterChain.doFilter(request, response);
+  }
+
+  private String getJwtFromRequest(HttpServletRequest request) {
+    // 1. Authorization 헤더에서 Bearer 토큰 우선 추출
+    String bearerToken = request.getHeader(AUTHORIZATION_HEADER);
+    if (StringUtils.hasText(bearerToken) && bearerToken.startsWith(BEARER_PREFIX)) {
+      return bearerToken.substring(BEARER_PREFIX.length());
+    }
+
+    // 2. 헤더에 없으면 HttpOnly 쿠키(access_token)에서 JWT 추출
+    Cookie[] cookies = request.getCookies();
+    if (cookies != null) {
+      for (Cookie cookie : cookies) {
+        if (ACCESS_TOKEN_COOKIE_NAME.equals(cookie.getName())
+            && StringUtils.hasText(cookie.getValue())) {
+          return cookie.getValue();
+        }
+      }
+    }
+
+    // 3. 둘 다 없으면 null
+    return null;
+  }
+}
