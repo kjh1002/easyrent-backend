@@ -280,7 +280,9 @@ public class SocialAuthService {
             .referralCode(referralCode)
             .build();
     user.setMemberCode(memberCode);
-    user.setPointBalance(NEW_USER_POINTS);
+    // 초기 잔액은 0. 신규 가입 보너스(1000)는 AuthService.signup 에서 내역과 함께 단독 지급된다.
+    // (여기서 NEW_USER_POINTS 를 또 설정하면 잔액 2000/내역 1000 으로 이중지급됨)
+    user.setPointBalance(0);
     return userRepository.save(user);
   }
 
