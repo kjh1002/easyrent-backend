@@ -35,7 +35,6 @@
 | ENV | 설명 | 신규? |
 |-----|------|------|
 | `VITE_DANAL_CLIENT_KEY` | 다날 결제 SDK clientKey | ❓ 다날 가맹 따라 |
-| `VITE_DANAL_MERCHANT_ID` | 다날 가맹점 ID | ❓ |
 | `VITE_FIREBASE_VAPID_KEY` | FCM 웹푸시 VAPID | 🆕 새 FCM면 신규 |
 | `VITE_JUSO_API_KEY` | (선택) 주소검색, 없으면 코드 fallback | 선택 |
 | `VITE_API_BASE_URL` | API 베이스(보통 `/`) | 고정값 |
@@ -45,7 +44,6 @@
 | ENV | 설명 |
 |-----|------|
 | `VITE_API_BASE_URL` | easyrent admin api 베이스 |
-| `VITE_ADMIN_PROVIDER` / `VITE_ADMIN_PROVIDER_ID` | 관리자 로그인 식별(비밀 아님) |
 | `VITE_BRAND` | `easyrent` (워크플로 고정) |
 
 ## E. CI/배포 인프라 시크릿 (각 레포 공통 — 새 OCI 인스턴스)

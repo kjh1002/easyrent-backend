@@ -1,0 +1,12 @@
+services:
+  spring:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: easyrent-spring
+    container_name: spring
+    restart: unless-stopped
+    env_file: .env
+    # be 노드 사설망에만 노출(공인 IP 없음). LB nginx 가 upstream 으로 :8080 프록시.
+    ports:
+      - "8080:8080"

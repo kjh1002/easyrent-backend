@@ -1,0 +1,119 @@
+name: Deploy Backend (easyrent)
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+# 인프라 상수 (비밀 아님 — 사설 IP/공인 LB)
+env:
+  LB_HOST: 203.0.113.10
+  BE1_HOST: 10.0.1.251
+  BE2_HOST: 10.0.1.147
+  DB_PRIVATE_IP: 10.0.1.31
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inject file secrets into resources (jar 번들용)
+        run: |
+          echo "${{ secrets.FIREBASE_SA_JSON_B64 }}" | base64 -d > src/main/resources/firebase-service-account.json
+          mkdir -p src/main/resources/oci
+          echo "${{ secrets.OCI_PRIVATE_KEY_PEM_B64 }}" | base64 -d > src/main/resources/oci/private-key.pem
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Build bootJar
+        run: |
+          chmod +x ./gradlew
+          ./gradlew bootJar -x test --no-daemon
+          rm -f build/libs/*-plain.jar
+          cp build/libs/*.jar app.jar
+          ls -lh app.jar
+
+      - name: Prepare runtime .env
+        run: |
+          cat > spring.env <<'ENVEOF'
+          DB_URL=jdbc:mariadb://10.0.1.31:3306/easyrent?useUnicode=true&characterEncoding=utf8
+          DB_USERNAME=root
+          DB_PASSWORD=${{ secrets.DB_PASSWORD }}
+          REDIS_HOST=10.0.1.31
+          REDIS_PORT=6379
+          JWT_SECRET=${{ secrets.JWT_SECRET }}
+          ENCRYPTION_KEY=${{ secrets.ENCRYPTION_KEY }}
+          ENCRYPTION_SALT=${{ secrets.ENCRYPTION_SALT }}
+          GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}
+          SOLAPI_API_KEY=${{ secrets.SOLAPI_API_KEY }}
+          SOLAPI_API_SECRET=${{ secrets.SOLAPI_API_SECRET }}
+          SOLAPI_SENDER_NUMBER=${{ secrets.SOLAPI_SENDER_NUMBER }}
+          APICK_API_KEY=${{ secrets.APICK_API_KEY }}
+          IAMPORT_IMP_CODE=${{ secrets.IAMPORT_IMP_CODE }}
+          IAMPORT_API_KEY=${{ secrets.IAMPORT_API_KEY }}
+          IAMPORT_API_SECRET=${{ secrets.IAMPORT_API_SECRET }}
+          DANAL_MERCHANT_ID=${{ secrets.DANAL_MERCHANT_ID }}
+          KAKAO_OAUTH_CLIENT_ID=${{ secrets.KAKAO_OAUTH_CLIENT_ID }}
+          KAKAO_REDIRECT_URI_PROD=${{ secrets.KAKAO_REDIRECT_URI_PROD }}
+          NAVER_OAUTH_CLIENT_ID=${{ secrets.NAVER_OAUTH_CLIENT_ID }}
+          NAVER_OAUTH_CLIENT_SECRET=${{ secrets.NAVER_OAUTH_CLIENT_SECRET }}
+          NAVER_REDIRECT_URI_PROD=${{ secrets.NAVER_REDIRECT_URI_PROD }}
+          OCI_FINGERPRINT=${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY=${{ secrets.OCI_TENANCY }}
+          OCI_USER=${{ secrets.OCI_USER }}
+          OCI_REGION=${{ secrets.OCI_REGION }}
+          OCI_BUCKET_NAME=${{ secrets.OCI_BUCKET_NAME }}
+          FSS_API_KEY=${{ secrets.FSS_API_KEY }}
+          FRONTEND_REDIRECT_URI_PROD=https://easyrent.example.com
+          ENVEOF
+          echo "env lines: $(wc -l < spring.env)"
+
+      - name: Setup SSH (LB 점프 config)
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.DEPLOY_LB_KEY }}"  > ~/.ssh/lb.key
+          printf '%s\n' "${{ secrets.DEPLOY_BE1_KEY }}" > ~/.ssh/be1.key
+          printf '%s\n' "${{ secrets.DEPLOY_BE2_KEY }}" > ~/.ssh/be2.key
+          chmod 600 ~/.ssh/*.key
+          cat > ~/.ssh/config <<EOF
+          Host lb
+            HostName ${LB_HOST}
+            User ubuntu
+            IdentityFile ~/.ssh/lb.key
+            StrictHostKeyChecking no
+            UserKnownHostsFile /dev/null
+          Host be1
+            HostName ${BE1_HOST}
+            User ubuntu
+            IdentityFile ~/.ssh/be1.key
+            ProxyJump lb
+            StrictHostKeyChecking no
+            UserKnownHostsFile /dev/null
+          Host be2
+            HostName ${BE2_HOST}
+            User ubuntu
+            IdentityFile ~/.ssh/be2.key
+            ProxyJump lb
+            StrictHostKeyChecking no
+            UserKnownHostsFile /dev/null
+          EOF
+          chmod 600 ~/.ssh/config
+
+      - name: Deploy to be1 & be2
+        run: |
+          set -e
+          for NODE in be1 be2; do
+            echo "===== deploy → $NODE ====="
+            ssh $NODE "mkdir -p ~/easyrent-spring"
+            scp app.jar Dockerfile deploy/docker-compose.yml spring.env $NODE:~/easyrent-spring/
+            ssh $NODE "cd ~/easyrent-spring && mv -f spring.env .env && docker compose up -d --build spring && sleep 4 && docker compose ps"
+          done
+
+      - name: Cleanup secrets on runner
+        if: always()
+        run: rm -f ~/.ssh/*.key spring.env src/main/resources/firebase-service-account.json src/main/resources/oci/private-key.pem
