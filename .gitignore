@@ -38,9 +38,8 @@ out/
 ### Firebase ###
 firebase-service-account.json
 
-### resources 서브모듈로 관리 ###
-src/main/resources/application*.properties
-src/main/resources/application*.yml
+# (easyrent: resources 서브모듈 아님 — application.properties 는 템플릿이라 커밋함.
+#  실제 시크릿은 ${ENV} 로 빠져있고 CI가 주입. application-local.properties 만 무시)
 
 ### OCI Private Key (민감 정보) ###
 src/main/resources/oci/private-key.pem
