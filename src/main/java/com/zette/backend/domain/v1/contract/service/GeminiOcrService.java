@@ -390,13 +390,16 @@ public class GeminiOcrService {
     }
   }
 
-  /** 인라인 미디어 토큰 추정 상한. Gemini는 이미지/PDF를 타일 기반(페이지당 수백 토큰)으로 세므로
-   * 수십~수백 페이지여도 십수만 토큰을 넘지 않는다. base64 길이÷4(텍스트 기준)로 잡으면 바이너리가
-   * 과대추정돼(4.7MB PDF→~157만) TPM 버킷을 단일 호출로 고갈시킨다. 그래서 미디어분만 이 값으로 캡. */
+  /**
+   * 인라인 미디어 토큰 추정 상한. Gemini는 이미지/PDF를 타일 기반(페이지당 수백 토큰)으로 세므로 수십~수백 페이지여도 십수만 토큰을 넘지 않는다. base64
+   * 길이÷4(텍스트 기준)로 잡으면 바이너리가 과대추정돼(4.7MB PDF→~157만) TPM 버킷을 단일 호출로 고갈시킨다. 그래서 미디어분만 이 값으로 캡.
+   */
   private static final long MAX_MEDIA_TOKENS = 100_000L;
 
-  /** 프롬프트 + 인라인 미디어 토큰 + 응답 한도를 보수 추정. 미디어는 실제 타일 토큰을 base64 길이가 크게
-   * 과대평가하므로 상한을 둔다(레이트리밋 오탐 방지). Google 실측 초과 시엔 API 429를 sendWithRetry가 처리. */
+  /**
+   * 프롬프트 + 인라인 미디어 토큰 + 응답 한도를 보수 추정. 미디어는 실제 타일 토큰을 base64 길이가 크게 과대평가하므로 상한을 둔다(레이트리밋 오탐 방지).
+   * Google 실측 초과 시엔 API 429를 sendWithRetry가 처리.
+   */
   private long estimateTokens(int base64Length) {
     long mediaTokens = Math.min(base64Length / 4L, MAX_MEDIA_TOKENS);
     return 100L /* 프롬프트 */ + mediaTokens + 256L /* maxOutputTokens */;

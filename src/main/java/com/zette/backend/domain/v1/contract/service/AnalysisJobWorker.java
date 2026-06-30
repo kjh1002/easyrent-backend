@@ -9,6 +9,7 @@ import com.zette.backend.global.exception.CustomException;
 import com.zette.backend.global.exception.ErrorCode;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -153,13 +154,15 @@ public class AnalysisJobWorker {
         String jobFailReason = result.failReason();
         if (payload.contractId() != null) {
           try {
+            Instant jobEnqueuedAt = current.createdAt();
             if (result.success()) {
               if ("lease".equals(payload.fileType())) {
                 // 유효성 통과 → 사용자 입력값과 계약서 내용을 대조해 자동 검수
                 var extracted = geminiOcrService.extractLeaseFields(bytes, payload.mimeType());
                 if (extracted.isPresent()) {
                   String mismatchReason =
-                      contractService.reviewAgainstDocument(payload.contractId(), extracted.get());
+                      contractService.reviewAgainstDocument(
+                          payload.contractId(), extracted.get(), jobEnqueuedAt);
                   if (mismatchReason != null) {
                     // 대조 불일치/고액 월세 → AUTO_FAILED(수동 검수). 잡도 실패로 확정.
                     jobSuccess = false;
@@ -168,17 +171,18 @@ public class AnalysisJobWorker {
                 } else {
                   // 추출 실패 → 대조 불가 → 안전하게 수동 검수로
                   contractService.markPendingManualReview(
-                      payload.contractId(), "계약서 내용을 자동으로 읽지 못했어요. 관리자가 직접 확인할게요.");
+                      payload.contractId(), "계약서 내용을 자동으로 읽지 못했어요. 관리자가 직접 확인할게요.", jobEnqueuedAt);
                   jobSuccess = false;
                   jobFailReason = "계약서 내용을 자동으로 읽지 못했어요. 관리자가 직접 확인할게요.";
                 }
               } else {
                 // 연장/사업자 등은 대조 없이 기존 흐름(유효성만)
-                contractService.markActiveAfterAnalysis(payload.contractId());
+                contractService.markActiveAfterAnalysis(payload.contractId(), jobEnqueuedAt);
               }
             } else {
               // Gemini 보류 → 관리자 수동 검수 큐로 이관
-              contractService.markPendingManualReview(payload.contractId(), result.failReason());
+              contractService.markPendingManualReview(
+                  payload.contractId(), result.failReason(), jobEnqueuedAt);
             }
           } catch (Exception e) {
             log.error(
@@ -190,7 +194,9 @@ public class AnalysisJobWorker {
             // 대조/전이 중 오류 → 안전 폴백: 수동 검수
             try {
               contractService.markPendingManualReview(
-                  payload.contractId(), "계약서 자동 대조 중 오류가 발생했어요. 관리자가 직접 확인할게요.");
+                  payload.contractId(),
+                  "계약서 자동 대조 중 오류가 발생했어요. 관리자가 직접 확인할게요.",
+                  current.createdAt());
             } catch (Exception ignored) {
               // 폴백도 실패하면 포기
             }
@@ -207,16 +213,38 @@ public class AnalysisJobWorker {
           continue;
         }
         log.warn("[AnalysisJobWorker] 레이트리미트 한도 초과 jobId={} attempts={}", jobId, attempts);
-        jobService.save(current.withAttempts(attempts).asFailed("너무 많은 요청입니다. 잠시 후 다시 시도해주세요."));
+        String reason = "너무 많은 요청입니다. 잠시 후 다시 시도해주세요.";
+        jobService.save(current.withAttempts(attempts).asFailed(reason));
+        escalateContractToManualReview(payload.contractId(), reason, current.createdAt());
         return;
       } catch (Exception e) {
         log.error("[AnalysisJobWorker] 처리 실패 jobId={}: {}", jobId, e.getMessage(), e);
-        jobService.save(current.withAttempts(attempts).asFailed("문서 분석 중 오류가 발생했어요. 다시 시도해주세요."));
+        String reason = "문서 분석 중 오류가 발생했어요. 다시 시도해주세요.";
+        jobService.save(current.withAttempts(attempts).asFailed(reason));
+        escalateContractToManualReview(payload.contractId(), reason, current.createdAt());
         return;
       }
     }
 
-    jobService.save(jobOpt.get().withAttempts(attempts).asFailed("잠시 후 다시 시도해주세요."));
+    String reason = "잠시 후 다시 시도해주세요.";
+    jobService.save(jobOpt.get().withAttempts(attempts).asFailed(reason));
+    escalateContractToManualReview(payload.contractId(), reason, jobOpt.get().createdAt());
+  }
+
+  /**
+   * 워커 자체가 실패한 경우 contract 를 관리자 수동 검수로 escalate. DRAFT 에 영구 고립되는 걸 방지. contractId 가 null 이면 (분석 단독
+   * 호출) no-op.
+   */
+  private void escalateContractToManualReview(
+      Long contractId, String reason, Instant jobEnqueuedAt) {
+    if (contractId == null) {
+      return;
+    }
+    try {
+      contractService.markPendingManualReview(contractId, reason, jobEnqueuedAt);
+    } catch (Exception ignored) {
+      // escalation 실패는 무시 (job 은 이미 failed 처리됨)
+    }
   }
 
   /** 지수 백오프 + 지터: base * 2^(attempt-1) * random(0.5~1.5). thundering herd 방지. */

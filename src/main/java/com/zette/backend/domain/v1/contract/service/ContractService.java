@@ -29,6 +29,7 @@ import com.zette.backend.global.service.EncryptionService;
 import com.zette.backend.global.util.MaskingUtil;
 import com.zette.backend.global.util.OciUtil;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
@@ -93,6 +94,7 @@ public class ContractService {
 
     // 신규 계약은 분석 완료 전까지 DRAFT. 비동기 분석 워커가 성공 시 REGISTERED 로 전이.
     contract.setStatus(ContractStatus.DRAFT);
+    contract.setLastAnalysisRequestedAt(Instant.now());
 
     String detail = request.getPropertyAddressDetail();
     contract.setPropertyAddressDetail(detail != null && !detail.isBlank() ? detail : null);
@@ -134,11 +136,12 @@ public class ContractService {
   }
 
   /**
-   * 비동기 분석 워커가 Gemini 자동 검수 통과 시 호출. reviewStage=PENDING 인 계약을 REGISTERED / AUTO_PASSED 로
-   * 전이(status 는 DRAFT/REVIEW_PENDING 무관). 다른 단계(이미 사람/AI 검수 처리됨 등)는 멱등 no-op.
+   * 비동기 분석 워커가 Gemini 자동 검수 통과 시 호출. reviewStage=PENDING 인 계약을 REGISTERED / AUTO_PASSED 로 전이(status
+   * 는 DRAFT/REVIEW_PENDING 무관). 다른 단계(이미 사람/AI 검수 처리됨 등)는 멱등 no-op. jobEnqueuedAt 이
+   * contract.lastAnalysisRequestedAt 이전이면 사용자가 이미 새 분석을 요청한 stale job 으로 간주해 무시.
    */
   @Transactional
-  public void markActiveAfterAnalysis(Long contractId) {
+  public void markActiveAfterAnalysis(Long contractId, Instant jobEnqueuedAt) {
     if (contractId == null) {
       return;
     }
@@ -146,6 +149,9 @@ public class ContractService {
         .findByIdAndDeletedFalse(contractId)
         .ifPresent(
             c -> {
+              if (isStaleAnalysis(c, jobEnqueuedAt)) {
+                return;
+              }
               // reviewStage==PENDING 이 "AI 미완료 + 수동조치 전"을 유일하게 식별한다.
               // 프론트가 제출 시 status 를 REVIEW_PENDING 으로 먼저 바꿔도 워커가 전이를 끝낼 수 있도록
               // status(DRAFT/REVIEW_PENDING) 는 가드에서 제외하고 reviewStage 만 본다.
@@ -160,10 +166,10 @@ public class ContractService {
 
   /**
    * 비동기 분석 워커가 Gemini 자동 검수 실패 시 호출. status=REVIEW_PENDING 로 바꿔 관리자 수동 검수 큐로 진입시킨다. 사용자에게는 "검수 중"
-   * 알림 발송.
+   * 알림 발송. stale job 가드는 markActiveAfterAnalysis 와 동일.
    */
   @Transactional
-  public void markPendingManualReview(Long contractId, String aiFailReason) {
+  public void markPendingManualReview(Long contractId, String aiFailReason, Instant jobEnqueuedAt) {
     if (contractId == null) {
       return;
     }
@@ -171,6 +177,9 @@ public class ContractService {
         .findByIdAndDeletedFalse(contractId)
         .ifPresent(
             c -> {
+              if (isStaleAnalysis(c, jobEnqueuedAt)) {
+                return;
+              }
               if (c.getReviewStage() != ReviewStage.PENDING) {
                 return;
               }
@@ -194,18 +203,22 @@ public class ContractService {
   /**
    * 사용자 입력값 ↔ AI가 계약서에서 추출한 값을 대조해 자동 검수를 판정한다. 임대인/임차인명·월세금액·계좌번호·주소가 모두 일치하고 월세가 고액(150만원↑)이
    * 아니면 AUTO_PASSED, 하나라도 불일치하거나 고액 월세면 AUTO_FAILED → 관리자 수동 검수 큐로 보낸다. reviewStage=PENDING 인 계약만
-   * 처리(멱등).
+   * 처리(멱등). stale job 가드는 markActiveAfterAnalysis 와 동일.
    *
    * @return AUTO_FAILED 사유(수동검수 사유). AUTO_PASSED 되거나 처리 대상이 아니면 null.
    */
   @Transactional
-  public String reviewAgainstDocument(Long contractId, GeminiOcrService.ExtractedLeaseFields ai) {
+  public String reviewAgainstDocument(
+      Long contractId, GeminiOcrService.ExtractedLeaseFields ai, Instant jobEnqueuedAt) {
     if (contractId == null || ai == null) {
       return null;
     }
     Contract c = contractRepository.findByIdAndDeletedFalse(contractId).orElse(null);
     // reviewStage==PENDING 만으로 멱등성을 보장(프론트가 status 를 먼저 REVIEW_PENDING 으로 바꿔도 동작).
     if (c == null || c.getReviewStage() != ReviewStage.PENDING) {
+      return null;
+    }
+    if (isStaleAnalysis(c, jobEnqueuedAt)) {
       return null;
     }
 
@@ -247,6 +260,18 @@ public class ContractService {
         c.getId(),
         "CONTRACT");
     return reason;
+  }
+
+  /**
+   * job 이 큐잉된 시점 이후 사용자가 새 분석을 요청했는지 검사. true 이면 worker 는 이 job 의 결과를 contract 에 적용하지 않는다.
+   * jobEnqueuedAt 이 null 이면 검사하지 않음 (구버전 호환).
+   */
+  private static boolean isStaleAnalysis(Contract c, Instant jobEnqueuedAt) {
+    if (jobEnqueuedAt == null) {
+      return false;
+    }
+    Instant latest = c.getLastAnalysisRequestedAt();
+    return latest != null && jobEnqueuedAt.isBefore(latest);
   }
 
   /** 공백 제거 + 소문자화 정규화. */
@@ -618,6 +643,12 @@ public class ContractService {
 
     if (needsReVerification) {
       contract.setStatus(ContractStatus.DRAFT);
+      // 새 분석을 받기 위해 검수 단계 초기화. 이걸 안 하면 워커의 reviewStage==PENDING 가드에 막혀
+      // 새 분석 결과가 contract 에 적용되지 않는다.
+      contract.setReviewStage(ReviewStage.PENDING);
+      contract.setAiFailReason(null);
+      // 워커가 이 시점 이전에 큐잉된 stale job 의 결과는 contract 에 적용하지 않도록.
+      contract.setLastAnalysisRequestedAt(Instant.now());
     }
 
     // 프론트에서 검증 완료 후 명시적으로 상태 변경 요청 시 반영

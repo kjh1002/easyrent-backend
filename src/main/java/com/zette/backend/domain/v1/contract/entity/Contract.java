@@ -14,6 +14,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import lombok.AccessLevel;
@@ -128,6 +129,13 @@ public class Contract extends BaseTimeEntity {
   /** AI 자동 검수 실패 사유 (Gemini가 반환한 메시지). 관리자 검수 시 컨텍스트로 노출. */
   @Column(length = 500, name = "ai_fail_reason")
   private String aiFailReason;
+
+  /**
+   * 최신 분석 요청 시각. create / update(needsReVerification) 시 갱신. 워커가 stale job 식별용으로 사용 — job.createdAt
+   * 이 이 값 이전이면 사용자가 이미 새 분석을 요청한 것이므로 해당 job 결과를 contract 에 적용하지 않는다.
+   */
+  @Column(name = "last_analysis_requested_at")
+  private Instant lastAnalysisRequestedAt;
 
   /** 수동 검수 처리 시각 (승인/반려 모두). */
   @Column(name = "reviewed_at")
