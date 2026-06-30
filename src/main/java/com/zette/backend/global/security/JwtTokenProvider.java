@@ -78,6 +78,20 @@ public class JwtTokenProvider {
         .compact();
   }
 
+  /** 첫 로그인 시 2FA 강제 등록을 위한 단기 셋업 토큰(10분). 이 토큰으로는 2FA 설정/활성화만 가능. */
+  public String createAdminMfaSetupToken(Long adminId) {
+    Date now = new Date();
+    Date expiryDate = new Date(now.getTime() + 600_000); // 10분
+    return Jwts.builder()
+        .subject(String.valueOf(adminId))
+        .claim("principal", "ADMIN")
+        .claim("type", "MFA_SETUP")
+        .issuedAt(now)
+        .expiration(expiryDate)
+        .signWith(secretKey)
+        .compact();
+  }
+
   /** 토큰의 claims 반환(검증 포함). 실패 시 예외. */
   public Claims getClaims(String token) {
     return parseToken(token);

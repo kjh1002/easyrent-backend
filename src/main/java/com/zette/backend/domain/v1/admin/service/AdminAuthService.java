@@ -43,8 +43,8 @@ public class AdminAuthService {
     if (admin.isTotpEnabled()) {
       return LoginResult.mfa(jwtTokenProvider.createAdminMfaChallengeToken(admin.getId()));
     }
-    admin.updateLastLogin(LocalDateTime.now());
-    return LoginResult.success(issueAccess(admin), admin);
+    // 2FA 미설정 → 첫 로그인 2FA 강제 등록. access 토큰 대신 셋업 토큰 반환(보호자원 접근 불가).
+    return LoginResult.setup(jwtTokenProvider.createAdminMfaSetupToken(admin.getId()));
   }
 
   /** 2차(OTP) 검증 후 액세스 토큰 발급. */
@@ -112,6 +112,37 @@ public class AdminAuthService {
     admin.changePassword(passwordEncoder.encode(newPassword));
   }
 
+  // ── 첫 로그인 2FA 강제 등록 (셋업 토큰 기반, 미인증 상태에서 호출) ──────────────
+
+  /** 셋업 토큰 검증 후 시크릿 발급(인증앱 등록용). */
+  @Transactional
+  public TotpSetup setupTotpFirst(String setupToken) {
+    return setupTotp(parseSetupToken(setupToken));
+  }
+
+  /** 셋업 토큰 + OTP 검증 → 2FA 활성화 후 access 토큰 발급(로그인 완료). */
+  @Transactional
+  public LoginResult enableTotpFirst(String setupToken, String otp) {
+    Long adminId = parseSetupToken(setupToken);
+    enableTotp(adminId, otp);
+    AdminAccount admin = get(adminId);
+    admin.updateLastLogin(LocalDateTime.now());
+    return LoginResult.success(issueAccess(admin), admin);
+  }
+
+  private Long parseSetupToken(String setupToken) {
+    Claims claims;
+    try {
+      claims = jwtTokenProvider.getClaims(setupToken);
+    } catch (Exception e) {
+      throw new CustomException(ErrorCode.ADMIN_LOGIN_FAILED);
+    }
+    if (!"MFA_SETUP".equals(claims.get("type", String.class))) {
+      throw new CustomException(ErrorCode.ADMIN_LOGIN_FAILED);
+    }
+    return Long.parseLong(claims.getSubject());
+  }
+
   // ── 계정 관리 (SUPER_ADMIN) ────────────────────────────────────────────────
 
   @Transactional
@@ -159,15 +190,29 @@ public class AdminAuthService {
         admin.getId(), admin.getUsername(), admin.getRole().name());
   }
 
-  /** 로그인 결과: 2FA 필요 시 mfaToken, 아니면 accessToken+admin. */
+  /**
+   * 로그인 결과.
+   * - mfaRequired: 2FA 설정된 계정 → OTP 입력 필요(mfaToken)
+   * - setupRequired: 2FA 미설정(첫 로그인) → 2FA 등록 강제(setupToken)
+   * - 둘 다 아니면 accessToken+admin (로그인 완료)
+   */
   public record LoginResult(
-      boolean mfaRequired, String mfaToken, String accessToken, AdminAccount admin) {
+      boolean mfaRequired,
+      boolean setupRequired,
+      String mfaToken,
+      String setupToken,
+      String accessToken,
+      AdminAccount admin) {
     static LoginResult mfa(String token) {
-      return new LoginResult(true, token, null, null);
+      return new LoginResult(true, false, token, null, null, null);
+    }
+
+    static LoginResult setup(String token) {
+      return new LoginResult(false, true, null, token, null, null);
     }
 
     static LoginResult success(String accessToken, AdminAccount admin) {
-      return new LoginResult(false, null, accessToken, admin);
+      return new LoginResult(false, false, null, null, accessToken, admin);
     }
   }
 

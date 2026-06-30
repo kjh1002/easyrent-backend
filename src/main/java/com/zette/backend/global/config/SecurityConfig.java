@@ -35,6 +35,8 @@ public class SecurityConfig {
     "/api/v1/auth/login",
     "/api/v1/admin/auth/login",
     "/api/v1/admin/auth/verify-otp",
+    "/api/v1/admin/auth/2fa/setup-first",
+    "/api/v1/admin/auth/2fa/enable-first",
     "/api/v1/auth/refresh",
     "/api/v1/auth/refresh-cookie",
     "/api/v1/auth/find-account",

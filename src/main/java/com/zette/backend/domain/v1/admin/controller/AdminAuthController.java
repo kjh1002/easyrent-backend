@@ -42,6 +42,21 @@ public class AdminAuthController {
     return toLoginResponse(result);
   }
 
+  @PostMapping("/2fa/setup-first")
+  @Operation(summary = "첫 로그인 2FA 강제 등록 시작 — 셋업 토큰으로 시크릿/otpauth URL 반환")
+  public Map<String, Object> setup2faFirst(@RequestBody SetupFirstRequest req) {
+    AdminAuthService.TotpSetup setup = adminAuthService.setupTotpFirst(req.getSetupToken());
+    return Map.of("secret", setup.secret(), "otpAuthUrl", setup.otpAuthUrl());
+  }
+
+  @PostMapping("/2fa/enable-first")
+  @Operation(summary = "첫 로그인 2FA 등록 완료 — 셋업 토큰+OTP 검증 후 액세스 토큰 발급(로그인 완료)")
+  public Map<String, Object> enable2faFirst(@RequestBody EnableFirstRequest req) {
+    AdminAuthService.LoginResult result =
+        adminAuthService.enableTotpFirst(req.getSetupToken(), req.getOtp());
+    return toLoginResponse(result);
+  }
+
   @GetMapping("/me")
   @Operation(summary = "현재 관리자 정보")
   public Map<String, Object> me(@AuthenticationPrincipal AdminPrincipal principal) {
@@ -83,8 +98,11 @@ public class AdminAuthController {
   private Map<String, Object> toLoginResponse(AdminAuthService.LoginResult result) {
     Map<String, Object> body = new HashMap<>();
     body.put("mfaRequired", result.mfaRequired());
+    body.put("setupRequired", result.setupRequired());
     if (result.mfaRequired()) {
       body.put("mfaToken", result.mfaToken());
+    } else if (result.setupRequired()) {
+      body.put("setupToken", result.setupToken());
     } else {
       body.put("accessToken", result.accessToken());
       body.put("admin", adminSummary(result.admin()));
@@ -122,6 +140,17 @@ public class AdminAuthController {
 
   @Getter
   public static class OtpRequest {
+    @NotBlank private String otp;
+  }
+
+  @Getter
+  public static class SetupFirstRequest {
+    @NotBlank private String setupToken;
+  }
+
+  @Getter
+  public static class EnableFirstRequest {
+    @NotBlank private String setupToken;
     @NotBlank private String otp;
   }
 }
