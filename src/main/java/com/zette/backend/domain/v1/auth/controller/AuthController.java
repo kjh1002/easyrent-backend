@@ -62,6 +62,11 @@ public class AuthController implements AuthControllerApi {
   @Override
   @PostMapping("/sms/send")
   public ResponseEntity<SmsSendResponse> sendSms(@RequestBody @Valid SmsSendRequest request) {
+    // 회원가입 발송이면 이미 가입된 번호인지 먼저 검사 — 중복이면 SMS 발송 없이 차단.
+    if ("SIGNUP".equalsIgnoreCase(request.getPurpose())
+        && authService.isPhoneTakenByActiveUser(request.getPhone())) {
+      throw new CustomException(ErrorCode.PHONE_ALREADY_EXISTS);
+    }
     Map<String, Object> result = smsService.sendVerificationCode(request.getPhone());
     SmsSendResponse response =
         SmsSendResponse.builder()

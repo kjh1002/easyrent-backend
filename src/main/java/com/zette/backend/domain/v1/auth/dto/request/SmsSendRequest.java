@@ -16,8 +16,12 @@ public class SmsSendRequest {
   @Pattern(regexp = "^01[0-9]{8,9}$", message = "올바른 전화번호 형식이 아닙니다.")
   private String phone;
 
+  /** 발송 용도. "SIGNUP" 이면 발송 전 중복 가입 번호를 사전 검사한다. (아이디찾기 등은 미지정) */
+  private String purpose;
+
   @Builder
-  public SmsSendRequest(String phone) {
+  public SmsSendRequest(String phone, String purpose) {
     this.phone = phone;
+    this.purpose = purpose;
   }
 }

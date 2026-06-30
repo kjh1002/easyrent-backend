@@ -54,6 +54,15 @@ public class AuthService {
   private final UserCouponRepository userCouponRepository;
   private final PendingUserCleaner pendingUserCleaner;
 
+  /**
+   * 회원가입 전화번호 인증 발송 전 사전 중복 검사용. 활성(미삭제) 회원이 이미 이 번호를 보유하면 true. (탈퇴/재가입 등 세부 분기는 signup
+   * 단계에서 최종 판정하므로 여기선 활성 회원만 본다.)
+   */
+  @Transactional(readOnly = true)
+  public boolean isPhoneTakenByActiveUser(String phone) {
+    return userRepository.findByPhoneAndDeletedFalse(phone).isPresent();
+  }
+
   /** 소셜 로그인된 유저의 회원가입 완료 (JWT로 유저 식별, 프로필·이메일·약관 동의 저장) */
   @Transactional
   public AuthResponse signup(Long userId, SignupRequest request) {
