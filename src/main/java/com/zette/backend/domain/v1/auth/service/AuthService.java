@@ -52,6 +52,7 @@ public class AuthService {
   private final PointService pointService;
   private final CouponRepository couponRepository;
   private final UserCouponRepository userCouponRepository;
+  private final PendingUserCleaner pendingUserCleaner;
 
   /** 소셜 로그인된 유저의 회원가입 완료 (JWT로 유저 식별, 프로필·이메일·약관 동의 저장) */
   @Transactional
@@ -82,6 +83,8 @@ public class AuthService {
                   u.getProvider() != null
                       && user.getProvider() != null
                       && !u.getProvider().equalsIgnoreCase(user.getProvider());
+              // 차단 확정 — OAuth 콜백 때 생성됐던 미완료 소셜 row 를 정리(별도 트랜잭션 커밋)한 뒤 예외.
+              pendingUserCleaner.deleteIfOrphan(userId);
               throw new CustomException(
                   differentSocial
                       ? ErrorCode.ALREADY_REGISTERED_OTHER_SOCIAL
@@ -91,6 +94,7 @@ public class AuthService {
     // Tier 1b: Cross-social 탈퇴 이력 — 다른 user_id 의 WithdrawalLog 에 같은 폰 → 차단.
     //   (네이버로 가입·탈퇴 후 카카오로 우회 재가입 시도)
     if (withdrawalLogRepository.existsByPhoneAndUser_IdNot(phone, userId)) {
+      pendingUserCleaner.deleteIfOrphan(userId);
       throw new CustomException(ErrorCode.ALREADY_REGISTERED_OTHER_SOCIAL);
     }
 
