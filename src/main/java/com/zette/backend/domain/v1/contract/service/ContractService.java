@@ -626,7 +626,11 @@ public class ContractService {
     if (status == ContractStatus.SCHEDULED) {
       return cancelPayment(contract, userId);
     }
-    if (status == ContractStatus.DRAFT || status == ContractStatus.REGISTERED) {
+    // 검수대기(REVIEW_PENDING)도 사용자가 요청을 철회(삭제)할 수 있게 허용.
+    // soft-delete 되면 admin 검수 큐(deletedFalse 필터)에서도 자동 제외됨.
+    if (status == ContractStatus.DRAFT
+        || status == ContractStatus.REGISTERED
+        || status == ContractStatus.REVIEW_PENDING) {
       return deleteRegistration(contract);
     }
     throw new CustomException(ErrorCode.CONTRACT_NOT_DELETABLE);
