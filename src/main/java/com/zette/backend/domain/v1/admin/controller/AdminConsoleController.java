@@ -58,6 +58,8 @@ public class AdminConsoleController {
   public Map<String, Object> bootstrap() {
     List<AdminConsoleMemberResponse> members =
         userRepository.findAll().stream()
+            // 가입 완료된 회원만 노출 (OAuth 만 하고 가입 미완료인 pending 유저는 name/phone 이 null → 제외)
+            .filter(u -> Boolean.TRUE.equals(u.getSignupCompleted()))
             .map(AdminConsoleMemberResponse::from)
             .collect(Collectors.toList());
 
