@@ -29,6 +29,45 @@ public class AlimTalkService {
 
   private final AlimTalkAsyncSender alimTalkAsyncSender;
 
+  /** A1. 월세일 사전 리마인드 (미결제 + 납부일 D-3). */
+  public void sendReminderD3(Contract contract) {
+    User user = contract.getUser();
+    if (!user.getNotificationPayment3days()) {
+      return;
+    }
+    Map<String, String> vars = new LinkedHashMap<>();
+    vars.put("#{고객명}", nvl(user.getName()));
+    vars.put("#{납부일}", date(contract.getNextPaymentDate()));
+
+    enqueue(user, AlimTalkType.PAYMENT_REMIND_D3, vars);
+  }
+
+  /** A2. 결제 권장일 리마인드 (미결제 + 권장결제일 = 납부일 영업일 기준 D-1). 발송일 자체가 권장결제일이라 별도 날짜 변수는 쓰지 않는다. */
+  public void sendReminderRecommended(Contract contract) {
+    User user = contract.getUser();
+    if (!user.getNotificationPayment1day()) {
+      return;
+    }
+    Map<String, String> vars = new LinkedHashMap<>();
+    vars.put("#{고객명}", nvl(user.getName()));
+    vars.put("#{납부일}", date(contract.getNextPaymentDate()));
+
+    enqueue(user, AlimTalkType.PAYMENT_REMIND_RECOMMENDED, vars);
+  }
+
+  /** A3. 납부일 당일 미결제 안내 (미결제 + 납부일 당일). */
+  public void sendReminderDue(Contract contract) {
+    User user = contract.getUser();
+    if (!user.getNotificationPayment1day()) {
+      return;
+    }
+    Map<String, String> vars = new LinkedHashMap<>();
+    vars.put("#{고객명}", nvl(user.getName()));
+    vars.put("#{납부일}", date(contract.getNextPaymentDate()));
+
+    enqueue(user, AlimTalkType.PAYMENT_REMIND_DUE, vars);
+  }
+
   /** B1. 결제 완료. */
   public void sendPaymentComplete(Payment payment) {
     User user = payment.getUser();
@@ -42,14 +81,7 @@ public class AlimTalkService {
     vars.put("#{납부일}", date(contract.getNextPaymentDate()));
     vars.put("#{결제금액}", won(payment.getFinalAmount()));
 
-    String fallback =
-        String.format(
-            "[제때] 결제가 완료됐어요\n\n%s님, 월세 결제가 완료됐어요.\n· 납부일: %s\n· 결제금액: %s원\n임대인 계좌로는 납부일에 송금돼요.",
-            nvl(user.getName()),
-            date(contract.getNextPaymentDate()),
-            won(payment.getFinalAmount()));
-
-    enqueue(user, AlimTalkType.PAYMENT_COMPLETE, vars, fallback);
+    enqueue(user, AlimTalkType.PAYMENT_COMPLETE, vars);
   }
 
   /** B2. 결제 실패. */
@@ -61,12 +93,7 @@ public class AlimTalkService {
     Map<String, String> vars = new LinkedHashMap<>();
     vars.put("#{고객명}", nvl(user.getName()));
 
-    String fallback =
-        String.format(
-            "[제때] 결제가 완료되지 못했어요\n\n%s님, 월세 결제가 실패했어요.\n카드 한도와 정보를 확인하신 후 다시 시도해 주세요.",
-            nvl(user.getName()));
-
-    enqueue(user, AlimTalkType.PAYMENT_FAIL, vars, fallback);
+    enqueue(user, AlimTalkType.PAYMENT_FAIL, vars);
   }
 
   /** C1. 임대인 송금 완료. */
@@ -79,15 +106,7 @@ public class AlimTalkService {
     vars.put("#{임대인명}", nvl(contract.getLandlordName()));
     vars.put("#{원금}", won(nz(payment.getBaseAmount())));
 
-    String fallback =
-        String.format(
-            "[제때] 임대인에게 송금이 완료됐어요\n\n%s님, %s 월세가 임대인(%s) 계좌로 송금 완료됐어요.\n· 송금액: %s원",
-            nvl(user.getName()),
-            date(contract.getNextPaymentDate()),
-            nvl(contract.getLandlordName()),
-            won(nz(payment.getBaseAmount())));
-
-    enqueue(user, AlimTalkType.TRANSFER_COMPLETE, vars, fallback);
+    enqueue(user, AlimTalkType.TRANSFER_COMPLETE, vars);
   }
 
   /** D1+D2. 결제 취소 완료 (환불 안내 통합). 사용자 자발적 취소·관리자 환불 모두 이 1건으로 발송. */
@@ -99,12 +118,7 @@ public class AlimTalkService {
     vars.put("#{납부일}", date(contract.getNextPaymentDate()));
     vars.put("#{환불금액}", won(nz(refundAmount)));
 
-    String fallback =
-        String.format(
-            "[제때] 결제가 취소됐어요\n\n%s님, %s 월세 결제가 취소됐어요.\n· 결제액: %s원\n카드사 사정에 따라 환불까지 영업일 기준 며칠이 소요될 수 있어요.",
-            nvl(user.getName()), date(contract.getNextPaymentDate()), won(nz(refundAmount)));
-
-    enqueue(user, AlimTalkType.PAYMENT_CANCELLED, vars, fallback);
+    enqueue(user, AlimTalkType.PAYMENT_CANCELLED, vars);
   }
 
   /** E1. 임대인 계좌 등록·변경 확인. */
@@ -114,17 +128,11 @@ public class AlimTalkService {
     vars.put("#{임대인명}", nvl(landlordName));
     vars.put("#{계좌정보}", nvl(accountInfo));
 
-    String fallback =
-        String.format(
-            "[제때] 임대인 계좌 정보가 등록됐어요\n\n%s님, 송금받을 임대인 계좌가 등록됐어요.\n· 임대인: %s\n· 계좌: %s\n본인이 요청한 것이 아니라면 고객센터로 문의해 주세요.",
-            nvl(user.getName()), nvl(landlordName), nvl(accountInfo));
-
-    enqueue(user, AlimTalkType.LANDLORD_ACCOUNT, vars, fallback);
+    enqueue(user, AlimTalkType.LANDLORD_ACCOUNT, vars);
   }
 
   /** 수신 휴대폰 확인 후 트랜잭션 커밋 시점에 비동기 발송을 예약한다. */
-  private void enqueue(
-      User user, AlimTalkType type, Map<String, String> variables, String fallbackText) {
+  private void enqueue(User user, AlimTalkType type, Map<String, String> variables) {
     String phone = user.getPhone();
     if (!StringUtils.hasText(phone)) {
       log.warn("알림톡 수신 휴대폰 없음 — 발송 생략. userId={}, type={}", user.getId(), type);
@@ -135,11 +143,11 @@ public class AlimTalkService {
           new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-              alimTalkAsyncSender.sendAsync(phone, type, variables, fallbackText);
+              alimTalkAsyncSender.sendAsync(phone, type, variables);
             }
           });
     } else {
-      alimTalkAsyncSender.sendAsync(phone, type, variables, fallbackText);
+      alimTalkAsyncSender.sendAsync(phone, type, variables);
     }
   }
 

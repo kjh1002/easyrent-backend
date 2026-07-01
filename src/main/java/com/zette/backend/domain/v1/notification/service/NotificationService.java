@@ -8,6 +8,7 @@ import com.zette.backend.domain.v1.payment.entity.Payment;
 import com.zette.backend.domain.v1.user.entity.User;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.Hibernate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -53,6 +54,10 @@ public class NotificationService {
       String message,
       Long relatedId,
       String relatedType) {
+    // FCM 푸시는 커밋 후 비동기 스레드에서 user 의 deviceToken·알림설정 필드에 접근한다. user 가 lazy 프록시면
+    // 세션이 닫힌 뒤 LazyInitializationException 이 나므로 트랜잭션 안에서 미리 초기화한다.
+    Hibernate.initialize(user);
+
     Notification notification =
         notificationRepository.save(
             Notification.builder()

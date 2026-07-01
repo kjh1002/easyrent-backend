@@ -17,8 +17,7 @@ import org.springframework.util.StringUtils;
  * com.zette.backend.domain.v1.auth.service.SolapiSmsSender})과 동일한 Solapi 계정/발신번호를 쓰되, 메시지에 {@link
  * KakaoOption}(발신프로필 pfId + 사전 심사 templateId + 치환 변수)을 붙여 알림톡으로 전송한다.
  *
- * <p>{@code disableSms=false} 로 두어 알림톡 수신 불가(미설치·차단 등) 시 Solapi 가 {@code message.text} 를 SMS/LMS 로
- * 자동 대체발송한다.
+ * <p>대체문자(알림톡 실패 시 SMS/LMS 대체발송) 사용 여부·내용은 Solapi 템플릿(콘솔) 설정이 관장한다. 따라서 발송 시 별도 대체문자 본문을 싣지 않는다.
  *
  * <p>발신프로필/템플릿 심사 전이라 pfId 또는 templateId 가 비어 있으면 발송을 건너뛰고 로그만 남긴다(런타임 안전).
  */
@@ -44,6 +43,15 @@ public class AlimTalkSender {
   @Value("${solapi.alimtalk.pf-id:}")
   private String pfId;
 
+  @Value("${solapi.alimtalk.template.remind-d3:}")
+  private String tplRemindD3;
+
+  @Value("${solapi.alimtalk.template.remind-d1:}")
+  private String tplRemindRecommended;
+
+  @Value("${solapi.alimtalk.template.remind-due:}")
+  private String tplRemindDue;
+
   @Value("${solapi.alimtalk.template.payment-complete:}")
   private String tplPaymentComplete;
 
@@ -63,6 +71,9 @@ public class AlimTalkSender {
 
   @PostConstruct
   void initTemplateIds() {
+    templateIds.put(AlimTalkType.PAYMENT_REMIND_D3, tplRemindD3);
+    templateIds.put(AlimTalkType.PAYMENT_REMIND_RECOMMENDED, tplRemindRecommended);
+    templateIds.put(AlimTalkType.PAYMENT_REMIND_DUE, tplRemindDue);
     templateIds.put(AlimTalkType.PAYMENT_COMPLETE, tplPaymentComplete);
     templateIds.put(AlimTalkType.PAYMENT_FAIL, tplPaymentFail);
     templateIds.put(AlimTalkType.TRANSFER_COMPLETE, tplTransferComplete);
@@ -73,13 +84,13 @@ public class AlimTalkSender {
   /**
    * 알림톡 1건 발송. 실패 시 예외를 던지지 않고 로그만 남긴다(알림 누락이 거래 트랜잭션을 막지 않도록 — 호출은 커밋 후 비동기 경로에서 이뤄짐).
    *
+   * <p>대체문자는 Solapi 템플릿 설정을 따르므로 여기서는 지정하지 않는다.
+   *
    * @param phone 수신 휴대폰 번호
    * @param type 알림톡 유형(템플릿 매핑)
    * @param variables 템플릿 치환 변수 (키는 {@code "#{고객명}"} 형식)
-   * @param fallbackText 알림톡 실패 시 SMS 로 대체발송될 본문
    */
-  public void send(
-      String phone, AlimTalkType type, Map<String, String> variables, String fallbackText) {
+  public void send(String phone, AlimTalkType type, Map<String, String> variables) {
     String templateId = templateIds.get(type);
     if (!enabled
         || !StringUtils.hasText(apiKey)
@@ -101,13 +112,11 @@ public class AlimTalkSender {
       Message message = new Message();
       message.setFrom(senderNumber);
       message.setTo(phone.replaceAll("[^0-9]", ""));
-      message.setText(fallbackText);
 
       KakaoOption kakaoOption = new KakaoOption();
       kakaoOption.setPfId(pfId);
       kakaoOption.setTemplateId(templateId);
       kakaoOption.setVariables(variables);
-      kakaoOption.setDisableSms(false);
       message.setKakaoOptions(kakaoOption);
 
       messageService.send(message);

@@ -19,8 +19,7 @@ public class AlimTalkAsyncSender {
   private final AlimTalkSender alimTalkSender;
 
   @Async(AsyncConfig.ALIMTALK_EXECUTOR)
-  public void sendAsync(
-      String phone, AlimTalkType type, Map<String, String> variables, String fallbackText) {
-    alimTalkSender.send(phone, type, variables, fallbackText);
+  public void sendAsync(String phone, AlimTalkType type, Map<String, String> variables) {
+    alimTalkSender.send(phone, type, variables);
   }
 }
