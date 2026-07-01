@@ -19,6 +19,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +28,15 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class MoneyCalcService {
+
+  /** 월세/관리비 불러오기 후보로 삼는 계약 상태. 사용자가 월세를 입력한 계약이면 노출 (DRAFT/CANCELLED 제외). */
+  private static final Set<ContractStatus> LOAD_CANDIDATE_STATUSES =
+      Set.of(
+          ContractStatus.REGISTERED,
+          ContractStatus.REVIEW_PENDING,
+          ContractStatus.SCHEDULED,
+          ContractStatus.TRANSFERRING,
+          ContractStatus.PAID);
 
   private final MoneyCalcRecordRepository recordRepository;
   private final UserRepository userRepository;
@@ -146,7 +156,7 @@ public class MoneyCalcService {
     }
 
     List<Contract> activeContracts =
-        contractRepository.findByUserIdAndStatusAndDeletedFalse(userId, ContractStatus.SCHEDULED);
+        contractRepository.findByUserIdAndStatusInAndDeletedFalse(userId, LOAD_CANDIDATE_STATUSES);
 
     List<MoneyCalcLoadCandidateResponse> out = new ArrayList<>();
     for (Contract c : activeContracts) {
