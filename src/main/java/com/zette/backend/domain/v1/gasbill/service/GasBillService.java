@@ -106,12 +106,12 @@ public class GasBillService {
     return toResponse(record);
   }
 
+  /** 최신 기록. 기록이 없으면 404 가 아니라 null(200) — 프론트가 온보딩으로 분기하도록. */
   public GasBillRecordResponse getLatest(Long userId) {
-    GasBillRecord record =
-        repository
-            .findFirstByUserIdOrderByRecordedAtDesc(userId)
-            .orElseThrow(() -> new CustomException(ErrorCode.GAS_BILL_RECORD_NOT_FOUND));
-    return toResponse(record);
+    return repository
+        .findFirstByUserIdOrderByRecordedAtDesc(userId)
+        .map(this::toResponse)
+        .orElse(null);
   }
 
   public List<GasBillRecordResponse> list(Long userId) {
