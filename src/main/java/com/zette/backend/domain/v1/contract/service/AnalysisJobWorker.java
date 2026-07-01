@@ -146,8 +146,11 @@ public class AnalysisJobWorker {
         AnalysisResult result =
             geminiOcrService.analyzeBytes(
                 bytes, payload.fileName(), payload.mimeType(), payload.fileType());
-        jobService.save(
-            current.withAttempts(attempts).asDone(result.success(), result.failReason()));
+        // 잡의 성공/실패는 '최종 검수결과'(유효성 + 입력값 대조)를 반영한다.
+        // 프론트가 이 잡 결과로 승인 여부를 표시하므로, 대조까지 끝낸 뒤 확정해야
+        // "프론트=승인 / 백엔드=검수대기" 불일치가 생기지 않는다.
+        boolean jobSuccess = result.success();
+        String jobFailReason = result.failReason();
         if (payload.contractId() != null) {
           try {
             if (result.success()) {
@@ -155,11 +158,19 @@ public class AnalysisJobWorker {
                 // 유효성 통과 → 사용자 입력값과 계약서 내용을 대조해 자동 검수
                 var extracted = geminiOcrService.extractLeaseFields(bytes, payload.mimeType());
                 if (extracted.isPresent()) {
-                  contractService.reviewAgainstDocument(payload.contractId(), extracted.get());
+                  String mismatchReason =
+                      contractService.reviewAgainstDocument(payload.contractId(), extracted.get());
+                  if (mismatchReason != null) {
+                    // 대조 불일치/고액 월세 → AUTO_FAILED(수동 검수). 잡도 실패로 확정.
+                    jobSuccess = false;
+                    jobFailReason = mismatchReason;
+                  }
                 } else {
                   // 추출 실패 → 대조 불가 → 안전하게 수동 검수로
                   contractService.markPendingManualReview(
                       payload.contractId(), "계약서 내용을 자동으로 읽지 못했어요. 관리자가 직접 확인할게요.");
+                  jobSuccess = false;
+                  jobFailReason = "계약서 내용을 자동으로 읽지 못했어요. 관리자가 직접 확인할게요.";
                 }
               } else {
                 // 연장/사업자 등은 대조 없이 기존 흐름(유효성만)
@@ -181,10 +192,14 @@ public class AnalysisJobWorker {
               contractService.markPendingManualReview(
                   payload.contractId(), "계약서 자동 대조 중 오류가 발생했어요. 관리자가 직접 확인할게요.");
             } catch (Exception ignored) {
-              // 폴백도 실패하면 포기 (job 은 이미 done 처리됨)
+              // 폴백도 실패하면 포기
             }
+            jobSuccess = false;
+            jobFailReason = "계약서 자동 대조 중 오류가 발생했어요. 관리자가 직접 확인할게요.";
           }
         }
+        // 최종 검수결과로 잡 DONE 확정 (프론트가 이 값으로 승인/검수중 표시)
+        jobService.save(current.withAttempts(attempts).asDone(jobSuccess, jobFailReason));
         return;
       } catch (CustomException e) {
         if (e.getErrorCode() == ErrorCode.TOO_MANY_REQUESTS && attempts < maxAttempts) {

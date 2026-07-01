@@ -171,49 +171,63 @@ public class ContractService {
             });
   }
 
+  /** 고액 월세 기준 — 이 금액 이상이면 입력 일치 여부와 무관하게 무조건 수동 검수(관리자 확인). */
+  private static final long HIGH_RENT_MANUAL_REVIEW_THRESHOLD = 1_500_000L;
+
   /**
-   * 사용자 입력값 ↔ AI가 계약서에서 추출한 값을 대조해 자동 검수를 판정한다. 임대인/임차인명·월세금액·계좌번호·주소가 모두 일치하면 AUTO_PASSED,
-   * 하나라도 불일치(또는 문서에서 못 읽음)면 AUTO_FAILED → 관리자 수동 검수 큐로 보낸다. reviewStage=PENDING 인 계약만 처리(멱등).
+   * 사용자 입력값 ↔ AI가 계약서에서 추출한 값을 대조해 자동 검수를 판정한다. 임대인/임차인명·월세금액·계좌번호·주소가 모두 일치하고 월세가 고액(150만원↑)이
+   * 아니면 AUTO_PASSED, 하나라도 불일치하거나 고액 월세면 AUTO_FAILED → 관리자 수동 검수 큐로 보낸다. reviewStage=PENDING 인 계약만
+   * 처리(멱등).
+   *
+   * @return AUTO_FAILED 사유(수동검수 사유). AUTO_PASSED 되거나 처리 대상이 아니면 null.
    */
   @Transactional
-  public void reviewAgainstDocument(Long contractId, GeminiOcrService.ExtractedLeaseFields ai) {
+  public String reviewAgainstDocument(Long contractId, GeminiOcrService.ExtractedLeaseFields ai) {
     if (contractId == null || ai == null) {
-      return;
+      return null;
     }
-    contractRepository
-        .findByIdAndDeletedFalse(contractId)
-        .ifPresent(
-            c -> {
-              // reviewStage==PENDING 만으로 멱등성을 보장한다(프론트가 status 를 REVIEW_PENDING 으로
-              // 먼저 바꾼 경우에도 자동 대조가 정상 동작하도록 status 가드는 제거). [[stuck-pending bug fix]]
-              if (c.getReviewStage() != ReviewStage.PENDING) {
-                return;
-              }
-              java.util.List<String> mismatches = new java.util.ArrayList<>();
-              if (!nameMatches(c.getLandlordName(), ai.landlordName())) mismatches.add("임대인명");
-              if (!nameMatches(c.getTenantName(), ai.tenantName())) mismatches.add("임차인명");
-              if (!amountMatches(c.getRentAmount(), ai.monthlyRent())) mismatches.add("월세금액");
-              if (!accountMatches(
-                  safeDecrypt(c.getLandlordAccountNumber()), ai.landlordAccountNumber()))
-                mismatches.add("계좌번호");
-              if (!addressMatches(fullAddress(c), ai.propertyAddress())) mismatches.add("주소");
+    Contract c = contractRepository.findByIdAndDeletedFalse(contractId).orElse(null);
+    // reviewStage==PENDING 만으로 멱등성을 보장(프론트가 status 를 먼저 REVIEW_PENDING 으로 바꿔도 동작).
+    if (c == null || c.getReviewStage() != ReviewStage.PENDING) {
+      return null;
+    }
 
-              if (mismatches.isEmpty()) {
-                c.setStatus(ContractStatus.REGISTERED);
-                c.setReviewStage(ReviewStage.AUTO_PASSED);
-              } else {
-                c.setStatus(ContractStatus.REVIEW_PENDING);
-                c.setReviewStage(ReviewStage.AUTO_FAILED);
-                c.setAiFailReason("입력값과 계약서 내용이 일치하지 않습니다: " + String.join(", ", mismatches));
-                notificationService.createAndSendNotification(
-                    c.getUser(),
-                    NotificationType.CONTRACT_REVIEW,
-                    "계약서를 추가로 확인하고 있어요",
-                    "입력하신 정보와 계약서 내용을 대조 중이에요. 관리자가 직접 확인하고 있으니 잠시만 기다려주세요.",
-                    c.getId(),
-                    "CONTRACT");
-              }
-            });
+    java.util.List<String> mismatches = new java.util.ArrayList<>();
+    if (!nameMatches(c.getLandlordName(), ai.landlordName())) mismatches.add("임대인명");
+    if (!nameMatches(c.getTenantName(), ai.tenantName())) mismatches.add("임차인명");
+    if (!amountMatches(c.getRentAmount(), ai.monthlyRent())) mismatches.add("월세금액");
+    if (!accountMatches(safeDecrypt(c.getLandlordAccountNumber()), ai.landlordAccountNumber()))
+      mismatches.add("계좌번호");
+    if (!addressMatches(fullAddress(c), ai.propertyAddress())) mismatches.add("주소");
+
+    // OCR 오독으로 고액 월세가 자동승인되는 것을 막는 코드 가드(AI 프롬프트와 이중 안전망).
+    boolean highRent = ai.monthlyRent() >= HIGH_RENT_MANUAL_REVIEW_THRESHOLD;
+
+    if (mismatches.isEmpty() && !highRent) {
+      c.setStatus(ContractStatus.REGISTERED);
+      c.setReviewStage(ReviewStage.AUTO_PASSED);
+      return null;
+    }
+
+    String reason;
+    if (highRent && mismatches.isEmpty()) {
+      reason = "월세 150만원 이상 — 관리자 수동 검수 대상";
+    } else if (highRent) {
+      reason = "월세 150만원 이상 및 입력값 불일치(" + String.join(", ", mismatches) + ") — 수동 검수";
+    } else {
+      reason = "입력값과 계약서 내용이 일치하지 않습니다: " + String.join(", ", mismatches);
+    }
+    c.setStatus(ContractStatus.REVIEW_PENDING);
+    c.setReviewStage(ReviewStage.AUTO_FAILED);
+    c.setAiFailReason(reason);
+    notificationService.createAndSendNotification(
+        c.getUser(),
+        NotificationType.CONTRACT_REVIEW,
+        "계약서를 추가로 확인하고 있어요",
+        "입력하신 정보와 계약서 내용을 대조 중이에요. 관리자가 직접 확인하고 있으니 잠시만 기다려주세요.",
+        c.getId(),
+        "CONTRACT");
+    return reason;
   }
 
   /** 공백 제거 + 소문자화 정규화. */
