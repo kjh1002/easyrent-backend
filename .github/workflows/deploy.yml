@@ -112,7 +112,7 @@ jobs:
             echo "===== deploy → $NODE ====="
             ssh $NODE "mkdir -p ~/easyrent-spring"
             scp app.jar Dockerfile deploy/docker-compose.yml spring.env $NODE:~/easyrent-spring/
-            ssh $NODE "cd ~/easyrent-spring && mv -f spring.env .env && docker compose up -d --build spring && sleep 4 && docker compose ps"
+            ssh $NODE "cd ~/easyrent-spring && mv -f spring.env .env && chmod 600 .env && docker compose up -d --build spring && sleep 4 && docker compose ps"
           done
 
       - name: Cleanup secrets on runner
