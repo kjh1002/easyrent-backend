@@ -22,9 +22,7 @@ public class PendingUserCleaner {
   private final UserRepository userRepository;
   private final WithdrawalLogRepository withdrawalLogRepository;
 
-  /**
-   * 가입 미완료 + 탈퇴 이력 없음 인 소셜 row 만 하드 삭제한다(안전장치). 가입 완료된 정상 회원이나 탈퇴 후 재활성화 대상 row 는 건드리지 않는다.
-   */
+  /** 가입 미완료 + 탈퇴 이력 없음 인 소셜 row 만 하드 삭제한다(안전장치). 가입 완료된 정상 회원이나 탈퇴 후 재활성화 대상 row 는 건드리지 않는다. */
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public void deleteIfOrphan(Long userId) {
     userRepository

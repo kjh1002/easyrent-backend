@@ -191,10 +191,8 @@ public class AdminAuthService {
   }
 
   /**
-   * 로그인 결과.
-   * - mfaRequired: 2FA 설정된 계정 → OTP 입력 필요(mfaToken)
-   * - setupRequired: 2FA 미설정(첫 로그인) → 2FA 등록 강제(setupToken)
-   * - 둘 다 아니면 accessToken+admin (로그인 완료)
+   * 로그인 결과. - mfaRequired: 2FA 설정된 계정 → OTP 입력 필요(mfaToken) - setupRequired: 2FA 미설정(첫 로그인) → 2FA
+   * 등록 강제(setupToken) - 둘 다 아니면 accessToken+admin (로그인 완료)
    */
   public record LoginResult(
       boolean mfaRequired,

@@ -62,8 +62,8 @@ public class GeminiOcrService {
           "business", List.of("사업자등록증", "사업자"));
 
   /**
-   * 계약서 유효성 검사 프롬프트(개정 2026-06-27): 문서유형 대조 + 백지/무텍스트 거절 + (lease 한정) 월세 150만원↑ 반려.
-   * {@code %s} 에 기대 문서유형(lease|extension|business)을 주입해서 쓴다. B2C라 다양한 양식을 폭넓게 인정.
+   * 계약서 유효성 검사 프롬프트(개정 2026-06-27): 문서유형 대조 + 백지/무텍스트 거절 + (lease 한정) 월세 150만원↑ 반려. {@code %s} 에 기대
+   * 문서유형(lease|extension|business)을 주입해서 쓴다. B2C라 다양한 양식을 폭넓게 인정.
    */
   private static final String SIMPLE_PROMPT =
       """

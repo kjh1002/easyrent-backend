@@ -201,8 +201,8 @@ public class ContractService {
   private static final long HIGH_RENT_MANUAL_REVIEW_THRESHOLD = 1_500_000L;
 
   /**
-   * 사용자 입력값 ↔ AI가 계약서에서 추출한 값을 대조해 자동 검수를 판정한다. 임대인/임차인명·월세금액·계좌번호·주소가 모두 일치하고 월세가 고액(150만원↑)이
-   * 아니면 AUTO_PASSED, 하나라도 불일치하거나 고액 월세면 AUTO_FAILED → 관리자 수동 검수 큐로 보낸다. reviewStage=PENDING 인 계약만
+   * 사용자 입력값 ↔ AI가 계약서에서 추출한 값을 대조해 자동 검수를 판정한다. 임대인/임차인명·월세금액·계좌번호·주소가 모두 일치하고 월세가 고액(150만원↑)이 아니면
+   * AUTO_PASSED, 하나라도 불일치하거나 고액 월세면 AUTO_FAILED → 관리자 수동 검수 큐로 보낸다. reviewStage=PENDING 인 계약만
    * 처리(멱등). stale job 가드는 markActiveAfterAnalysis 와 동일.
    *
    * @return AUTO_FAILED 사유(수동검수 사유). AUTO_PASSED 되거나 처리 대상이 아니면 null.
