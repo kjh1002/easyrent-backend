@@ -485,9 +485,22 @@ public class ContractService {
             : paymentRepository.findLatestPaymentIdsByContractIds(contractIds).stream()
                 .collect(Collectors.toMap(row -> (Long) row[0], row -> (Long) row[1]));
 
+    // stateChangedAt 계산용 — latest Payment 를 batch fetch.
+    Map<Long, Payment> latestPaymentById =
+        latestPaymentIdByContract.isEmpty()
+            ? Collections.emptyMap()
+            : paymentRepository.findAllById(latestPaymentIdByContract.values()).stream()
+                .collect(Collectors.toMap(Payment::getId, p -> p));
+
     List<ContractListResponse> contracts =
         contractPage.getContent().stream()
-            .map(c -> ContractListResponse.from(c, latestPaymentIdByContract.get(c.getId())))
+            .map(
+                c -> {
+                  Long paymentId = latestPaymentIdByContract.get(c.getId());
+                  Payment latestPayment =
+                      paymentId != null ? latestPaymentById.get(paymentId) : null;
+                  return ContractListResponse.from(c, paymentId, latestPayment);
+                })
             .toList();
 
     return ContractPageResponse.builder()

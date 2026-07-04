@@ -3,8 +3,11 @@ package com.zette.backend.domain.v1.contract.dto.response;
 import com.zette.backend.domain.v1.contract.entity.Contract;
 import com.zette.backend.domain.v1.contract.entity.Contract.ContractStatus;
 import com.zette.backend.domain.v1.contract.entity.Contract.PaymentType;
+import com.zette.backend.domain.v1.payment.entity.Payment;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import lombok.Builder;
@@ -29,6 +32,9 @@ public class ContractListResponse {
   private String propertyAddressAlias;
   private ContractStatus status;
 
+  /** 홈 카드 정렬용 마지막 상태 전환 시각. status 별 소스가 다름 (§calculateStateChangedAt 참고). */
+  private Instant stateChangedAt;
+
   private static final DateTimeFormatter NEXT_PAY_DATE_FORMAT =
       DateTimeFormatter.ofPattern("yyyy.MM.dd", Locale.KOREA);
 
@@ -43,7 +49,8 @@ public class ContractListResponse {
       Boolean isCorporate,
       Boolean isRecurring,
       String propertyAddressAlias,
-      ContractStatus status) {
+      ContractStatus status,
+      Instant stateChangedAt) {
     this.id = id;
     this.paymentId = paymentId;
     this.address = address;
@@ -54,13 +61,15 @@ public class ContractListResponse {
     this.isRecurring = isRecurring != null ? isRecurring : false;
     this.propertyAddressAlias = propertyAddressAlias;
     this.status = status;
+    this.stateChangedAt = stateChangedAt;
   }
 
   public static ContractListResponse from(Contract contract) {
-    return from(contract, null);
+    return from(contract, null, null);
   }
 
-  public static ContractListResponse from(Contract contract, Long paymentId) {
+  public static ContractListResponse from(
+      Contract contract, Long paymentId, Payment latestPayment) {
     BigDecimal finalAmount =
         contract
             .getRentAmount()
@@ -68,7 +77,6 @@ public class ContractListResponse {
                 contract.getManagementFee() != null
                     ? contract.getManagementFee()
                     : BigDecimal.ZERO);
-    LocalDate next = contract.getNextPaymentDate();
     return ContractListResponse.builder()
         .id(contract.getId())
         .paymentId(paymentId)
@@ -80,7 +88,42 @@ public class ContractListResponse {
         .isRecurring(PaymentType.RECURRING == contract.getPaymentType())
         .propertyAddressAlias(contract.getPropertyAddressAlias())
         .status(contract.getStatus())
+        .stateChangedAt(calculateStateChangedAt(contract, latestPayment))
         .build();
+  }
+
+  /**
+   * 상태 전환 시각 — 홈 카드 tie-break 용. status 별 소스:
+   *
+   * <ul>
+   *   <li>PAID → latestPayment.transferredAt (송금 완료 시점)
+   *   <li>SCHEDULED → latestPayment.approvedAt (PG 결제 승인 시점)
+   *   <li>TRANSFERRING → nextPaymentDate 자정 (KST) — 자정 sweep 시점
+   *   <li>DRAFT → contract.createdAt
+   *   <li>그 외(REGISTERED/REVIEW_PENDING/CANCELLED) → contract.updatedAt
+   * </ul>
+   */
+  private static Instant calculateStateChangedAt(Contract contract, Payment latestPayment) {
+    ContractStatus status = contract.getStatus();
+    if (status == ContractStatus.PAID
+        && latestPayment != null
+        && latestPayment.getTransferredAt() != null) {
+      return latestPayment.getTransferredAt().atZone(ZoneId.of("Asia/Seoul")).toInstant();
+    }
+    if (status == ContractStatus.SCHEDULED
+        && latestPayment != null
+        && latestPayment.getApprovedAt() != null) {
+      return latestPayment.getApprovedAt().atZone(ZoneId.of("Asia/Seoul")).toInstant();
+    }
+    if (status == ContractStatus.TRANSFERRING && contract.getNextPaymentDate() != null) {
+      return contract.getNextPaymentDate().atStartOfDay(ZoneId.of("Asia/Seoul")).toInstant();
+    }
+    if (status == ContractStatus.DRAFT && contract.getCreatedAt() != null) {
+      return contract.getCreatedAt().atZone(ZoneId.of("Asia/Seoul")).toInstant();
+    }
+    return contract.getUpdatedAt() != null
+        ? contract.getUpdatedAt().atZone(ZoneId.of("Asia/Seoul")).toInstant()
+        : null;
   }
 
   private static String formatAmount(BigDecimal value) {
