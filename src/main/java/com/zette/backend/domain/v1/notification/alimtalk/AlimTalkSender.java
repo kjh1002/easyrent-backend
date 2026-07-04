@@ -18,8 +18,6 @@ import org.springframework.util.StringUtils;
  * KakaoOption}(발신프로필 pfId + 사전 심사 templateId + 치환 변수)을 붙여 알림톡으로 전송한다.
  *
  * <p>대체문자(알림톡 실패 시 SMS/LMS 대체발송) 사용 여부·내용은 Solapi 템플릿(콘솔) 설정이 관장한다. 따라서 발송 시 별도 대체문자 본문을 싣지 않는다.
- *
- * <p>발신프로필/템플릿 심사 전이라 pfId 또는 templateId 가 비어 있으면 발송을 건너뛰고 로그만 남긴다(런타임 안전).
  */
 @Slf4j
 @Component
