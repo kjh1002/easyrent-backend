@@ -42,7 +42,7 @@ public class AlimTalkService {
     enqueue(user, AlimTalkType.PAYMENT_REMIND_D3, vars);
   }
 
-  /** A2. 결제 권장일 리마인드 (미결제 + 권장결제일 = 납부일 영업일 기준 D-1). 발송일 자체가 권장결제일이라 별도 날짜 변수는 쓰지 않는다. */
+  /** A2. 납부일 1일 전 리마인드 (미결제, 달력 기준 D-1). */
   public void sendReminderRecommended(Contract contract) {
     User user = contract.getUser();
     if (!user.getNotificationPayment1day()) {

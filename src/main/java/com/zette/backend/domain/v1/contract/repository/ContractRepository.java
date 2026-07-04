@@ -84,19 +84,6 @@ public interface ContractRepository extends JpaRepository<Contract, Long> {
   List<Contract> findByStatusAndNextPaymentDateWithUser(
       @Param("status") ContractStatus status, @Param("targetDate") LocalDate targetDate);
 
-  /**
-   * 특정 상태이며 nextPaymentDate 가 [from, to] 구간(양끝 포함)인 계약 조회. user 즉시 로드. 권장결제일(A2) 리마인드 대상 조회에 사용.
-   */
-  @Query(
-      "SELECT c FROM Contract c JOIN FETCH c.user u "
-          + "WHERE c.deleted = false "
-          + "AND c.status = :status "
-          + "AND c.nextPaymentDate BETWEEN :from AND :to")
-  List<Contract> findByStatusAndNextPaymentDateBetweenWithUser(
-      @Param("status") ContractStatus status,
-      @Param("from") LocalDate from,
-      @Param("to") LocalDate to);
-
   /** 특정 상태이며 nextPaymentDate 가 주어진 날짜 이전(미포함)인 계약 조회 (PAID → REGISTERED 복귀용). */
   List<Contract> findByStatusAndNextPaymentDateBeforeAndDeletedFalse(
       ContractStatus status, LocalDate date);
