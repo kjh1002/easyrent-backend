@@ -1,7 +1,6 @@
 package com.zette.backend.domain.v1.auth.service;
 
 import com.zette.backend.domain.v1.auth.dto.request.FindAccountRequest;
-import com.zette.backend.domain.v1.auth.dto.request.LoginRequest;
 import com.zette.backend.domain.v1.auth.dto.request.SignupRequest;
 import com.zette.backend.domain.v1.auth.dto.response.AuthResponse;
 import com.zette.backend.domain.v1.auth.dto.response.AuthUserResponse;
@@ -211,55 +210,6 @@ public class AuthService {
         .refreshToken(refreshToken)
         .user(toAuthUserResponse(user))
         .referralWarning(referralWarning)
-        .build();
-  }
-
-  @Transactional
-  public AuthResponse login(LoginRequest request) {
-    // 활성 row 가 있으면 그것을, 없으면 가장 최근 탈퇴 row (USER_DELETED 메시지 안내용).
-    // findByProviderAndProviderId(필터 없음) 은 같은 소셜계정에 ghost 탈퇴 row 가 누적된 경우
-    // NonUniqueResultException 을 일으키므로 사용 금지.
-    User user =
-        userRepository
-            .findByProviderAndProviderIdAndDeletedFalse(
-                request.getProvider(), request.getProviderId())
-            .or(
-                () ->
-                    userRepository
-                        .findFirstByProviderAndProviderIdAndDeletedTrueOrderByDeletedAtDesc(
-                            request.getProvider(), request.getProviderId()))
-            .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
-
-    if (user.getDeleted()) {
-      throw new CustomException(ErrorCode.USER_DELETED);
-    }
-
-    // 관리자 직권 정지 — 휴면과 달리 재로그인으로 풀리지 않는다. 관리자가 활성화해야 함.
-    if (user.getStatus() == com.zette.backend.domain.v1.user.entity.UserStatus.SUSPENDED) {
-      throw new CustomException(ErrorCode.USER_SUSPENDED);
-    }
-
-    // 휴면 자동 해제 — 재로그인 자체를 복구 의사로 간주.
-    boolean dormancyRestored = false;
-    if (user.getStatus() == com.zette.backend.domain.v1.user.entity.UserStatus.DORMANT) {
-      user.setStatus(com.zette.backend.domain.v1.user.entity.UserStatus.ACTIVE);
-      user.setDormancyNoticeSentAt(null);
-      dormancyRestored = true;
-    }
-
-    user.setLastLoginAt(LocalDateTime.now());
-    String accessToken =
-        jwtTokenProvider.createAccessToken(
-            user.getId(), user.getEmail(), user.getRole(), user.getSignupCompleted());
-    String refreshToken = jwtTokenProvider.createRefreshToken(user.getId());
-    user.setRefreshToken(refreshToken);
-    userRepository.save(user);
-
-    return AuthResponse.builder()
-        .accessToken(accessToken)
-        .refreshToken(refreshToken)
-        .user(toAuthUserResponse(user))
-        .dormancyRestored(dormancyRestored)
         .build();
   }
 

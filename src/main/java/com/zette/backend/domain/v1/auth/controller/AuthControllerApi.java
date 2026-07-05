@@ -1,7 +1,6 @@
 package com.zette.backend.domain.v1.auth.controller;
 
 import com.zette.backend.domain.v1.auth.dto.request.FindAccountRequest;
-import com.zette.backend.domain.v1.auth.dto.request.LoginRequest;
 import com.zette.backend.domain.v1.auth.dto.request.RefreshRequest;
 import com.zette.backend.domain.v1.auth.dto.request.SignupRequest;
 import com.zette.backend.domain.v1.auth.dto.request.SmsSendRequest;
@@ -42,12 +41,6 @@ public interface AuthControllerApi {
   @ApiResponse(responseCode = "400", description = "전화번호 인증 필요")
   ResponseEntity<AuthResponse> signup(
       @AuthenticationPrincipal UserPrincipal userPrincipal, @Valid SignupRequest request);
-
-  @Operation(summary = "로그인", description = "소셜 로그인")
-  @ApiResponse(responseCode = "200", description = "성공")
-  @ApiResponse(responseCode = "404", description = "가입되지 않은 사용자")
-  @ApiResponse(responseCode = "403", description = "탈퇴한 계정")
-  ResponseEntity<AuthResponse> login(@Valid LoginRequest request);
 
   @Operation(summary = "토큰 갱신", description = "Refresh Token으로 Access Token 재발급")
   @ApiResponse(responseCode = "200", description = "성공")

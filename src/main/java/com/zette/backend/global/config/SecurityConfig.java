@@ -32,7 +32,6 @@ public class SecurityConfig {
     "/api/v1/auth/oauth/authorize-url/**",
     "/api/v1/auth/sms/send",
     "/api/v1/auth/sms/verify",
-    "/api/v1/auth/login",
     "/api/v1/admin/auth/login",
     "/api/v1/admin/auth/verify-otp",
     "/api/v1/admin/auth/2fa/setup-first",

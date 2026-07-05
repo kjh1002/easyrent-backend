@@ -1,7 +1,6 @@
 package com.zette.backend.domain.v1.auth.controller;
 
 import com.zette.backend.domain.v1.auth.dto.request.FindAccountRequest;
-import com.zette.backend.domain.v1.auth.dto.request.LoginRequest;
 import com.zette.backend.domain.v1.auth.dto.request.RefreshRequest;
 import com.zette.backend.domain.v1.auth.dto.request.SignupRequest;
 import com.zette.backend.domain.v1.auth.dto.request.SmsSendRequest;
@@ -96,13 +95,6 @@ public class AuthController implements AuthControllerApi {
       @RequestBody @Valid SignupRequest request) {
     AuthResponse response = authService.signup(userPrincipal.getId(), request);
     return ResponseEntity.status(HttpStatus.CREATED).body(response);
-  }
-
-  @Override
-  @PostMapping("/login")
-  public ResponseEntity<AuthResponse> login(@RequestBody @Valid LoginRequest request) {
-    AuthResponse response = authService.login(request);
-    return ResponseEntity.ok(response);
   }
 
   @Override
