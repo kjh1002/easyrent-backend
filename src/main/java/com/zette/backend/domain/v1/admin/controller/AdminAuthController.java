@@ -5,9 +5,13 @@ import com.zette.backend.domain.v1.admin.service.AdminAuthService;
 import com.zette.backend.global.security.AdminPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.constraints.NotBlank;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import org.springframework.core.env.Environment;
+import org.springframework.http.ResponseCookie;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -24,22 +28,43 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "관리자 인증", description = "관리자 로그인/2FA")
 public class AdminAuthController {
 
+  private static final String ACCESS_TOKEN_COOKIE_NAME = "access_token";
+  private static final int COOKIE_MAX_AGE_ACCESS = 3600;
+
   private final AdminAuthService adminAuthService;
+  private final Environment environment;
 
   @PostMapping("/login")
   @Operation(summary = "관리자 로그인(1차) — 2FA 켜져 있으면 mfaToken 반환")
-  public Map<String, Object> login(@RequestBody LoginRequest req) {
+  public Map<String, Object> login(@RequestBody LoginRequest req, HttpServletResponse response) {
     AdminAuthService.LoginResult result =
         adminAuthService.login(req.getUsername(), req.getPassword());
-    return toLoginResponse(result);
+    return toLoginResponse(result, response);
+  }
+
+  @PostMapping("/logout")
+  @Operation(summary = "관리자 로그아웃 — access_token 쿠키 제거")
+  public Map<String, Object> logout(HttpServletResponse response) {
+    boolean isProd = Arrays.asList(environment.getActiveProfiles()).contains("prod");
+    ResponseCookie cleared =
+        ResponseCookie.from(ACCESS_TOKEN_COOKIE_NAME, "")
+            .httpOnly(true)
+            .path("/")
+            .maxAge(0)
+            .sameSite("Lax")
+            .secure(isProd)
+            .build();
+    response.addHeader("Set-Cookie", cleared.toString());
+    return Map.of("message", "로그아웃되었습니다.");
   }
 
   @PostMapping("/verify-otp")
   @Operation(summary = "관리자 2FA OTP 검증 → 액세스 토큰 발급")
-  public Map<String, Object> verifyOtp(@RequestBody VerifyOtpRequest req) {
+  public Map<String, Object> verifyOtp(
+      @RequestBody VerifyOtpRequest req, HttpServletResponse response) {
     AdminAuthService.LoginResult result =
         adminAuthService.verifyOtp(req.getMfaToken(), req.getOtp());
-    return toLoginResponse(result);
+    return toLoginResponse(result, response);
   }
 
   @PostMapping("/2fa/setup-first")
@@ -51,10 +76,11 @@ public class AdminAuthController {
 
   @PostMapping("/2fa/enable-first")
   @Operation(summary = "첫 로그인 2FA 등록 완료 — 셋업 토큰+OTP 검증 후 액세스 토큰 발급(로그인 완료)")
-  public Map<String, Object> enable2faFirst(@RequestBody EnableFirstRequest req) {
+  public Map<String, Object> enable2faFirst(
+      @RequestBody EnableFirstRequest req, HttpServletResponse response) {
     AdminAuthService.LoginResult result =
         adminAuthService.enableTotpFirst(req.getSetupToken(), req.getOtp());
-    return toLoginResponse(result);
+    return toLoginResponse(result, response);
   }
 
   @GetMapping("/me")
@@ -95,7 +121,8 @@ public class AdminAuthController {
     return Map.of("message", "2단계 인증이 해제되었습니다.");
   }
 
-  private Map<String, Object> toLoginResponse(AdminAuthService.LoginResult result) {
+  private Map<String, Object> toLoginResponse(
+      AdminAuthService.LoginResult result, HttpServletResponse response) {
     Map<String, Object> body = new HashMap<>();
     body.put("mfaRequired", result.mfaRequired());
     body.put("setupRequired", result.setupRequired());
@@ -104,10 +131,27 @@ public class AdminAuthController {
     } else if (result.setupRequired()) {
       body.put("setupToken", result.setupToken());
     } else {
-      body.put("accessToken", result.accessToken());
+      // 로그인 완료 — 액세스 토큰은 httpOnly 쿠키로만 내려보낸다(JS 접근 차단 → XSS 탈취 방지).
+      // 응답 body 에는 토큰을 넣지 않는다.
+      setAdminAccessCookie(response, result.accessToken());
+      body.put("loggedIn", true);
       body.put("admin", adminSummary(result.admin()));
     }
     return body;
+  }
+
+  /** 액세스 토큰을 httpOnly 쿠키로 설정. same-origin(admin.easyrent.example.com/api) 이라 SameSite=Lax 로 충분. */
+  private void setAdminAccessCookie(HttpServletResponse response, String accessToken) {
+    boolean isProd = Arrays.asList(environment.getActiveProfiles()).contains("prod");
+    ResponseCookie cookie =
+        ResponseCookie.from(ACCESS_TOKEN_COOKIE_NAME, accessToken)
+            .httpOnly(true)
+            .path("/")
+            .maxAge(COOKIE_MAX_AGE_ACCESS)
+            .sameSite("Lax")
+            .secure(isProd)
+            .build();
+    response.addHeader("Set-Cookie", cookie.toString());
   }
 
   static Map<String, Object> adminSummary(AdminAccount a) {
