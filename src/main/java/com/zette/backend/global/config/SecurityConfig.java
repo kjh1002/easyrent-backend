@@ -49,7 +49,6 @@ public class SecurityConfig {
     "/api/v1/payments/fail",
     "/api/v1/payments/fail-redirect/**",
     "/api/v1/payments/success-redirect/**",
-    "/api/v1/payments/webhook/**",
     "/api-docs/**",
     "/swagger-ui/**",
     "/swagger-ui.html"

@@ -14,7 +14,6 @@ import com.zette.backend.domain.v1.payment.dto.pg.DanalConfirmRequest;
 import com.zette.backend.domain.v1.payment.dto.request.PaymentFailCallbackRequest;
 import com.zette.backend.domain.v1.payment.dto.request.PaymentPrepareRequest;
 import com.zette.backend.domain.v1.payment.dto.request.PaymentSuccessCallbackRequest;
-import com.zette.backend.domain.v1.payment.dto.request.PaymentTransferWebhookRequest;
 import com.zette.backend.domain.v1.payment.dto.response.PaymentCancelResponse;
 import com.zette.backend.domain.v1.payment.dto.response.PaymentDetailResponse;
 import com.zette.backend.domain.v1.payment.dto.response.PaymentFailCallbackResponse;
@@ -45,9 +44,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -529,79 +526,6 @@ public class PaymentService {
         .cancelledAt(now)
         .message("결제가 취소되었습니다.")
         .build();
-  }
-
-  /**
-   * PG사 임대인 송금 완료 webhook 처리. PG가 임대인 정산을 마치면 통지 → 결제를 송금 완료(transferredAt) + 계약 PAID 로 전이. 이후 결제는
-   * 관리자도 취소 불가.
-   *
-   * <p>멱등: 이미 송금 완료된 결제에 재통지가 오면 그대로 성공 반환(PG 재시도 대비).
-   *
-   * <p>TODO: 운영 적용 전 Danal webhook 서명/시크릿 검증 추가 필요 (현재는 식별자 기반 조회만).
-   */
-  @Transactional
-  public Map<String, Object> handleTransferCompleteWebhook(PaymentTransferWebhookRequest req) {
-    Payment payment = resolvePaymentForWebhook(req);
-
-    // 멱등 처리: 이미 송금 완료면 재통지로 간주.
-    if (payment.getTransferredAt() != null) {
-      Map<String, Object> already = new HashMap<>();
-      already.put("paymentId", payment.getId());
-      already.put("alreadyTransferred", true);
-      already.put("transferredAt", payment.getTransferredAt());
-      return already;
-    }
-
-    if (payment.getStatus() != PaymentStatus.COMPLETED || payment.getCancelledAt() != null) {
-      throw new CustomException(ErrorCode.PAYMENT_NOT_TRANSFERABLE);
-    }
-
-    LocalDateTime transferredAt = parseWebhookTimestamp(req.getTransferredAt());
-    payment.setTransferredAt(transferredAt);
-    paymentRepository.save(payment);
-
-    Contract contract = payment.getContract();
-    if (contract != null && contract.getStatus() == ContractStatus.TRANSFERRING) {
-      contract.setStatus(ContractStatus.PAID);
-    }
-
-    alimTalkService.sendTransferComplete(payment);
-
-    Map<String, Object> result = new HashMap<>();
-    result.put("paymentId", payment.getId());
-    result.put("transferredAt", transferredAt);
-    if (contract != null) {
-      result.put("contractId", contract.getId());
-      result.put("contractStatus", contract.getStatus().name());
-    }
-    return result;
-  }
-
-  /** webhook 식별자로 결제 조회: orderId 우선, 없으면 pgTransactionId. */
-  private Payment resolvePaymentForWebhook(PaymentTransferWebhookRequest req) {
-    if (req.getOrderId() != null && !req.getOrderId().isBlank()) {
-      return paymentRepository
-          .findByOrderId(req.getOrderId())
-          .orElseThrow(() -> new CustomException(ErrorCode.PAYMENT_NOT_FOUND));
-    }
-    if (req.getPgTransactionId() != null && !req.getPgTransactionId().isBlank()) {
-      return paymentRepository
-          .findByPgTransactionId(req.getPgTransactionId())
-          .orElseThrow(() -> new CustomException(ErrorCode.PAYMENT_NOT_FOUND));
-    }
-    throw new CustomException(ErrorCode.INVALID_INPUT);
-  }
-
-  /** ISO-8601 송금 시각 파싱 — 없거나 파싱 실패 시 수신 시각(now) 사용. */
-  private LocalDateTime parseWebhookTimestamp(String iso) {
-    if (iso == null || iso.isBlank()) {
-      return LocalDateTime.now();
-    }
-    try {
-      return LocalDateTime.parse(iso);
-    } catch (RuntimeException e) {
-      return LocalDateTime.now();
-    }
   }
 
   public PaymentPageResponse getPayments(
