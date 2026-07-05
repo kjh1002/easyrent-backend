@@ -32,6 +32,9 @@ public class ContractListResponse {
   private String propertyAddressAlias;
   private ContractStatus status;
 
+  /** 홈 카드 정렬용 raw 납부일 (ISO YYYY-MM-DD). 프론트 date 비교용 — 표시용 nextPayDate 와 별도. */
+  private LocalDate nextPaymentDate;
+
   /** 홈 카드 정렬용 마지막 상태 전환 시각. status 별 소스가 다름 (§calculateStateChangedAt 참고). */
   private Instant stateChangedAt;
 
@@ -50,6 +53,7 @@ public class ContractListResponse {
       Boolean isRecurring,
       String propertyAddressAlias,
       ContractStatus status,
+      LocalDate nextPaymentDate,
       Instant stateChangedAt) {
     this.id = id;
     this.paymentId = paymentId;
@@ -61,6 +65,7 @@ public class ContractListResponse {
     this.isRecurring = isRecurring != null ? isRecurring : false;
     this.propertyAddressAlias = propertyAddressAlias;
     this.status = status;
+    this.nextPaymentDate = nextPaymentDate;
     this.stateChangedAt = stateChangedAt;
   }
 
@@ -88,6 +93,7 @@ public class ContractListResponse {
         .isRecurring(PaymentType.RECURRING == contract.getPaymentType())
         .propertyAddressAlias(contract.getPropertyAddressAlias())
         .status(contract.getStatus())
+        .nextPaymentDate(contract.getNextPaymentDate())
         .stateChangedAt(calculateStateChangedAt(contract, latestPayment))
         .build();
   }
