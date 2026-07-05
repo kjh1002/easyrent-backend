@@ -69,6 +69,7 @@ jobs:
           IAMPORT_API_SECRET=${{ secrets.IAMPORT_API_SECRET }}
           DANAL_MERCHANT_ID=${{ secrets.DANAL_MERCHANT_ID }}
           DANAL_API_SECRET_KEY=${{ secrets.DANAL_API_SECRET_KEY }}
+          DANAL_WEBHOOK_SECRET=${{ secrets.DANAL_WEBHOOK_SECRET }}
           KAKAO_OAUTH_CLIENT_ID=${{ secrets.KAKAO_OAUTH_CLIENT_ID }}
           KAKAO_REDIRECT_URI_PROD=${{ secrets.KAKAO_REDIRECT_URI_PROD }}
           NAVER_OAUTH_CLIENT_ID=${{ secrets.NAVER_OAUTH_CLIENT_ID }}

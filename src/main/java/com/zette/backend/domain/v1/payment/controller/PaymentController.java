@@ -13,7 +13,12 @@ import com.zette.backend.domain.v1.payment.dto.response.PaymentSuccessCallbackRe
 import com.zette.backend.domain.v1.payment.dto.response.ReceiptResponse;
 import com.zette.backend.domain.v1.payment.entity.Payment.PaymentStatus;
 import com.zette.backend.domain.v1.payment.service.PaymentService;
+import com.zette.backend.global.exception.CustomException;
+import com.zette.backend.global.exception.ErrorCode;
 import com.zette.backend.global.security.UserPrincipal;
+import jakarta.servlet.http.HttpServletRequest;
+import java.security.MessageDigest;
+import org.springframework.beans.factory.annotation.Value;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -45,6 +50,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class PaymentController {
 
   private final PaymentService paymentService;
+
+  /**
+   * 송금완료 webhook 공유 시크릿. 값이 설정된 경우에만 검증을 강제한다(빈 값=비파괴 기본, 기존 동작 유지).
+   * 운영에선 반드시 설정하고, PG(다날)에 등록하는 webhook 요청에 이 토큰(헤더 X-Webhook-Token 또는 쿼리 token)이 실리게 구성한다.
+   */
+  @Value("${danal.webhook.secret:}")
+  private String webhookSecret;
 
   @Operation(summary = "결제 준비", description = "월세 결제 주문 생성 (PG 연동용 orderId, merchantId 반환)")
   @ApiResponse(responseCode = "200", description = "성공")
@@ -80,8 +92,29 @@ public class PaymentController {
   @ApiResponse(responseCode = "200", description = "성공")
   @PostMapping("/webhook/transfer-complete")
   public ResponseEntity<Map<String, Object>> transferCompleteWebhook(
-      @RequestBody PaymentTransferWebhookRequest request) {
+      @RequestBody PaymentTransferWebhookRequest request, HttpServletRequest httpRequest) {
+    verifyWebhookSecret(httpRequest);
     return ResponseEntity.ok(paymentService.handleTransferCompleteWebhook(request));
+  }
+
+  /**
+   * webhook 공유 시크릿 검증. {@code danal.webhook.secret} 이 설정된 경우에만 강제한다. 헤더 {@code X-Webhook-Token}
+   * 우선, 없으면 쿼리 파라미터 {@code token} 을 본다(상수시간 비교). 미설정(빈 값)이면 검증 생략 → 기존 동작 유지(비파괴).
+   */
+  private void verifyWebhookSecret(HttpServletRequest req) {
+    if (webhookSecret == null || webhookSecret.isBlank()) {
+      return;
+    }
+    String provided = req.getHeader("X-Webhook-Token");
+    if (provided == null || provided.isBlank()) {
+      provided = req.getParameter("token");
+    }
+    if (provided == null
+        || !MessageDigest.isEqual(
+            webhookSecret.getBytes(StandardCharsets.UTF_8),
+            provided.getBytes(StandardCharsets.UTF_8))) {
+      throw new CustomException(ErrorCode.FORBIDDEN);
+    }
   }
 
   /** PG 결제 실패 시 브라우저가 POST/GET으로 오는 URL. 프론트 실패 화면으로 302 리다이렉트 (GET도 지원해 500 방지). */
