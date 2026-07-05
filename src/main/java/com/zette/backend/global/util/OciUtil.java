@@ -78,12 +78,44 @@ public class OciUtil {
     String objectName =
         "contracts/" + userId + "/" + safeProviderId + "_" + dateTime + "." + extension;
 
+    return createUploadUrl(objectName, "contract-upload-");
+  }
+
+  /**
+   * 빅스페이먼츠 이체확인증 업로드용 Presigned URL(PAR) 발급. 계약서 업로드와 100% 동일 패턴(비공개 버킷 + 쓰기 PAR).
+   *
+   * <p>파일명 형식: transfer-receipts/{paymentId}/{yyyyMMddHHmmss}.{ext}
+   *
+   * @param paymentId 결제 ID (경로 구분용)
+   * @param fileName 원본 파일명 (확장자 검증용, null 가능)
+   * @return uploadUrl(PUT용), fileUrl(Payment 에 저장), viewUrl, objectName, expiresAt
+   */
+  public PresignedUploadResult createReceiptUploadUrl(Long paymentId, String fileName) {
+    if (bucketName == null || bucketName.isBlank()) {
+      throw new CustomException(ErrorCode.INTERNAL_SERVER_ERROR);
+    }
+    String extension = getFileExtension(fileName);
+    if (extension != null && !ALLOWED_EXTENSIONS.contains(extension.toLowerCase())) {
+      throw new CustomException(ErrorCode.INVALID_FILE_TYPE);
+    }
+    if (extension == null) {
+      extension = "pdf";
+    }
+
+    String dateTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+    String objectName = "transfer-receipts/" + paymentId + "/" + dateTime + "." + extension;
+
+    return createUploadUrl(objectName, "receipt-upload-");
+  }
+
+  /** 지정 objectName 에 대한 쓰기 PAR + 미리보기 읽기 PAR 발급 공통 로직 (계약서/이체확인증 공용). */
+  private PresignedUploadResult createUploadUrl(String objectName, String parNamePrefix) {
     String namespace = getNamespace();
     Date expiresAt = new Date(System.currentTimeMillis() + PAR_EXPIRY_HOURS * 3600 * 1000L);
 
     CreatePreauthenticatedRequestDetails details =
         CreatePreauthenticatedRequestDetails.builder()
-            .name("contract-upload-" + UUID.randomUUID().toString().substring(0, 8))
+            .name(parNamePrefix + UUID.randomUUID().toString().substring(0, 8))
             .bucketListingAction(PreauthenticatedRequest.BucketListingAction.Deny)
             .objectName(objectName)
             .accessType(CreatePreauthenticatedRequestDetails.AccessType.ObjectWrite)

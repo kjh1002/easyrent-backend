@@ -86,6 +86,8 @@ public class AdminLog extends BaseTimeEntity {
     public static final String CONTRACT_FILE_VIEW = "CONTRACT_FILE_VIEW";
     public static final String PAYMENT_LIST = "PAYMENT_LIST";
     public static final String PAYMENT_TRANSFER_COMPLETE = "PAYMENT_TRANSFER_COMPLETE";
+    public static final String PAYMENT_RECEIPT_ATTACH = "PAYMENT_RECEIPT_ATTACH";
+    public static final String PAYMENT_RECEIPT_VIEW = "PAYMENT_RECEIPT_VIEW";
 
     /** 민감정보(PII/금융) 열람 — 상세화면 블러 해제 시 기록 (PIPA 대응). */
     public static final String PII_ACCESS = "PII_ACCESS";

@@ -1,6 +1,7 @@
 package com.zette.backend.domain.v1.admin.dto;
 
 import com.zette.backend.domain.v1.contract.entity.Contract;
+import com.zette.backend.domain.v1.contract.entity.Contract.ContractStatus;
 import com.zette.backend.domain.v1.payment.entity.Payment;
 import com.zette.backend.domain.v1.payment.entity.Payment.PaymentMethod;
 import com.zette.backend.domain.v1.payment.entity.Payment.PaymentStatus;
@@ -56,10 +57,29 @@ public class AdminConsoleTransactionResponse {
   private String payeeBank; // 수취 은행
   private String payeeAccount; // 수취 계좌번호
 
+  // ── 빅스페이먼츠 송금/이체확인증 증빙 상태 ──────────────────────────────────
+  /** 송금 완료 처리가 가능한 대기 상태인지 (결제 COMPLETED + 미송금 + 계약 TRANSFERRING). */
+  private boolean canCompleteTransfer;
+  /** 임대인 송금이 완료됐는지 (transferredAt != null). */
+  private boolean transferCompleted;
+  /** 이체확인증 파일이 첨부됐는지. */
+  private boolean hasReceipt;
+  /** 빅스페이먼츠 결제코드 (증빙). */
+  private String bigsPaymentCode;
+  /** 이체확인증/결제코드 첨부 시각 (yyyy-MM-dd HH:mm:ss). */
+  private String receiptUploadedAt;
+
   public static AdminConsoleTransactionResponse from(Payment p) {
     PaymentStatus s = p.getStatus();
     boolean isRefund = s == PaymentStatus.CANCELED;
     Contract c = p.getContract();
+    boolean transferCompleted = p.getTransferredAt() != null;
+    boolean canCompleteTransfer =
+        s == PaymentStatus.COMPLETED
+            && p.getTransferredAt() == null
+            && p.getCancelledAt() == null
+            && c != null
+            && c.getStatus() == ContractStatus.TRANSFERRING;
     return AdminConsoleTransactionResponse.builder()
         .id("T" + String.format("%010d", p.getId()))
         .memberCode(p.getUser() != null ? p.getUser().getMemberCode() : null)
@@ -84,6 +104,11 @@ public class AdminConsoleTransactionResponse {
         .payeeName(c != null ? c.getLandlordDepositorName() : null)
         .payeeBank(c != null ? c.getLandlordBankName() : null)
         .payeeAccount(c != null ? c.getLandlordAccountNumber() : null)
+        .canCompleteTransfer(canCompleteTransfer)
+        .transferCompleted(transferCompleted)
+        .hasReceipt(p.getTransferReceiptUrl() != null)
+        .bigsPaymentCode(p.getBigsPaymentCode())
+        .receiptUploadedAt(formatDateTime(p.getReceiptUploadedAt()))
         .build();
   }
 

@@ -1,11 +1,14 @@
 package com.zette.backend.domain.v1.admin.controller;
 
+import com.zette.backend.domain.v1.admin.dto.AdminReceiptAttachRequest;
+import com.zette.backend.domain.v1.admin.dto.AdminTransferCompleteRequest;
 import com.zette.backend.domain.v1.admin.service.AdminPaymentService;
 import com.zette.backend.domain.v1.payment.entity.Payment.PaymentMethod;
 import com.zette.backend.domain.v1.payment.entity.Payment.PaymentStatus;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -15,6 +18,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -49,10 +53,47 @@ public class AdminPaymentController {
 
   @PatchMapping("/{id}/transfer-complete")
   @Operation(
-      summary = "송금 완료 처리",
-      description = "TRANSFERRING 상태 계약의 활성 사이클을 송금 완료로 마킹하고 계약을 PAID 로 전이한다.")
-  public ResponseEntity<Map<String, Object>> completeTransfer(@PathVariable Long id) {
-    Map<String, Object> response = adminPaymentService.completeTransfer(id);
+      summary = "송금 완료 처리 (+ 선택 이체확인증/결제코드)",
+      description =
+          "TRANSFERRING 상태 계약의 활성 사이클을 송금 완료로 마킹하고 계약을 PAID 로 전이한다. "
+              + "body 는 선택 — transferReceiptUrl/bigsPaymentCode 가 있으면 증빙으로 함께 저장한다(둘 다 null 이면 기존 동작).")
+  public ResponseEntity<Map<String, Object>> completeTransfer(
+      @PathVariable Long id,
+      @RequestBody(required = false) @Valid AdminTransferCompleteRequest request) {
+    String receiptUrl = request != null ? request.getTransferReceiptUrl() : null;
+    String bigsCode = request != null ? request.getBigsPaymentCode() : null;
+    Map<String, Object> response = adminPaymentService.completeTransfer(id, receiptUrl, bigsCode);
+    return ResponseEntity.ok(response);
+  }
+
+  @GetMapping("/{id}/receipt-upload-url")
+  @Operation(
+      summary = "이체확인증 업로드용 Presigned URL 발급",
+      description = "계약서 업로드와 동일 패턴 — uploadUrl 로 파일을 직접 PUT 하고 받은 fileUrl 을 transfer-complete/receipt 에 전달한다.")
+  public ResponseEntity<Map<String, Object>> receiptUploadUrl(
+      @PathVariable Long id, @RequestParam(required = false) String fileName) {
+    Map<String, Object> response = adminPaymentService.getReceiptUploadUrl(id, fileName);
+    return ResponseEntity.ok(response);
+  }
+
+  @PatchMapping("/{id}/receipt")
+  @Operation(
+      summary = "이체확인증/결제코드 나중 첨부(교체)",
+      description = "이미 송금완료된 결제에도 증빙을 세팅/교체한다. transferReceiptUrl/bigsPaymentCode 중 최소 하나 필요.")
+  public ResponseEntity<Map<String, Object>> attachReceipt(
+      @PathVariable Long id, @RequestBody @Valid AdminReceiptAttachRequest request) {
+    Map<String, Object> response =
+        adminPaymentService.attachReceipt(
+            id, request.getTransferReceiptUrl(), request.getBigsPaymentCode());
+    return ResponseEntity.ok(response);
+  }
+
+  @GetMapping("/{id}/receipt-url")
+  @Operation(
+      summary = "이체확인증 열람용 단기 서명 URL 발급 (+ 열람 감사 로그)",
+      description = "계약서 파일 열람 패턴 그대로 — 만료형 OCI 읽기 PAR 을 발급하고 누가 열람했는지 AdminLog 에 남긴다. 증빙 없으면 404.")
+  public ResponseEntity<Map<String, Object>> receiptUrl(@PathVariable Long id) {
+    Map<String, Object> response = adminPaymentService.getReceiptUrl(id);
     return ResponseEntity.ok(response);
   }
 }

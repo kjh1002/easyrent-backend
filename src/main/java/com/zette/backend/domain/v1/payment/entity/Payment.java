@@ -102,6 +102,40 @@ public class Payment extends BaseTimeEntity {
   @Column(name = "cancelled_at")
   private LocalDateTime cancelledAt;
 
+  /**
+   * 빅스페이먼츠 이체확인증 파일 URL. 계약서와 동일 패턴 — OCI 비공개 버킷의 object URL 을 평문으로 저장하고, 열람 시 단기 읽기 PAR 을 발급한다. 앱
+   * 레벨 파일 암호화는 하지 않는다(계약서와 동일 등급, OCI 기본 암호화 의존). null = 아직 미첨부.
+   */
+  @Column(length = 2048, name = "transfer_receipt_url")
+  private String transferReceiptUrl;
+
+  /** 빅스페이먼츠 결제코드(송금 식별자). 이체확인증과 함께 증빙으로 기록. null = 미기록. */
+  @Column(length = 100, name = "bigs_payment_code")
+  private String bigsPaymentCode;
+
+  /** 이체확인증/결제코드가 첨부(또는 교체)된 시각. */
+  @Column(name = "receipt_uploaded_at")
+  private LocalDateTime receiptUploadedAt;
+
+  /**
+   * 이체확인증/결제코드 증빙 세팅(또는 교체). 전달된 값 중 non-null 만 반영하며, 하나라도 반영되면 receiptUploadedAt 을 갱신한다. 송금완료 시 첨부/나중
+   * 첨부 모두 이 메서드를 재사용.
+   */
+  public void attachTransferReceipt(String transferReceiptUrl, String bigsPaymentCode) {
+    boolean changed = false;
+    if (transferReceiptUrl != null && !transferReceiptUrl.isBlank()) {
+      this.transferReceiptUrl = transferReceiptUrl;
+      changed = true;
+    }
+    if (bigsPaymentCode != null && !bigsPaymentCode.isBlank()) {
+      this.bigsPaymentCode = bigsPaymentCode;
+      changed = true;
+    }
+    if (changed) {
+      this.receiptUploadedAt = LocalDateTime.now();
+    }
+  }
+
   @Builder
   public Payment(
       User user,
