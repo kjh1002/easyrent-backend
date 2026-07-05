@@ -28,6 +28,8 @@ import com.zette.backend.global.exception.ErrorCode;
 import com.zette.backend.global.service.EncryptionService;
 import com.zette.backend.global.util.MaskingUtil;
 import com.zette.backend.global.util.OciUtil;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -67,6 +69,11 @@ public class ContractService {
             .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
 
     validatePaymentDay(request.getPaymentType(), request.getPaymentDay());
+
+    // 클라가 제시한 파일 URL이 본인 소유 오브젝트인지 검증 (남의 계약서 열람 방지)
+    validateFileUrlOwnership(request.getContractFileUrl(), userId);
+    validateFileUrlOwnership(request.getExtensionFileUrl(), userId);
+    validateFileUrlOwnership(request.getBusinessFileUrl(), userId);
 
     Contract contract =
         Contract.builder()
@@ -543,6 +550,11 @@ public class ContractService {
             .findByIdAndUserIdAndDeletedFalse(contractId, userId)
             .orElseThrow(() -> new CustomException(ErrorCode.CONTRACT_NOT_FOUND));
 
+    // 클라가 제시한 파일 URL이 본인 소유 오브젝트인지 검증 (남의 계약서 열람 방지)
+    validateFileUrlOwnership(request.getContractFileUrl(), userId);
+    validateFileUrlOwnership(request.getExtensionFileUrl(), userId);
+    validateFileUrlOwnership(request.getBusinessFileUrl(), userId);
+
     if (contract.getStatus() == ContractStatus.CANCELLED) {
       throw new CustomException(ErrorCode.CANNOT_MODIFY_EXPIRED_CONTRACT);
     }
@@ -787,6 +799,29 @@ public class ContractService {
    *
    * @param type lease(기본), extension, business
    */
+  /**
+   * 클라이언트가 계약 생성/수정 시 제시한 파일 URL의 objectName이 요청자 본인 소유(`contracts/{userId}/`)인지
+   * 검증한다. 업로드 objectName 규칙은 {@link OciUtil#createContractUploadUrl}의 {@code contracts/{userId}/...}.
+   * 남의 오브젝트 경로를 저장해 이후 읽기 URL로 열람하는 것을 차단. null/blank는 미첨부이므로 통과.
+   */
+  private void validateFileUrlOwnership(String fileUrl, Long userId) {
+    if (fileUrl == null || fileUrl.isBlank()) {
+      return;
+    }
+    int idx = fileUrl.indexOf("/o/");
+    if (idx < 0) {
+      throw new CustomException(ErrorCode.FORBIDDEN);
+    }
+    String objectName = URLDecoder.decode(fileUrl.substring(idx + 3), StandardCharsets.UTF_8);
+    int q = objectName.indexOf('?');
+    if (q >= 0) {
+      objectName = objectName.substring(0, q);
+    }
+    if (!objectName.startsWith("contracts/" + userId + "/")) {
+      throw new CustomException(ErrorCode.FORBIDDEN);
+    }
+  }
+
   public ContractFileViewUrlResponse getContractFileViewUrl(
       Long userId, Long contractId, String type) {
     Contract contract =
