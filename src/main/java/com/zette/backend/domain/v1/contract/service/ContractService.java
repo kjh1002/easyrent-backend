@@ -208,7 +208,7 @@ public class ContractService {
   private static final long HIGH_RENT_MANUAL_REVIEW_THRESHOLD = 1_500_000L;
 
   /**
-   * 사용자 입력값 ↔ AI가 계약서에서 추출한 값을 대조해 자동 검수를 판정한다. 임대인/임차인명·월세금액·계좌번호·주소가 모두 일치하고 월세가 고액(150만원↑)이 아니면
+   * 사용자 입력값 ↔ AI가 계약서에서 추출한 값을 대조해 자동 검수를 판정한다. 임대인명·월세금액·계좌번호·주소가 모두 일치하고 월세가 고액(150만원↑)이 아니면
    * AUTO_PASSED, 하나라도 불일치하거나 고액 월세면 AUTO_FAILED → 관리자 수동 검수 큐로 보낸다. reviewStage=PENDING 인 계약만
    * 처리(멱등). stale job 가드는 markActiveAfterAnalysis 와 동일.
    *
@@ -231,7 +231,8 @@ public class ContractService {
 
     java.util.List<String> mismatches = new java.util.ArrayList<>();
     if (!nameMatches(c.getLandlordName(), ai.landlordName())) mismatches.add("임대인명");
-    if (!nameMatches(c.getTenantName(), ai.tenantName())) mismatches.add("임차인명");
+    // 임차인명은 검수 대상에서 제외 — 부모 명의 계약을 자녀가 결제하거나 대납하는 등
+    // 실제 결제자와 계약서상 임차인이 다를 수 있어 불일치가 정상 케이스임.
     if (!amountMatches(c.getRentAmount(), ai.monthlyRent())) mismatches.add("월세금액");
     if (!accountMatches(safeDecrypt(c.getLandlordAccountNumber()), ai.landlordAccountNumber()))
       mismatches.add("계좌번호");

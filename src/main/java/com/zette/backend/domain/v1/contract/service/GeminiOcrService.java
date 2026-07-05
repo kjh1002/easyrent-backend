@@ -118,7 +118,6 @@ public class GeminiOcrService {
       [추출 항목]
       - landlordName: 임대인의 성명 또는 법인명.
          · 법인이면 "주식회사 OO" 처럼 법인명 전체를 쓴다. 대표자 개인 이름이 아니라 법인명을 적는다.
-      - tenantName: 임차인 성명(법인이면 법인명).
       - monthlyRent: 월세(차임·월임대료) 금액. 숫자만, 원 단위, 콤마 없이. 없으면 0.
          · 임대보증금·계약금·중도금·잔금·관리비와 절대 혼동하지 말 것.
          · '월세'·'차임'·'월임대료' 칸의 금액만 사용한다. 보증금과 월세가 나란히 있으면 반드시 '월세' 쪽 금액을 고른다.
@@ -134,7 +133,7 @@ public class GeminiOcrService {
       - 읽을 수 없는 항목은 빈 문자열로 둔다(금액은 0). 보이지 않는 값을 추측하지 않는다.
       - 금액과 계좌번호는 콤마·하이픈·공백 없이 숫자만 남긴다.
 
-      형식: {"landlordName":"","tenantName":"","monthlyRent":0,"landlordAccountNumber":"","propertyAddress":""}""";
+      형식: {"landlordName":"","monthlyRent":0,"landlordAccountNumber":"","propertyAddress":""}""";
 
   /**
    * 임대차계약서에서 핵심 필드를 추출(자동 대조용). 유효성 검사와 별개의 Gemini 호출. 실패/한도초과 시 Optional.empty() → 호출자는 수동 검수로
@@ -206,7 +205,6 @@ public class GeminiOcrService {
       return Optional.of(
           new ExtractedLeaseFields(
               p.path("landlordName").asText("").trim(),
-              p.path("tenantName").asText("").trim(),
               rent,
               p.path("landlordAccountNumber").asText("").trim(),
               p.path("propertyAddress").asText("").trim()));
@@ -221,7 +219,6 @@ public class GeminiOcrService {
   /** 자동 대조용 추출 결과. 읽지 못한 값은 빈 문자열/0. */
   public record ExtractedLeaseFields(
       String landlordName,
-      String tenantName,
       long monthlyRent,
       String landlordAccountNumber,
       String propertyAddress) {}
