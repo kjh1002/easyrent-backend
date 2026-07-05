@@ -38,6 +38,7 @@ import com.zette.backend.domain.v1.user.repository.UserRepository;
 import com.zette.backend.global.exception.CustomException;
 import com.zette.backend.global.exception.ErrorCode;
 import com.zette.backend.global.service.EncryptionService;
+import com.zette.backend.global.util.MaskingUtil;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -628,7 +629,9 @@ public class PaymentService {
         .tenantName(contract.getTenantName())
         .recipientName(contract.getLandlordName())
         .bankName(contract.getLandlordBankName())
-        .accountNumber(encryptionService.decrypt(contract.getLandlordAccountNumber()))
+        .accountNumber(
+            MaskingUtil.maskAccountNumber(
+                encryptionService.decrypt(contract.getLandlordAccountNumber())))
         .propertyAddress(contract.getPropertyAddress())
         .propertyAddressDetail(contract.getPropertyAddressDetail())
         .paymentDay(contract.getPaymentDay())

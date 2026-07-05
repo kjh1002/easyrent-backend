@@ -49,9 +49,6 @@ public class SecurityConfig {
     "/api/v1/payments/fail",
     "/api/v1/payments/fail-redirect/**",
     "/api/v1/payments/success-redirect/**",
-    "/api-docs/**",
-    "/swagger-ui/**",
-    "/swagger-ui.html"
   };
 
   private final JwtAuthenticationFilter jwtAuthenticationFilter;
