@@ -19,7 +19,7 @@
 | `SOLAPI_ALIMTALK_ENABLED` / `SOLAPI_ALIMTALK_PF_ID` / `SOLAPI_ALIMTALK_TPL_*` | 카카오 알림톡(솔라피) — pf-id·템플릿 8종(REMIND_D3/D1/DUE, PAYMENT_COMPLETE/FAIL/CANCELLED, TRANSFER_COMPLETE, LANDLORD_ACCOUNT) | 🆕 easyrent 카카오 채널 별도 발급(미설정 시 발송 안 함) |
 | `APICK_API_KEY` | Apick(계좌실명조회 등) | ♻️ 재사용 가능 |
 | `IAMPORT_IMP_CODE` / `IAMPORT_API_KEY` / `IAMPORT_API_SECRET` | 포트원(PG) | ❓ easyrent 가맹 별도면 신규 |
-| `DANAL_MERCHANT_ID` | 다날 가맹점 ID | ❓ 동일 가맹 재사용 or 신규 |
+| `DANAL_MERCHANT_ID` / `DANAL_API_SECRET_KEY` | 다날 가맹점 ID + 서버 API 시크릿키 | ❓ 동일 가맹 재사용 or 신규 |
 | `KAKAO_OAUTH_CLIENT_ID` / `KAKAO_REDIRECT_URI_PROD` | 카카오 로그인 | 🆕 easyrent 자체앱 |
 | `NAVER_OAUTH_CLIENT_ID` / `NAVER_OAUTH_CLIENT_SECRET` / `NAVER_REDIRECT_URI_PROD` | 네이버 로그인 | 🆕 easyrent 자체앱 |
 | `OCI_FINGERPRINT` / `OCI_TENANCY` / `OCI_USER` / `OCI_REGION` / `OCI_BUCKET_NAME` | OCI Object Storage | 🆕 새 계정 |
@@ -47,10 +47,14 @@
 | `VITE_API_BASE_URL` | easyrent admin api 베이스 |
 | `VITE_BRAND` | `easyrent` (워크플로 고정) |
 
-## E. CI/배포 인프라 시크릿 (각 레포 공통 — 새 OCI 인스턴스)
-| ENV | 설명 |
-|-----|------|
-| `DEPLOY_SSH_HOST` / `DEPLOY_SSH_USER` / `DEPLOY_SSH_KEY` | 새 OCI 인스턴스 SSH 배포 |
+## E. CI/배포 SSH 개인키 (노드별 — HA 토폴로지)
+| ENV | 설명 | 레포 |
+|-----|------|------|
+| `DEPLOY_LB_KEY` | LB(점프) SSH 개인키 | Backend·Frontend·Admin |
+| `DEPLOY_BE1_KEY` / `DEPLOY_BE2_KEY` / `DEPLOY_DB_KEY` | be1·be2·db SSH 개인키 | Backend |
+
+> 호스트 IP·유저(ubuntu)는 시크릿 아님 — deploy.yml에 하드코딩. Backend는 LB를 점프해 be1·be2로 배포.
+> 인프라 상수(비밀 아님): `DB_URL`, `DB_USERNAME=root`, `REDIS_HOST=10.0.1.31`, `REDIS_PORT` 도 deploy.yml 고정값.
 
 ---
 진행 상태(누가 줬는지)는 Claude가 별도 메모리(`easyrent-secrets-checklist`)로 추적합니다.
