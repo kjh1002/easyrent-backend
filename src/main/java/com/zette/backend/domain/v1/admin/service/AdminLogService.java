@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zette.backend.domain.v1.admin.entity.AdminLog;
 import com.zette.backend.domain.v1.admin.repository.AdminLogRepository;
 import com.zette.backend.global.security.UserPrincipal;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
@@ -110,6 +111,67 @@ public class AdminLogService {
       String description,
       Map<String, Object> requestDetail) {
     log(actionType, targetType, targetId, description, (Object) requestDetail);
+  }
+
+  /**
+   * 민감정보(PII/금융) 열람 감사 기록.
+   *
+   * <p>어드민 상세화면에서 블러 처리된 민감 섹션을 열람할 때 호출한다. 관리자 id/이름, 대상 유형/식별자, 열람 필드, 요청 IP/UserAgent 를 함께 남겨
+   * PIPA 대응 및 사후 추적이 가능하도록 한다.
+   *
+   * <p>가용성 우선: 기록에 실패하더라도 예외를 전파하지 않고 경고 로그만 남긴 뒤 {@code false} 를 반환한다. (열람 자체를 막지 않음)
+   *
+   * @param targetType 대상 유형 (PAYMENT_DETAIL | MEMBER_DETAIL | CONTRACT | LANDLORD_ACCOUNT |
+   *     TENANT_INFO 등)
+   * @param targetKey 대상 식별자 (figma 코드/문자열 id — 예: "T0000000001", "M0001")
+   * @param fields 열람한 민감 필드 목록 (선택)
+   * @param adminName 열람 관리자 표시명 (AdminPrincipal.username)
+   * @param ipAddress 요청 IP (선택)
+   * @param userAgent 요청 User-Agent (선택)
+   * @return 감사 기록 성공 여부
+   */
+  public boolean logPiiAccess(
+      String targetType,
+      String targetKey,
+      List<String> fields,
+      String adminName,
+      String ipAddress,
+      String userAgent) {
+    try {
+      Map<String, Object> detail = new LinkedHashMap<>();
+      if (targetKey != null) detail.put("targetKey", targetKey);
+      if (fields != null && !fields.isEmpty()) detail.put("fields", fields);
+      if (adminName != null) detail.put("adminName", adminName);
+      if (ipAddress != null) detail.put("ip", ipAddress);
+      if (userAgent != null) detail.put("userAgent", userAgent);
+
+      String description =
+          "민감정보 열람: " + targetType + (targetKey != null ? " #" + targetKey : "");
+
+      log(
+          AdminLog.ActionType.PII_ACCESS,
+          targetType,
+          extractNumericId(targetKey),
+          description,
+          detail);
+      return true;
+    } catch (Exception e) {
+      log.warn(
+          "PII access audit log failed: targetType={}, targetKey={}", targetType, targetKey, e);
+      return false;
+    }
+  }
+
+  /** figma 코드/문자열 id("T0000000001", "M0001")에서 뒤쪽 숫자만 뽑아 Long 으로. 없거나 오버플로면 null. */
+  private static Long extractNumericId(String key) {
+    if (key == null) return null;
+    String digits = key.replaceAll("\\D", "");
+    if (digits.isEmpty()) return null;
+    try {
+      return Long.parseLong(digits);
+    } catch (NumberFormatException e) {
+      return null;
+    }
   }
 
   /** 관리자별 로그 조회. */

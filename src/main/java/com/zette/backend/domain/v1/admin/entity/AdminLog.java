@@ -87,6 +87,24 @@ public class AdminLog extends BaseTimeEntity {
     public static final String PAYMENT_LIST = "PAYMENT_LIST";
     public static final String PAYMENT_TRANSFER_COMPLETE = "PAYMENT_TRANSFER_COMPLETE";
 
+    /** 민감정보(PII/금융) 열람 — 상세화면 블러 해제 시 기록 (PIPA 대응). */
+    public static final String PII_ACCESS = "PII_ACCESS";
+
     private ActionType() {}
+  }
+
+  /**
+   * PII 열람 감사의 대상 유형. {@link #targetType} 값으로 저장된다.
+   *
+   * <p>어드민 상세화면에서 블러 처리된 민감 섹션을 열람할 때, 어떤 종류의 데이터를 봤는지 구분한다.
+   */
+  public static final class PiiTargetType {
+    public static final String PAYMENT_DETAIL = "PAYMENT_DETAIL";
+    public static final String MEMBER_DETAIL = "MEMBER_DETAIL";
+    public static final String CONTRACT = "CONTRACT";
+    public static final String LANDLORD_ACCOUNT = "LANDLORD_ACCOUNT";
+    public static final String TENANT_INFO = "TENANT_INFO";
+
+    private PiiTargetType() {}
   }
 }
