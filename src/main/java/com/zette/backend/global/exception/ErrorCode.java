@@ -20,6 +20,10 @@ public enum ErrorCode {
       HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_REQUESTS", "너무 많은 요청입니다. 1분 후 다시 시도하세요."),
   INVALID_CODE(HttpStatus.BAD_REQUEST, "INVALID_CODE", "인증번호가 일치하지 않습니다."),
   CODE_EXPIRED(HttpStatus.GONE, "CODE_EXPIRED", "인증번호가 만료되었습니다. 다시 요청하세요."),
+  SMS_TOO_MANY_ATTEMPTS(
+      HttpStatus.TOO_MANY_REQUESTS,
+      "SMS_TOO_MANY_ATTEMPTS",
+      "인증 시도 횟수를 초과했습니다. 인증번호를 다시 요청하세요."),
   PHONE_ALREADY_EXISTS(HttpStatus.CONFLICT, "PHONE_ALREADY_EXISTS", "이미 가입된 전화번호입니다."),
   ALREADY_REGISTERED_OTHER_SOCIAL(
       HttpStatus.CONFLICT,
@@ -32,6 +36,10 @@ public enum ErrorCode {
   USER_DELETED(HttpStatus.FORBIDDEN, "USER_DELETED", "탈퇴한 계정입니다. 복구를 원하시면 고객센터로 문의하세요."),
   USER_SUSPENDED(HttpStatus.FORBIDDEN, "USER_SUSPENDED", "정지된 계정입니다. 자세한 내용은 고객센터로 문의하세요."),
   ADMIN_LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "ADMIN_LOGIN_FAILED", "아이디 또는 비밀번호가 올바르지 않습니다."),
+  ADMIN_LOGIN_LOCKED(
+      HttpStatus.TOO_MANY_REQUESTS,
+      "ADMIN_LOGIN_LOCKED",
+      "로그인 시도 횟수를 초과했습니다. 잠시 후 다시 시도하세요."),
   ADMIN_OTP_INVALID(HttpStatus.UNAUTHORIZED, "ADMIN_OTP_INVALID", "인증 코드가 올바르지 않습니다."),
   ADMIN_USERNAME_TAKEN(HttpStatus.CONFLICT, "ADMIN_USERNAME_TAKEN", "이미 사용 중인 관리자 아이디입니다."),
   ADMIN_2FA_NOT_READY(HttpStatus.BAD_REQUEST, "ADMIN_2FA_NOT_READY", "2단계 인증 설정이 시작되지 않았습니다."),

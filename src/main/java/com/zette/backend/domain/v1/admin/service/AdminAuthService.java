@@ -10,8 +10,10 @@ import com.zette.backend.global.util.TotpService;
 import io.jsonwebtoken.Claims;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,10 +23,15 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class AdminAuthService {
 
+  private static final String LOGIN_FAIL_PREFIX = "admin:login:fail:";
+  private static final int MAX_LOGIN_ATTEMPTS = 5;
+  private static final int LOCKOUT_SECONDS = 900;
+
   private final AdminAccountRepository repository;
   private final PasswordEncoder passwordEncoder;
   private final JwtTokenProvider jwtTokenProvider;
   private final TotpService totpService;
+  private final RedisTemplate<String, String> redisTemplate;
 
   @Value("${admin.totp.issuer:Zette Admin}")
   private String totpIssuer;
@@ -32,19 +39,39 @@ public class AdminAuthService {
   /** 1차 로그인(아이디/비번). 2FA 켜져 있으면 OTP 챌린지 토큰만 발급. */
   @Transactional
   public LoginResult login(String username, String rawPassword) {
+    String failKey = LOGIN_FAIL_PREFIX + username;
+    assertNotLocked(failKey);
     AdminAccount admin =
-        repository
-            .findByUsername(username)
-            .filter(AdminAccount::isEnabled)
-            .orElseThrow(() -> new CustomException(ErrorCode.ADMIN_LOGIN_FAILED));
-    if (!passwordEncoder.matches(rawPassword, admin.getPassword())) {
+        repository.findByUsername(username).filter(AdminAccount::isEnabled).orElse(null);
+    if (admin == null || !passwordEncoder.matches(rawPassword, admin.getPassword())) {
+      recordLoginFailure(failKey);
       throw new CustomException(ErrorCode.ADMIN_LOGIN_FAILED);
     }
+    // 로그인 성공 → 실패 카운터 초기화
+    redisTemplate.delete(failKey);
     if (admin.isTotpEnabled()) {
       return LoginResult.mfa(jwtTokenProvider.createAdminMfaChallengeToken(admin.getId()));
     }
     // 2FA 미설정 → 첫 로그인 2FA 강제 등록. access 토큰 대신 셋업 토큰 반환(보호자원 접근 불가).
     return LoginResult.setup(jwtTokenProvider.createAdminMfaSetupToken(admin.getId()));
+  }
+
+  /** 무차별 대입 방어: 실패 {@value #MAX_LOGIN_ATTEMPTS}회 도달 시 {@value #LOCKOUT_SECONDS}초 잠금. */
+  private void assertNotLocked(String failKey) {
+    String count = redisTemplate.opsForValue().get(failKey);
+    if (count != null && Integer.parseInt(count) >= MAX_LOGIN_ATTEMPTS) {
+      throw new CustomException(ErrorCode.ADMIN_LOGIN_LOCKED);
+    }
+  }
+
+  private void recordLoginFailure(String failKey) {
+    Long attempts = redisTemplate.opsForValue().increment(failKey);
+    if (attempts != null && attempts == 1L) {
+      redisTemplate.expire(failKey, LOCKOUT_SECONDS, TimeUnit.SECONDS);
+    }
+    if (attempts != null && attempts >= MAX_LOGIN_ATTEMPTS) {
+      throw new CustomException(ErrorCode.ADMIN_LOGIN_LOCKED);
+    }
   }
 
   /** 2차(OTP) 검증 후 액세스 토큰 발급. */

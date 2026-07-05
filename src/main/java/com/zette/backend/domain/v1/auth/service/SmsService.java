@@ -20,8 +20,10 @@ public class SmsService {
 
   private static final String SMS_VERIFY_PREFIX = "sms:verify:";
   private static final String SMS_RATE_LIMIT_PREFIX = "sms:ratelimit:";
+  private static final String SMS_ATTEMPT_PREFIX = "sms:attempts:";
   private static final int CODE_EXPIRATION_SECONDS = 300;
-  private static final int RATE_LIMIT_SECONDS = 5;
+  private static final int RATE_LIMIT_SECONDS = 60;
+  private static final int MAX_VERIFY_ATTEMPTS = 5;
 
   private final RedisTemplate<String, String> redisTemplate;
   private final JwtTokenProvider jwtTokenProvider;
@@ -42,6 +44,8 @@ public class SmsService {
     // Redis에 인증번호 저장 (180초 TTL) - DB 대신 사용하는 이유: 임시 데이터, 빠른 만료
     redisTemplate.opsForValue().set(verifyKey, code, CODE_EXPIRATION_SECONDS, TimeUnit.SECONDS);
     redisTemplate.opsForValue().set(rateLimitKey, "1", RATE_LIMIT_SECONDS, TimeUnit.SECONDS);
+    // 새 코드 발급 시 이전 검증 시도 횟수 초기화
+    redisTemplate.delete(SMS_ATTEMPT_PREFIX + phone);
 
     // 실제 문자 발송 (Solapi 등 외부 서비스)
     smsSender.sendVerificationCode(phone, code);
@@ -66,12 +70,24 @@ public class SmsService {
       throw new CustomException(ErrorCode.CODE_EXPIRED, errorData);
     }
 
+    String attemptKey = SMS_ATTEMPT_PREFIX + phone;
     if (!storedCode.equals(code)) {
+      Long attempts = redisTemplate.opsForValue().increment(attemptKey);
+      if (attempts != null && attempts == 1L) {
+        redisTemplate.expire(attemptKey, CODE_EXPIRATION_SECONDS, TimeUnit.SECONDS);
+      }
+      if (attempts != null && attempts >= MAX_VERIFY_ATTEMPTS) {
+        // 시도 횟수 초과 → 코드 무효화 후 재요청 강제 (무차별 대입 차단)
+        redisTemplate.delete(verifyKey);
+        redisTemplate.delete(attemptKey);
+        throw new CustomException(ErrorCode.SMS_TOO_MANY_ATTEMPTS);
+      }
       throw new CustomException(ErrorCode.INVALID_CODE);
     }
 
-    // 검증 성공 시 Redis 키 삭제 (1회용)
+    // 검증 성공 시 Redis 키 삭제 (1회용) + 시도 카운터 정리
     redisTemplate.delete(verifyKey);
+    redisTemplate.delete(attemptKey);
 
     String verifyToken = jwtTokenProvider.createVerifyToken(phone);
 
