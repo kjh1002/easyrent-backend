@@ -69,7 +69,8 @@ public class AdminPaymentController {
   @GetMapping("/{id}/receipt-upload-url")
   @Operation(
       summary = "이체확인증 업로드용 Presigned URL 발급",
-      description = "계약서 업로드와 동일 패턴 — uploadUrl 로 파일을 직접 PUT 하고 받은 fileUrl 을 transfer-complete/receipt 에 전달한다.")
+      description =
+          "계약서 업로드와 동일 패턴 — uploadUrl 로 파일을 직접 PUT 하고 받은 fileUrl 을 transfer-complete/receipt 에 전달한다.")
   public ResponseEntity<Map<String, Object>> receiptUploadUrl(
       @PathVariable Long id, @RequestParam(required = false) String fileName) {
     Map<String, Object> response = adminPaymentService.getReceiptUploadUrl(id, fileName);

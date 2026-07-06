@@ -41,9 +41,7 @@ public class WithdrawalLog extends BaseTimeEntity {
   @Column(length = 20, name = "phone")
   private String phone;
 
-  /**
-   * 원본 전화번호의 비가역 HMAC. 원본 phone 파기(null 처리) 후에도 다른 소셜 계정 재가입 탐지에 사용한다. 파기 대상 아님(PII 아님).
-   */
+  /** 원본 전화번호의 비가역 HMAC. 원본 phone 파기(null 처리) 후에도 다른 소셜 계정 재가입 탐지에 사용한다. 파기 대상 아님(PII 아님). */
   @Column(length = 128, name = "phone_hmac")
   private String phoneHmac;
 

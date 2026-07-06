@@ -28,9 +28,9 @@ import com.zette.backend.global.exception.ErrorCode;
 import com.zette.backend.global.service.EncryptionService;
 import com.zette.backend.global.util.MaskingUtil;
 import com.zette.backend.global.util.OciUtil;
+import java.math.BigDecimal;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -512,7 +512,7 @@ public class ContractService {
             .toList();
 
     return ContractPageResponse.builder()
-        .feeRate(2.5)
+        .feeRate(1.95)
         .contracts(contracts)
         .totalPages(contractPage.getTotalPages())
         .totalElements(contractPage.getTotalElements())
@@ -801,9 +801,9 @@ public class ContractService {
    * @param type lease(기본), extension, business
    */
   /**
-   * 클라이언트가 계약 생성/수정 시 제시한 파일 URL의 objectName이 요청자 본인 소유(`contracts/{userId}/`)인지
-   * 검증한다. 업로드 objectName 규칙은 {@link OciUtil#createContractUploadUrl}의 {@code contracts/{userId}/...}.
-   * 남의 오브젝트 경로를 저장해 이후 읽기 URL로 열람하는 것을 차단. null/blank는 미첨부이므로 통과.
+   * 클라이언트가 계약 생성/수정 시 제시한 파일 URL의 objectName이 요청자 본인 소유(`contracts/{userId}/`)인지 검증한다. 업로드
+   * objectName 규칙은 {@link OciUtil#createContractUploadUrl}의 {@code contracts/{userId}/...}. 남의 오브젝트
+   * 경로를 저장해 이후 읽기 URL로 열람하는 것을 차단. null/blank는 미첨부이므로 통과.
    */
   private void validateFileUrlOwnership(String fileUrl, Long userId) {
     if (fileUrl == null || fileUrl.isBlank()) {

@@ -60,7 +60,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class PaymentService {
 
-  private static final BigDecimal FEE_RATE = new BigDecimal("0.025");
+  private static final BigDecimal FEE_RATE = new BigDecimal("0.0195");
   private static final BigDecimal VAT_RATE = new BigDecimal("0.10"); // 수수료에 부과되는 부가세율
   private static final BigDecimal MIN_AMOUNT = new BigDecimal("100");
   private static final int POINT_EARN_RATE = 100; // 수수료 100원당 1포인트 적립 (포인트는 수수료 한도 내에서만 사용/적립)

@@ -9,8 +9,8 @@ import org.springframework.stereotype.Service;
 /**
  * 전화번호 HMAC 계산기.
  *
- * <p>탈퇴 이력의 재가입 탐지를 원본 전화번호가 아닌 비가역 HMAC 으로 수행하기 위한 유틸. 이 HMAC 을 {@code withdrawal_logs.phone_hmac} 에
- * 보관하면, 원본 전화번호(PII)를 파기(null 처리)한 뒤에도 다른 소셜 계정의 재가입을 탐지할 수 있다(PIPA).
+ * <p>탈퇴 이력의 재가입 탐지를 원본 전화번호가 아닌 비가역 HMAC 으로 수행하기 위한 유틸. 이 HMAC 을 {@code withdrawal_logs.phone_hmac}
+ * 에 보관하면, 원본 전화번호(PII)를 파기(null 처리)한 뒤에도 다른 소셜 계정의 재가입을 탐지할 수 있다(PIPA).
  *
  * <p>키는 새 시크릿을 만들지 않고 기존 {@code jwt.secret} 을 재사용한다.
  */

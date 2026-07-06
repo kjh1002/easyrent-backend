@@ -7,8 +7,8 @@ import java.security.NoSuchAlgorithmException;
 /**
  * 토큰(리프레시 토큰 등) 저장용 단방향 해시 유틸.
  *
- * <p>refresh token 원문(JWT)을 DB 에 평문 저장하지 않고 SHA-256 hex 로만 저장한다. 검증 시 클라가 준 원문을 같은 방식으로 해시해 비교한다. 원문은
- * 여전히 JWT 라 만료/서명 검증은 별도로 수행된다.
+ * <p>refresh token 원문(JWT)을 DB 에 평문 저장하지 않고 SHA-256 hex 로만 저장한다. 검증 시 클라가 준 원문을 같은 방식으로 해시해 비교한다.
+ * 원문은 여전히 JWT 라 만료/서명 검증은 별도로 수행된다.
  */
 public final class TokenHashUtil {
 

@@ -205,9 +205,7 @@ public class AdminPaymentService {
     return body;
   }
 
-  /**
-   * 이미 송금완료된 결제에 이체확인증/결제코드를 나중에 첨부(또는 교체). 최소 하나는 있어야 하며, 저장 시 receiptUploadedAt 을 갱신한다.
-   */
+  /** 이미 송금완료된 결제에 이체확인증/결제코드를 나중에 첨부(또는 교체). 최소 하나는 있어야 하며, 저장 시 receiptUploadedAt 을 갱신한다. */
   @Transactional
   public Map<String, Object> attachReceipt(
       Long paymentId, String transferReceiptUrl, String bigsPaymentCode) {

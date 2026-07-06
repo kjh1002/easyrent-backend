@@ -145,8 +145,7 @@ public class AdminLogService {
       if (ipAddress != null) detail.put("ip", ipAddress);
       if (userAgent != null) detail.put("userAgent", userAgent);
 
-      String description =
-          "민감정보 열람: " + targetType + (targetKey != null ? " #" + targetKey : "");
+      String description = "민감정보 열람: " + targetType + (targetKey != null ? " #" + targetKey : "");
 
       log(
           AdminLog.ActionType.PII_ACCESS,

@@ -11,8 +11,8 @@ import lombok.Setter;
 @NoArgsConstructor
 public class ContractPageResponse {
 
-  /** 수수료율 (고정 2.5%) */
-  private double feeRate = 2.5;
+  /** 수수료율 (고정 1.95%) */
+  private double feeRate = 1.95;
 
   private List<ContractListResponse> contracts;
   private int totalPages;
@@ -26,7 +26,7 @@ public class ContractPageResponse {
       int totalPages,
       long totalElements,
       int currentPage) {
-    this.feeRate = feeRate != null ? feeRate : 2.5;
+    this.feeRate = feeRate != null ? feeRate : 1.95;
     this.contracts = contracts;
     this.totalPages = totalPages;
     this.totalElements = totalElements;

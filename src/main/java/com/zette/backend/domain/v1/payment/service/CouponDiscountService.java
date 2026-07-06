@@ -76,7 +76,7 @@ public class CouponDiscountService {
         break;
       case FEE_FREE:
         discount =
-            baseAmount.multiply(new BigDecimal("0.025")).setScale(0, java.math.RoundingMode.DOWN);
+            baseAmount.multiply(new BigDecimal("0.0195")).setScale(0, java.math.RoundingMode.DOWN);
         break;
       case FEE_DISCOUNT:
         discount = BigDecimal.ZERO;

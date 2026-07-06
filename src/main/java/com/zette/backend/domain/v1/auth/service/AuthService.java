@@ -104,7 +104,8 @@ public class AuthService {
     // Tier 1b: Cross-social 탈퇴 이력 — 다른 user_id 의 WithdrawalLog 에 같은 폰(HMAC) → 차단.
     //   (네이버로 가입·탈퇴 후 카카오로 우회 재가입 시도) 탐지는 원본 phone 이 아닌 phoneHmac 으로 하므로
     //   원본 PII 를 파기한 뒤에도 동작한다.
-    if (withdrawalLogRepository.existsByPhoneHmacAndUser_IdNot(phoneHmacService.hmac(phone), userId)) {
+    if (withdrawalLogRepository.existsByPhoneHmacAndUser_IdNot(
+        phoneHmacService.hmac(phone), userId)) {
       pendingUserCleaner.deleteIfOrphan(userId);
       throw new CustomException(ErrorCode.ALREADY_REGISTERED_OTHER_SOCIAL);
     }
@@ -219,11 +220,11 @@ public class AuthService {
   /**
    * RefreshToken 검증 후 AccessToken 재발급 + refresh token 회전(rotation).
    *
-   * <p>클라가 준 원문을 SHA-256 해시해 DB 저장값과 비교. 불일치(만료/재로그인/탈취·재사용) 시 저장된 토큰을 즉시 클리어(전 세션 무효화)하고 401. 성공 시 새
-   * refresh token 을 발급(회전)해 새 해시를 저장하고, 새 원문을 응답에 담아 반환한다.
+   * <p>클라가 준 원문을 SHA-256 해시해 DB 저장값과 비교. 불일치(만료/재로그인/탈취·재사용) 시 저장된 토큰을 즉시 클리어(전 세션 무효화)하고 401. 성공 시
+   * 새 refresh token 을 발급(회전)해 새 해시를 저장하고, 새 원문을 응답에 담아 반환한다.
    *
-   * <p>주의: @Transactional 을 붙이지 않는다. 불일치 시 클리어 저장(userRepository.save)이 예외로 롤백되면 안 되기 때문. 각 save 는 자체
-   * 트랜잭션으로 즉시 커밋된다.
+   * <p>주의: @Transactional 을 붙이지 않는다. 불일치 시 클리어 저장(userRepository.save)이 예외로 롤백되면 안 되기 때문. 각 save 는
+   * 자체 트랜잭션으로 즉시 커밋된다.
    */
   public RefreshResponse refresh(String refreshToken) {
     if (!jwtTokenProvider.validateToken(refreshToken)) {

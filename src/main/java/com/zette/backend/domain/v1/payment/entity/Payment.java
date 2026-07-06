@@ -118,8 +118,8 @@ public class Payment extends BaseTimeEntity {
   private LocalDateTime receiptUploadedAt;
 
   /**
-   * 이체확인증/결제코드 증빙 세팅(또는 교체). 전달된 값 중 non-null 만 반영하며, 하나라도 반영되면 receiptUploadedAt 을 갱신한다. 송금완료 시 첨부/나중
-   * 첨부 모두 이 메서드를 재사용.
+   * 이체확인증/결제코드 증빙 세팅(또는 교체). 전달된 값 중 non-null 만 반영하며, 하나라도 반영되면 receiptUploadedAt 을 갱신한다. 송금완료 시
+   * 첨부/나중 첨부 모두 이 메서드를 재사용.
    */
   public void attachTransferReceipt(String transferReceiptUrl, String bigsPaymentCode) {
     boolean changed = false;

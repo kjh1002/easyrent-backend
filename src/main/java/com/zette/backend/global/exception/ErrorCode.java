@@ -21,9 +21,7 @@ public enum ErrorCode {
   INVALID_CODE(HttpStatus.BAD_REQUEST, "INVALID_CODE", "인증번호가 일치하지 않습니다."),
   CODE_EXPIRED(HttpStatus.GONE, "CODE_EXPIRED", "인증번호가 만료되었습니다. 다시 요청하세요."),
   SMS_TOO_MANY_ATTEMPTS(
-      HttpStatus.TOO_MANY_REQUESTS,
-      "SMS_TOO_MANY_ATTEMPTS",
-      "인증 시도 횟수를 초과했습니다. 인증번호를 다시 요청하세요."),
+      HttpStatus.TOO_MANY_REQUESTS, "SMS_TOO_MANY_ATTEMPTS", "인증 시도 횟수를 초과했습니다. 인증번호를 다시 요청하세요."),
   PHONE_ALREADY_EXISTS(HttpStatus.CONFLICT, "PHONE_ALREADY_EXISTS", "이미 가입된 전화번호입니다."),
   ALREADY_REGISTERED_OTHER_SOCIAL(
       HttpStatus.CONFLICT,
@@ -37,9 +35,7 @@ public enum ErrorCode {
   USER_SUSPENDED(HttpStatus.FORBIDDEN, "USER_SUSPENDED", "정지된 계정입니다. 자세한 내용은 고객센터로 문의하세요."),
   ADMIN_LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "ADMIN_LOGIN_FAILED", "아이디 또는 비밀번호가 올바르지 않습니다."),
   ADMIN_LOGIN_LOCKED(
-      HttpStatus.TOO_MANY_REQUESTS,
-      "ADMIN_LOGIN_LOCKED",
-      "로그인 시도 횟수를 초과했습니다. 잠시 후 다시 시도하세요."),
+      HttpStatus.TOO_MANY_REQUESTS, "ADMIN_LOGIN_LOCKED", "로그인 시도 횟수를 초과했습니다. 잠시 후 다시 시도하세요."),
   ADMIN_OTP_INVALID(HttpStatus.UNAUTHORIZED, "ADMIN_OTP_INVALID", "인증 코드가 올바르지 않습니다."),
   ADMIN_USERNAME_TAKEN(HttpStatus.CONFLICT, "ADMIN_USERNAME_TAKEN", "이미 사용 중인 관리자 아이디입니다."),
   ADMIN_2FA_NOT_READY(HttpStatus.BAD_REQUEST, "ADMIN_2FA_NOT_READY", "2단계 인증 설정이 시작되지 않았습니다."),
@@ -100,9 +96,7 @@ public enum ErrorCode {
   WITHDRAWAL_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "WITHDRAWAL_NOT_ALLOWED", "탈퇴할 수 없습니다."),
   RESTORE_PERIOD_EXPIRED(HttpStatus.GONE, "RESTORE_PERIOD_EXPIRED", "복구 가능 기간(30일)이 지났습니다."),
   REJOIN_BLOCKED(
-      HttpStatus.FORBIDDEN,
-      "REJOIN_BLOCKED",
-      "탈퇴 이력이 있는 번호로는 재가입할 수 없습니다. 고객센터로 문의해 주세요."),
+      HttpStatus.FORBIDDEN, "REJOIN_BLOCKED", "탈퇴 이력이 있는 번호로는 재가입할 수 없습니다. 고객센터로 문의해 주세요."),
   ACTIVE_CONTRACT_EXISTS(
       HttpStatus.BAD_REQUEST, "ACTIVE_CONTRACT_EXISTS", "진행 중인 계약이 있어 탈퇴 처리할 수 없습니다."),
 

@@ -60,12 +60,16 @@ public class AdminConsoleTransactionResponse {
   // ── 빅스페이먼츠 송금/이체확인증 증빙 상태 ──────────────────────────────────
   /** 송금 완료 처리가 가능한 대기 상태인지 (결제 COMPLETED + 미송금 + 계약 TRANSFERRING). */
   private boolean canCompleteTransfer;
+
   /** 임대인 송금이 완료됐는지 (transferredAt != null). */
   private boolean transferCompleted;
+
   /** 이체확인증 파일이 첨부됐는지. */
   private boolean hasReceipt;
+
   /** 빅스페이먼츠 결제코드 (증빙). */
   private String bigsPaymentCode;
+
   /** 이체확인증/결제코드 첨부 시각 (yyyy-MM-dd HH:mm:ss). */
   private String receiptUploadedAt;
 

@@ -11,8 +11,8 @@ import org.springframework.data.repository.query.Param;
 public interface WithdrawalLogRepository extends JpaRepository<WithdrawalLog, Long> {
 
   /**
-   * 복구창(30일) 지난 탈퇴 로그의 원본 PII(phone/email/name) 익명화(null). 복구는 30일 내에만 가능하므로 그 후 원본은 불필요.
-   * FK/이력 보존을 위해 row 삭제 대신 PII 필드만 null 처리한다. 익명화된 행 수 반환.
+   * 복구창(30일) 지난 탈퇴 로그의 원본 PII(phone/email/name) 익명화(null). 복구는 30일 내에만 가능하므로 그 후 원본은 불필요. FK/이력 보존을
+   * 위해 row 삭제 대신 PII 필드만 null 처리한다. 익명화된 행 수 반환.
    */
   @Modifying
   @Query(

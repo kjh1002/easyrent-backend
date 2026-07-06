@@ -79,16 +79,6 @@ public class CouponInitializer {
                 .isActive(true)
                 .build(),
             Coupon.builder()
-                .couponCode("FEE_DISCOUNT_20")
-                .couponName("수수료 2.0% 할인")
-                .discountType(DiscountType.FEE_DISCOUNT)
-                .discountValue(new BigDecimal("2.0"))
-                .minOrderAmount(BigDecimal.ZERO)
-                .validFrom(now)
-                .validUntil(farFuture)
-                .isActive(true)
-                .build(),
-            Coupon.builder()
                 .couponCode("INVITE_FEE_10")
                 .couponName("친구 추천 감사 쿠폰")
                 .discountType(DiscountType.FEE_DISCOUNT)
