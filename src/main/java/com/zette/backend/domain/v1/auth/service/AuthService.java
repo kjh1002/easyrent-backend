@@ -52,6 +52,7 @@ public class AuthService {
   private final CouponRepository couponRepository;
   private final UserCouponRepository userCouponRepository;
   private final PendingUserCleaner pendingUserCleaner;
+  private final com.zette.backend.domain.v1.user.service.PhoneHmacService phoneHmacService;
 
   /**
    * 회원가입 전화번호 인증 발송 전 사전 중복 검사용. 활성(미삭제) 회원이 이미 이 번호를 보유하면 true. (탈퇴/재가입 등 세부 분기는 signup 단계에서 최종
@@ -99,9 +100,10 @@ public class AuthService {
                       : ErrorCode.PHONE_ALREADY_EXISTS);
             });
 
-    // Tier 1b: Cross-social 탈퇴 이력 — 다른 user_id 의 WithdrawalLog 에 같은 폰 → 차단.
-    //   (네이버로 가입·탈퇴 후 카카오로 우회 재가입 시도)
-    if (withdrawalLogRepository.existsByPhoneAndUser_IdNot(phone, userId)) {
+    // Tier 1b: Cross-social 탈퇴 이력 — 다른 user_id 의 WithdrawalLog 에 같은 폰(HMAC) → 차단.
+    //   (네이버로 가입·탈퇴 후 카카오로 우회 재가입 시도) 탐지는 원본 phone 이 아닌 phoneHmac 으로 하므로
+    //   원본 PII 를 파기한 뒤에도 동작한다.
+    if (withdrawalLogRepository.existsByPhoneHmacAndUser_IdNot(phoneHmacService.hmac(phone), userId)) {
       pendingUserCleaner.deleteIfOrphan(userId);
       throw new CustomException(ErrorCode.ALREADY_REGISTERED_OTHER_SOCIAL);
     }

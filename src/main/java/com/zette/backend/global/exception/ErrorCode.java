@@ -99,6 +99,10 @@ public enum ErrorCode {
   // 탈퇴/복구
   WITHDRAWAL_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "WITHDRAWAL_NOT_ALLOWED", "탈퇴할 수 없습니다."),
   RESTORE_PERIOD_EXPIRED(HttpStatus.GONE, "RESTORE_PERIOD_EXPIRED", "복구 가능 기간(30일)이 지났습니다."),
+  REJOIN_BLOCKED(
+      HttpStatus.FORBIDDEN,
+      "REJOIN_BLOCKED",
+      "탈퇴 이력이 있는 번호로는 재가입할 수 없습니다. 고객센터로 문의해 주세요."),
   ACTIVE_CONTRACT_EXISTS(
       HttpStatus.BAD_REQUEST, "ACTIVE_CONTRACT_EXISTS", "진행 중인 계약이 있어 탈퇴 처리할 수 없습니다."),
 

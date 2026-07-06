@@ -54,6 +54,7 @@ public class WithdrawalService {
   private final WithdrawalLogRepository withdrawalLogRepository;
   private final UserCouponRepository userCouponRepository;
   private final SmsService smsService;
+  private final PhoneHmacService phoneHmacService;
 
   public WithdrawalValidateResponse validateWithdrawal(Long userId) {
     User user =
@@ -155,6 +156,7 @@ public class WithdrawalService {
             .user(user)
             .reason(request.getReason())
             .phone(originalPhone)
+            .phoneHmac(phoneHmacService.hmac(originalPhone))
             .email(originalEmail)
             .name(originalName)
             .pointBalance(user.getPointBalance())
