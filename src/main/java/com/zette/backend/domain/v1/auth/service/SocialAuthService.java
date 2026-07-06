@@ -11,6 +11,7 @@ import com.zette.backend.domain.v1.user.repository.UserRepository;
 import com.zette.backend.global.exception.CustomException;
 import com.zette.backend.global.exception.ErrorCode;
 import com.zette.backend.global.security.JwtTokenProvider;
+import com.zette.backend.global.util.TokenHashUtil;
 import java.time.LocalDateTime;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -147,7 +148,7 @@ public class SocialAuthService {
         jwtTokenProvider.createAccessToken(
             user.getId(), user.getEmail(), user.getRole(), user.getSignupCompleted());
     String jwtRefreshToken = jwtTokenProvider.createRefreshToken(user.getId());
-    user.setRefreshToken(jwtRefreshToken);
+    user.setRefreshToken(TokenHashUtil.sha256Hex(jwtRefreshToken)); // 원문 대신 SHA-256 해시 저장
     userRepository.save(user);
 
     return AuthResponse.builder()

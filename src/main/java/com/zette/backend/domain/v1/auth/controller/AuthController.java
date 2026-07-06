@@ -43,6 +43,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class AuthController implements AuthControllerApi {
 
+  private static final long REFRESH_COOKIE_MAX_AGE = 604800; // 7일 (초) — OAuth 콜백 쿠키와 동일
+
   private final AuthService authService;
   private final SmsService smsService;
   private final SocialAuthService socialAuthService;
@@ -113,6 +115,7 @@ public class AuthController implements AuthControllerApi {
   @PostMapping("/refresh-cookie")
   public ResponseEntity<RefreshResponse> refreshWithCookie(
       @CookieValue(name = "refresh_token", required = false) String refreshToken,
+      HttpServletRequest httpServletRequest,
       HttpServletResponse httpServletResponse) {
 
     if (refreshToken == null || refreshToken.isBlank()) {
@@ -135,7 +138,36 @@ public class AuthController implements AuthControllerApi {
 
     httpServletResponse.addHeader("Set-Cookie", accessCookie.toString());
 
+    // 회전된 새 refresh token 을 쿠키에 재설정 (DB 에는 새 해시가 저장돼 있어 이전 쿠키는 무효).
+    // 쿠키 도메인은 OAuth 콜백이 쿠키를 심은 규칙과 동일하게 호스트 기준으로 정한다:
+    // zettepay 계열은 .zettepay.com, 화이트라벨(easyrent 등)은 host-only. 안 그러면 화이트라벨
+    // 도메인에서 새 쿠키가 브라우저에 안 박혀 회전 후 재로그인이 강제된다.
+    if (response.getRefreshToken() != null) {
+      String cookieDomain = refreshCookieDomain(httpServletRequest.getServerName(), isProd);
+      ResponseCookie refreshCookie =
+          ResponseCookie.from("refresh_token", response.getRefreshToken())
+              .httpOnly(true)
+              .path("/")
+              .maxAge(REFRESH_COOKIE_MAX_AGE)
+              .sameSite("Lax")
+              .secure(isProd)
+              .domain(cookieDomain)
+              .build();
+      httpServletResponse.addHeader("Set-Cookie", refreshCookie.toString());
+    }
+
     return ResponseEntity.ok(response);
+  }
+
+  /** zettepay 계열은 .zettepay.com 공유 쿠키, 그 외(화이트라벨)는 host-only(null). 비prod 는 도메인 없음. */
+  private String refreshCookieDomain(String host, boolean isProd) {
+    if (!isProd) {
+      return null;
+    }
+    if (host != null && (host.equals("zettepay.com") || host.endsWith(".zettepay.com"))) {
+      return ".zettepay.com";
+    }
+    return null; // host-only — 화이트라벨 도메인에만 쿠키 박힘
   }
 
   @Override

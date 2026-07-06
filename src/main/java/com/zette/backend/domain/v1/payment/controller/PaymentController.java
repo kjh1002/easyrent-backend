@@ -21,7 +21,10 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.Arrays;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -42,7 +45,54 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "결제", description = "결제 API")
 public class PaymentController {
 
+  private static final String DEFAULT_REDIRECT_BASE = "https://dev.zettepay.com/";
+
   private final PaymentService paymentService;
+
+  /** 결제 리다이렉트 허용 호스트 목록(콤마분리). 오픈 리다이렉트 방어용. */
+  @Value("${app.redirect.allowed-hosts:}")
+  private String allowedRedirectHostsRaw;
+
+  /**
+   * 클라가 준 redirect 값의 호스트가 허용목록에 속할 때만 그 base 를 사용, 아니면 기본값으로 폴백. 빈 값/파싱 실패도 기본값(기존 동작 유지).
+   *
+   * @return 항상 '/' 로 끝나는 base URL
+   */
+  private String resolveRedirectBase(String redirect) {
+    if (redirect == null || redirect.isBlank()) {
+      return DEFAULT_REDIRECT_BASE;
+    }
+    String trimmed = redirect.trim();
+    try {
+      URI uri = URI.create(trimmed);
+      String host = uri.getHost();
+      if (host == null || !isAllowedHost(host)) {
+        return DEFAULT_REDIRECT_BASE;
+      }
+    } catch (Exception e) {
+      return DEFAULT_REDIRECT_BASE;
+    }
+    return trimmed.endsWith("/") ? trimmed : trimmed + "/";
+  }
+
+  /** host 가 허용목록의 한 도메인과 정확히 일치하거나 그 서브도메인이면 true. */
+  private boolean isAllowedHost(String host) {
+    if (allowedRedirectHostsRaw == null || allowedRedirectHostsRaw.isBlank()) {
+      return false;
+    }
+    String h = host.toLowerCase();
+    List<String> allowed = Arrays.asList(allowedRedirectHostsRaw.toLowerCase().split(","));
+    for (String allowedHost : allowed) {
+      String a = allowedHost.trim();
+      if (a.isEmpty()) {
+        continue;
+      }
+      if (h.equals(a) || h.endsWith("." + a)) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   @Operation(summary = "결제 준비", description = "월세 결제 주문 생성 (PG 연동용 orderId, merchantId 반환)")
   @ApiResponse(responseCode = "200", description = "성공")
@@ -97,11 +147,7 @@ public class PaymentController {
 
   private ResponseEntity<Void> buildFailRedirectResponse(
       Long contractId, String redirect, String code, String message) {
-    String base = "https://dev.zettepay.com/";
-    if (redirect != null && !redirect.isBlank()) {
-      String trimmed = redirect.trim();
-      base = trimmed.endsWith("/") ? trimmed : trimmed + "/";
-    }
+    String base = resolveRedirectBase(redirect);
     String path = "pay/proceed/" + contractId + "/fail";
     StringBuilder location = new StringBuilder(base).append(path);
     try {
@@ -172,11 +218,7 @@ public class PaymentController {
       String orderId,
       String method,
       String amount) {
-    String base = "https://dev.zettepay.com/";
-    if (redirect != null && !redirect.isBlank()) {
-      String trimmed = redirect.trim();
-      base = trimmed.endsWith("/") ? trimmed : trimmed + "/";
-    }
+    String base = resolveRedirectBase(redirect);
     String path = "pay/proceed/" + contractId + "/success";
     StringBuilder location = new StringBuilder(base).append(path);
     try {

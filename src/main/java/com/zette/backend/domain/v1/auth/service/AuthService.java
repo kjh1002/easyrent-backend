@@ -24,6 +24,7 @@ import com.zette.backend.global.exception.CustomException;
 import com.zette.backend.global.exception.ErrorCode;
 import com.zette.backend.global.security.JwtTokenProvider;
 import com.zette.backend.global.util.MaskingUtil;
+import com.zette.backend.global.util.TokenHashUtil;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -204,7 +205,7 @@ public class AuthService {
         jwtTokenProvider.createAccessToken(
             user.getId(), user.getEmail(), user.getRole(), user.getSignupCompleted());
     String refreshToken = jwtTokenProvider.createRefreshToken(user.getId());
-    user.setRefreshToken(refreshToken);
+    user.setRefreshToken(TokenHashUtil.sha256Hex(refreshToken)); // 원문 대신 SHA-256 해시 저장
     userRepository.save(user);
 
     return AuthResponse.builder()
@@ -215,7 +216,15 @@ public class AuthService {
         .build();
   }
 
-  /** RefreshToken 검증 후 AccessToken 재발급 (DB 저장값과 일치 여부 확인) */
+  /**
+   * RefreshToken 검증 후 AccessToken 재발급 + refresh token 회전(rotation).
+   *
+   * <p>클라가 준 원문을 SHA-256 해시해 DB 저장값과 비교. 불일치(만료/재로그인/탈취·재사용) 시 저장된 토큰을 즉시 클리어(전 세션 무효화)하고 401. 성공 시 새
+   * refresh token 을 발급(회전)해 새 해시를 저장하고, 새 원문을 응답에 담아 반환한다.
+   *
+   * <p>주의: @Transactional 을 붙이지 않는다. 불일치 시 클리어 저장(userRepository.save)이 예외로 롤백되면 안 되기 때문. 각 save 는 자체
+   * 트랜잭션으로 즉시 커밋된다.
+   */
   public RefreshResponse refresh(String refreshToken) {
     if (!jwtTokenProvider.validateToken(refreshToken)) {
       throw new CustomException(ErrorCode.INVALID_REFRESH_TOKEN);
@@ -226,10 +235,21 @@ public class AuthService {
             .findById(userId)
             .orElseThrow(() -> new CustomException(ErrorCode.INVALID_REFRESH_TOKEN));
 
-    // DB에 저장된 refreshToken과 비교 (탈퇴/재로그인 시 무효화)
-    if (!refreshToken.equals(user.getRefreshToken())) {
+    // DB에 저장된 해시와 비교 (탈퇴/재로그인/탈취·재사용 시 무효화)
+    String presentedHash = TokenHashUtil.sha256Hex(refreshToken);
+    if (user.getRefreshToken() == null || !user.getRefreshToken().equals(presentedHash)) {
+      // 재사용/탈취 방어: 불일치면 저장된 토큰을 클리어해 전 세션을 무효화한다.
+      if (user.getRefreshToken() != null) {
+        user.setRefreshToken(null);
+        userRepository.save(user);
+      }
       throw new CustomException(ErrorCode.INVALID_REFRESH_TOKEN);
     }
+
+    // 회전(rotation): 새 refresh token 발급 → 새 해시 저장 (이전 토큰은 즉시 무효화됨).
+    String newRefreshToken = jwtTokenProvider.createRefreshToken(user.getId());
+    user.setRefreshToken(TokenHashUtil.sha256Hex(newRefreshToken));
+    userRepository.save(user);
 
     String accessToken =
         jwtTokenProvider.createAccessToken(
@@ -237,6 +257,7 @@ public class AuthService {
     return RefreshResponse.builder()
         .accessToken(accessToken)
         .expiresIn(jwtTokenProvider.getAccessTokenExpirationMs() / 1000)
+        .refreshToken(newRefreshToken)
         .build();
   }
 
