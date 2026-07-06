@@ -37,11 +37,6 @@ dependencies {
     // Database
     runtimeOnly 'org.mariadb.jdbc:mariadb-java-client'
 
-    // Flyway DB migration (버전은 Spring Boot BOM 관리에 위임 — 명시 버전 없음)
-    // MariaDB 는 flyway-mysql 모듈 사용
-    implementation 'org.flywaydb:flyway-core'
-    implementation 'org.flywaydb:flyway-mysql'
-
     // Redis
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 
