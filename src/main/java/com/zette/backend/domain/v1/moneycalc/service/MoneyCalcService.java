@@ -163,12 +163,12 @@ public class MoneyCalcService {
       BigDecimal amount = wantRent ? c.getRentAmount() : c.getManagementFee();
       if (amount == null || amount.signum() <= 0) continue;
 
-      // 라벨은 원래 주소를 노출(주소 없으면 별칭으로 폴백), type 은 별칭 카테고리(home/store/etc)를
-      // 그대로 전달해 프론트에서 집/가게/기타 아이콘으로 매핑한다.
+      // 라벨은 별칭 우선(입력했으면 별칭 노출, 없으면 원래 주소). 별칭(home/store/etc)은 프론트에서
+      // 한글(집/가게/기타)로 변환. type 은 별칭 카테고리를 그대로 전달해 아이콘 매핑에 사용.
       String label =
-          (c.getPropertyAddress() != null && !c.getPropertyAddress().isBlank())
-              ? c.getPropertyAddress()
-              : c.getPropertyAddressAlias();
+          (c.getPropertyAddressAlias() != null && !c.getPropertyAddressAlias().isBlank())
+              ? c.getPropertyAddressAlias()
+              : c.getPropertyAddress();
       String resolvedType =
           (c.getPropertyAddressAlias() != null && !c.getPropertyAddressAlias().isBlank())
               ? c.getPropertyAddressAlias()
