@@ -164,15 +164,18 @@ public class MoneyCalcService {
       if (amount == null || amount.signum() <= 0) continue;
 
       // 라벨은 별칭 우선(입력했으면 별칭 노출, 없으면 원래 주소). 별칭(home/store/etc)은 프론트에서
-      // 한글(집/가게/기타)로 변환. type 은 별칭 카테고리를 그대로 전달해 아이콘 매핑에 사용.
+      // 한글(집/가게/기타)로 변환. 아이콘용 type 은 실제 집/가게 구분인 propertyType 우선
+      // (별칭 없어도 일반 집/가게 아이콘이 맞게), 없으면 별칭, 그래도 없으면 home.
       String label =
           (c.getPropertyAddressAlias() != null && !c.getPropertyAddressAlias().isBlank())
               ? c.getPropertyAddressAlias()
               : c.getPropertyAddress();
       String resolvedType =
-          (c.getPropertyAddressAlias() != null && !c.getPropertyAddressAlias().isBlank())
-              ? c.getPropertyAddressAlias()
-              : "home";
+          (c.getPropertyType() != null && !c.getPropertyType().isBlank())
+              ? c.getPropertyType()
+              : (c.getPropertyAddressAlias() != null && !c.getPropertyAddressAlias().isBlank())
+                  ? c.getPropertyAddressAlias()
+                  : "home";
 
       out.add(
           MoneyCalcLoadCandidateResponse.builder()
