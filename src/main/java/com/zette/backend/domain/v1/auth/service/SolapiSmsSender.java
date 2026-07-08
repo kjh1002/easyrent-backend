@@ -60,7 +60,7 @@ public class SolapiSmsSender implements SmsSender {
       DefaultMessageService messageService =
           SolapiClient.INSTANCE.createInstance(apiKey, apiSecret);
 
-      String text = String.format("[제때] 인증번호 %s (5분 이내 입력)", code);
+      String text = String.format("[이지렌트] 인증번호 %s (5분 이내 입력)", code);
 
       Message message = new Message();
       // Solapi 규칙: 01012345678 형식, 하이픈/공백 없이
