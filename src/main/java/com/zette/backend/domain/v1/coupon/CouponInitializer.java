@@ -50,7 +50,7 @@ public class CouponInitializer {
         List.of(
             Coupon.builder()
                 .couponCode("SIGNUP_FEE_05")
-                .couponName("신규 가입 축하 (수수료 0.5% 할인)")
+                .couponName("신규 가입 축하 (0.5% 할인)")
                 .discountType(DiscountType.FEE_DISCOUNT)
                 .discountValue(new BigDecimal("0.5"))
                 .minOrderAmount(BigDecimal.ZERO)
