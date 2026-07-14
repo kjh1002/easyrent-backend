@@ -27,6 +27,7 @@ import com.zette.backend.global.util.MaskingUtil;
 import com.zette.backend.global.util.TokenHashUtil;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.Period;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -41,6 +42,7 @@ public class AuthService {
 
   private static final int REFERRER_POINTS = 5000; // 추천인 지급 포인트
   private static final int NEW_USER_POINTS = 1000; // 신규 가입 지급 포인트
+  private static final int MIN_SIGNUP_AGE = 19; // 가입 가능 최소 만 나이
   private static final String INVITEE_COUPON_CODE = "INVITE_FEE_10"; // 초대받은 친구 지급 쿠폰
 
   private final UserRepository userRepository;
@@ -135,9 +137,19 @@ public class AuthService {
     }
     // 코드 미입력 + 재가입자 케이스는 별도 안내 없음 (혜택 제외는 묵시적으로 처리).
 
+    // 생일은 소셜이 제공한 값을 우선 신뢰(클라이언트 위조 방지). 소셜 미제공 시에만 입력값 사용.
+    LocalDate birthDate =
+        user.getBirthDate() != null ? user.getBirthDate() : parseBirth(request.getBirth());
+    if (birthDate == null) {
+      throw new CustomException(ErrorCode.INVALID_INPUT);
+    }
+    if (isMinor(birthDate)) {
+      throw new CustomException(ErrorCode.MINOR_NOT_ALLOWED);
+    }
+
     user.setName(request.getName());
     user.setPhone(phone);
-    user.setBirthDate(parseBirth(request.getBirth()));
+    user.setBirthDate(birthDate);
     user.setReferredBy(referredBy);
     if (request.getEmail() != null && !request.getEmail().isBlank()) {
       user.setEmail(request.getEmail());
@@ -309,6 +321,11 @@ public class AuthService {
       code = UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
     } while (userRepository.countByReferralCode(code) > 0);
     return code;
+  }
+
+  /** 만 나이 기준 미성년(가입 최소 나이 미만) 여부. */
+  private boolean isMinor(LocalDate birthDate) {
+    return Period.between(birthDate, LocalDate.now()).getYears() < MIN_SIGNUP_AGE;
   }
 
   private LocalDate parseBirth(String birth) {

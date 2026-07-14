@@ -135,6 +135,9 @@ public class SocialAuthService {
         && !socialUserInfo.getEmail().isBlank()) {
       user.setEmail(socialUserInfo.getEmail());
     }
+    if (user.getBirthDate() == null && socialUserInfo.getBirthDate() != null) {
+      user.setBirthDate(socialUserInfo.getBirthDate());
+    }
     log.info(
         "[OAuth] provider={} userId={} 소셜 응답 nameBlank={} emailBlank={}",
         socialProvider,
@@ -248,6 +251,7 @@ public class SocialAuthService {
               .queryParam("response_type", "code")
               .queryParam("client_id", kakaoClientId)
               .queryParam("redirect_uri", redirectUri)
+              .queryParam("scope", "account_email,name,phone_number,birthyear,birthday")
               .build()
               .toUriString();
       case "NAVER" ->

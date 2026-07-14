@@ -28,6 +28,7 @@ public enum ErrorCode {
       "ALREADY_REGISTERED_OTHER_SOCIAL",
       "다른 소셜 계정으로 이미 가입하신 적이 있어요. 가입 시 사용했던 소셜 계정으로 로그인해주세요."),
   SIGNUP_ALREADY_COMPLETED(HttpStatus.CONFLICT, "SIGNUP_ALREADY_COMPLETED", "이미 가입이 완료된 계정이에요."),
+  MINOR_NOT_ALLOWED(HttpStatus.FORBIDDEN, "MINOR_NOT_ALLOWED", "만 19세 미만은 가입할 수 없어요."),
   INVALID_VERIFY_TOKEN(HttpStatus.BAD_REQUEST, "INVALID_VERIFY_TOKEN", "전화번호 인증이 필요합니다."),
   SMS_SEND_FAILED(HttpStatus.BAD_GATEWAY, "SMS_SEND_FAILED", "인증번호 발송에 실패했습니다. 잠시 후 다시 시도해주세요."),
   USER_NOT_FOUND(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "가입되지 않은 사용자입니다."),

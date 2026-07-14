@@ -104,9 +104,9 @@ public class KakaoOAuthClient implements OAuthClient {
         }
         if (kakaoAccount.has("birthyear") && kakaoAccount.has("birthday")) {
           String year = kakaoAccount.get("birthyear").asText(null);
-          String day = kakaoAccount.get("birthday").asText(null);
-          if (year != null && day != null) {
-            birthDate = parseBirth(year + "-" + day);
+          String mmdd = kakaoAccount.get("birthday").asText(null);
+          if (year != null && mmdd != null && mmdd.length() == 4) {
+            birthDate = parseBirth(year + "-" + mmdd.substring(0, 2) + "-" + mmdd.substring(2));
           }
         }
       }
