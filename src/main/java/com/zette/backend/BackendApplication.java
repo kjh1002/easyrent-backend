@@ -5,7 +5,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
-/** Zette 월세 결제 서비스 메인 애플리케이션 */
+/** 이지렌트 월세 결제 서비스 메인 애플리케이션 */
 @SpringBootApplication
 @EnableJpaAuditing
 @EnableScheduling
