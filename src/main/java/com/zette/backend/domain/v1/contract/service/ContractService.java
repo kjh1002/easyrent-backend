@@ -677,9 +677,12 @@ public class ContractService {
       contract.setLastAnalysisRequestedAt(Instant.now());
     }
 
-    // 프론트에서 검증 완료 후 명시적으로 상태 변경 요청 시 반영
-    if (request.getStatus() != null) {
-      contract.setStatus(request.getStatus());
+    // 클라이언트가 지정할 수 있는 상태는 '직접 검수 요청'(REVIEW_PENDING) 뿐이다.
+    // REGISTERED 같은 검수 통과 상태는 분석 워커(reviewAgainstDocument/markActiveAfterAnalysis)만
+    // 설정한다. 클라이언트가 REGISTERED 를 보내면 방금 나온 AI 검수 결과(reviewStage)와 불일치가
+    // 생기고(검수 미완료인데 등록 완료로 보임) 검수를 우회할 수 있으므로 무시한다.
+    if (request.getStatus() == ContractStatus.REVIEW_PENDING) {
+      contract.setStatus(ContractStatus.REVIEW_PENDING);
     }
 
     boolean landlordAccountChanged =
