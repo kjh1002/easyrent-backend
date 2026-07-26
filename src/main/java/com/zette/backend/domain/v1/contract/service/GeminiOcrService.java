@@ -258,7 +258,10 @@ public class GeminiOcrService {
                                       "mime_type", mimeType,
                                       "data", base64Data))))),
                   "generationConfig",
-                  Map.of("temperature", 0.1, "maxOutputTokens", 256)));
+                  // 2.5-flash 는 사고(thinking) 토큰을 출력 예산에서 소비한다. 18p 규모 문서는 사고에만
+                  // 1,700 토큰 이상 쓰므로 256 이면 답변 JSON 이 잘려(MAX_TOKENS) isValid 를 못 읽고
+                  // 무조건 false 로 반려된다. 긴 문서에서도 답변이 끝까지 나오도록 넉넉히 잡는다.
+                  Map.of("temperature", 0.1, "maxOutputTokens", 2048)));
 
       HttpRequest request =
           HttpRequest.newBuilder()
@@ -401,7 +404,7 @@ public class GeminiOcrService {
    */
   private long estimateTokens(int base64Length) {
     long mediaTokens = Math.min(base64Length / 4L, MAX_MEDIA_TOKENS);
-    return 100L /* 프롬프트 */ + mediaTokens + 256L /* maxOutputTokens */;
+    return 100L /* 프롬프트 */ + mediaTokens + 2048L /* maxOutputTokens (사고 토큰 포함) */;
   }
 
   private long estimateRetryAfterSeconds(Bucket bucket) {
