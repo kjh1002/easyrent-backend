@@ -52,6 +52,7 @@ jobs:
           ENCRYPTION_SALT=${{ secrets.ENCRYPTION_SALT }}
           ENCRYPTION_PREVIOUS_KEY=${{ secrets.ENCRYPTION_PREVIOUS_KEY }}
           ENCRYPTION_KEY_VERSION=${{ secrets.ENCRYPTION_KEY_VERSION || '1' }}
+          ENCRYPTION_KEY_ROTATION_CRON=${{ vars.ENCRYPTION_KEY_ROTATION_CRON || '0 30 3 * * *' }}
           GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}
           SOLAPI_API_KEY=${{ secrets.SOLAPI_API_KEY }}
           SOLAPI_API_SECRET=${{ secrets.SOLAPI_API_SECRET }}
