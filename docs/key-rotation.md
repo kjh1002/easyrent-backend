@@ -40,26 +40,90 @@
 
 ## 3. 로테이션 절차
 
-### ① 새 키 생성 (운영자 로컬)
+### ①-0. 기존 키 확보 (덮어쓰기 전 **필수**)
+
+> GitHub Secrets 는 **한 번 저장하면 값을 다시 볼 수 없다**(웹 UI·API 모두).
+> 따라서 `ENCRYPTION_KEY` 를 덮어쓰기 **전에** 현재 값을 반드시 확보해 둬야 한다.
+> 확보 못 한 채 덮어쓰면, 아직 재암호화되지 않은 데이터는 **영구 복구 불가**.
+
+현재 운영 중인 키는 **배포 서버의 `.env`** 에 있다(= 사실상 유일한 원본).
 
 ```bash
-openssl rand -hex 32   # 새 ENCRYPTION_KEY
+# 1) be1/be2 의 키가 동일한지 먼저 확인 (값을 화면에 띄우지 않고 해시로만 비교)
+for N in easyrent-be1 easyrent-be2; do
+  echo -n "$N: "; ssh $N 'grep "^ENCRYPTION_KEY=" ~/easyrent-spring/.env | sha256sum | cut -c1-16'
+done
+# → 두 해시가 같아야 정상. 다르면 중단하고 원인 파악.
+
+# 2) 기존 키를 클립보드로만 복사 (화면·셸 히스토리에 남기지 않음)
+ssh easyrent-be1 'grep "^ENCRYPTION_KEY=" ~/easyrent-spring/.env | cut -d= -f2-' | tr -d "\n" | pbcopy
 ```
+
+3) 클립보드 내용을 **비밀번호 관리자에 저장**한다.
+   - 이름 예: `easyrent ENCRYPTION_KEY (v1, 2026-07까지 사용)`
+   - ⚠️ 카카오톡·슬랙·메모앱·이메일·깃 커밋에 붙여넣지 말 것.
+
+### ①. 새 키 생성 (운영자 로컬)
+
+```bash
+# 새 키를 클립보드로만 생성 (화면에 노출 안 함)
+openssl rand -hex 32 | tr -d "\n" | pbcopy
+```
+
+→ 클립보드 값을 **비밀번호 관리자에 먼저 저장**한다 (`easyrent ENCRYPTION_KEY (v2, 2026-07~)`).
+저장 전에 클립보드를 덮어쓰면 새 키를 잃는다.
 
 **salt 는 새로 만들지 않는다.** 기존 `ENCRYPTION_SALT` 를 그대로 유지한다
 (salt 를 바꾸면 이전 키로도 기존 데이터를 복호화할 수 없어 전 건 유실).
 
-### ② GitHub Secrets 설정
+### ②. GitHub Secrets 설정
+
+최종 상태는 다음과 같아야 한다.
 
 | Secret | 값 |
 |---|---|
-| `ENCRYPTION_PREVIOUS_KEY` | **기존** `ENCRYPTION_KEY` 값 (복사해 둘 것) |
-| `ENCRYPTION_KEY` | ①에서 만든 새 키 |
+| `ENCRYPTION_PREVIOUS_KEY` | **기존(구)** 키 — ①-0 에서 확보한 값 |
+| `ENCRYPTION_KEY` | ① 에서 만든 **새 키** |
 | `ENCRYPTION_KEY_VERSION` | 기존 버전 + 1 (예: 1 → 2) |
-| `ENCRYPTION_SALT` | 변경하지 않음 |
+| `ENCRYPTION_SALT` | **변경하지 않음** |
 
-> 기존 `ENCRYPTION_KEY` 를 먼저 어딘가에 안전하게 복사한 뒤 덮어쓸 것.
-> 구키를 잃어버리면 아직 재암호화되지 않은 데이터를 복구할 수 없다.
+**방법 A — 웹 UI** (권장: 눈으로 확인하며 진행)
+
+1. GitHub → 저장소 `easyrent-develop/Backend` → **Settings**
+2. 좌측 **Secrets and variables → Actions**
+3. `ENCRYPTION_PREVIOUS_KEY` → **New repository secret** 으로 새로 만들고, **①-0 의 구키**를 붙여넣기
+4. `ENCRYPTION_KEY` → 우측 **연필(Update)** 아이콘 → **① 의 새 키**로 덮어쓰기
+5. `ENCRYPTION_KEY_VERSION` → **Update** → `2` 입력
+
+**방법 B — CLI** (값이 화면·히스토리에 남지 않음)
+
+```bash
+# 구키 → PREVIOUS (서버 .env 에서 직접 파이프, 화면 출력 없음)
+ssh easyrent-be1 'grep "^ENCRYPTION_KEY=" ~/easyrent-spring/.env | cut -d= -f2-' | tr -d "\n" \
+  | gh secret set ENCRYPTION_PREVIOUS_KEY -R easyrent-develop/Backend
+
+# 새 키 → KEY (비밀번호 관리자에 저장한 뒤, 클립보드에서 바로 등록)
+pbpaste | tr -d "\n" | gh secret set ENCRYPTION_KEY -R easyrent-develop/Backend
+
+# 버전 +1
+echo -n "2" | gh secret set ENCRYPTION_KEY_VERSION -R easyrent-develop/Backend
+
+# 등록 확인 (값은 안 보이고 갱신 시각만 표시됨)
+gh secret list -R easyrent-develop/Backend | grep ENCRYPTION
+```
+
+> ✅ 진행 전 체크리스트
+> - [ ] 구키를 비밀번호 관리자에 저장했다
+> - [ ] 새 키를 비밀번호 관리자에 저장했다
+> - [ ] `ENCRYPTION_SALT` 는 건드리지 않았다
+> - [ ] 아래 백업을 떠 뒀다
+>
+> ```bash
+> # 암호문 백업 (문제 시 원복용). 파일 권한 주의, 작업 종료 후 삭제.
+> ssh easyrent-db 'docker exec mariadb sh -c "mariadb -uroot -p\$MARIADB_ROOT_PASSWORD easyrent -e \
+>   \"SELECT id, key_version, landlord_account_number FROM contracts WHERE landlord_account_number IS NOT NULL;\""' \
+>   > ~/enc-backup-$(date +%Y%m%d).tsv && chmod 600 ~/enc-backup-*.tsv
+> ```
 
 ### ③ 배포
 
