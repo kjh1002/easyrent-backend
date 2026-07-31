@@ -103,4 +103,20 @@ public interface ContractRepository extends JpaRepository<Contract, Long> {
           + "WHERE c.status = :status AND c.updatedAt < :cutoff AND c.deleted = false")
   int softDeleteStaleByStatus(
       @Param("status") ContractStatus status, @Param("cutoff") LocalDateTime cutoff);
+
+  /** 키 로테이션 대상(현재 키 버전이 아닌 임대인 계좌) 건수. keyVersion null 은 1 로 간주. */
+  @Query(
+      "SELECT COUNT(c) FROM Contract c WHERE c.deleted = false "
+          + "AND c.landlordAccountNumber IS NOT NULL "
+          + "AND COALESCE(c.keyVersion, 1) <> :keyVersion")
+  long countByKeyVersionNot(@Param("keyVersion") int keyVersion);
+
+  /** 키 로테이션 대상 계약을 id 커서 기준 오름차순으로 조회 (배치 재암호화용). */
+  @Query(
+      "SELECT c FROM Contract c WHERE c.deleted = false "
+          + "AND c.landlordAccountNumber IS NOT NULL "
+          + "AND COALESCE(c.keyVersion, 1) <> :keyVersion "
+          + "AND c.id > :lastId ORDER BY c.id ASC")
+  List<Contract> findForKeyRotation(
+      @Param("keyVersion") int keyVersion, @Param("lastId") Long lastId, Pageable pageable);
 }

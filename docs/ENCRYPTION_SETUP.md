@@ -39,11 +39,14 @@ encryption.key-rotation.cron=0 0 3 1 * ?
 
 ---
 
-## 3. 키 로테이션 후 조치
+## 3. 키 로테이션
 
-1. 배치 실행 후 로그에서 **새 키** 확인 (또는 배포 파이프라인에서 자동 반영)
-2. `application.properties`의 `encryption.key`를 새 키로 변경
-3. **애플리케이션 재시작**
+**[docs/key-rotation.md](key-rotation.md) 참고 (이 문서가 최신 절차).**
+
+요약: 코드는 키를 생성하지 않는다. 운영자가 새 키를 만들어 `ENCRYPTION_KEY`(새 키) /
+`ENCRYPTION_PREVIOUS_KEY`(기존 키) / `ENCRYPTION_KEY_VERSION`(기존+1) 을 주입하고 배포하면,
+앱은 이중키로 구키 데이터도 계속 복호화하고 `KeyRotationBatch` 가 매일 03:30 에 점진적으로 재암호화한다.
+전 건 마이그레이션 완료 후 `ENCRYPTION_PREVIOUS_KEY` 를 제거한다. **salt 는 절대 바꾸지 않는다.**
 
 ---
 

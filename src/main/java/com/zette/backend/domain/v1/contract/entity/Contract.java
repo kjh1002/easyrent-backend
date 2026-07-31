@@ -56,6 +56,14 @@ public class Contract extends BaseTimeEntity {
   @Column(length = 500, name = "landlord_account_number")
   private String landlordAccountNumber;
 
+  /**
+   * landlordAccountNumber 를 암호화한 키의 버전 (로테이션 추적).
+   *
+   * <p>legacy row 는 null 일 수 있으며 null 은 버전 1 로 간주한다.
+   */
+  @Column(name = "key_version")
+  private Integer keyVersion = 1;
+
   /** 예금주명 (집주인과 다를 수 있음) */
   @Column(length = 50, name = "landlord_depositor_name")
   private String landlordDepositorName;

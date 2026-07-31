@@ -99,6 +99,9 @@ public class ContractService {
             .businessFileUrl(request.getBusinessFileUrl())
             .build();
 
+    // 계좌번호를 암호화한 키 버전 기록 (KeyRotationBatch 가 구버전 행만 재암호화)
+    contract.setKeyVersion(encryptionService.getCurrentKeyVersion());
+
     // 신규 계약은 분석 완료 전까지 DRAFT. 비동기 분석 워커가 성공 시 REGISTERED 로 전이.
     contract.setStatus(ContractStatus.DRAFT);
     contract.setLastAnalysisRequestedAt(Instant.now());
@@ -582,6 +585,7 @@ public class ContractService {
     if (request.getLandlordAccountNumber() != null) {
       contract.setLandlordAccountNumber(
           encryptionService.encrypt(request.getLandlordAccountNumber()));
+      contract.setKeyVersion(encryptionService.getCurrentKeyVersion());
     }
     if (request.getLandlordDepositorName() != null) {
       contract.setLandlordDepositorName(request.getLandlordDepositorName());

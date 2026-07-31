@@ -38,7 +38,7 @@ public class BankAccountService {
             .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
 
     String encrypted = encryptionService.encrypt(accountNumber);
-    int keyVersion = EncryptionService.CURRENT_KEY_VERSION;
+    int keyVersion = encryptionService.getCurrentKeyVersion();
 
     if (Boolean.TRUE.equals(isDefault)) {
       bankAccountRepository
@@ -106,7 +106,7 @@ public class BankAccountService {
     if (request.getAccountNumber() != null && !request.getAccountNumber().isBlank()) {
       String encrypted = encryptionService.encrypt(request.getAccountNumber());
       account.setEncryptedAccountNumber(encrypted);
-      account.setKeyVersion(EncryptionService.CURRENT_KEY_VERSION);
+      account.setKeyVersion(encryptionService.getCurrentKeyVersion());
     }
 
     // 예금주명 수정
