@@ -1,5 +1,6 @@
 package com.zette.backend.domain.v1.admin.service;
 
+import com.zette.backend.domain.v1.admin.dto.AdminConsoleContractResponse;
 import com.zette.backend.domain.v1.admin.dto.AdminContractReviewApproveRequest;
 import com.zette.backend.domain.v1.admin.dto.AdminContractReviewRejectRequest;
 import com.zette.backend.domain.v1.admin.dto.AdminForceWithdrawRequest;
@@ -14,7 +15,9 @@ import com.zette.backend.global.exception.CustomException;
 import com.zette.backend.global.exception.ErrorCode;
 import com.zette.backend.global.util.OciUtil;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +42,21 @@ public class AdminConsoleService {
   private final ContractRepository contractRepository;
   private final AdminLogService adminLogService;
   private final OciUtil ociUtil;
+
+  /**
+   * 어드민 SPA 부트스트랩용 계약 목록.
+   *
+   * <p>계좌번호는 여기서 복호화 → 마스킹까지만 하고 전체 값은 절대 담지 않는다. (전체 값은 {@code GET
+   * /api/v1/admin/contracts/{id}/landlord-account} 열람 API 로만 나가며 감사 로그가 남는다.)
+   */
+  @Transactional(readOnly = true)
+  public List<AdminConsoleContractResponse> listContracts() {
+    return contractRepository.findAll().stream()
+        .map(
+            c ->
+                AdminConsoleContractResponse.from(c, adminContractService.maskedLandlordAccount(c)))
+        .collect(Collectors.toList());
+  }
 
   /** 회원 상태 변경: active → ACTIVE, suspended → SUSPENDED(관리자 직권 정지), withdrawn → 강제 탈퇴. */
   @Transactional

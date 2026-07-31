@@ -54,8 +54,8 @@ public class AdminAuditController {
     return ResponseEntity.ok(Map.of("recorded", recorded));
   }
 
-  /** 프록시(X-Forwarded-For) 뒤에 있을 수 있어 원본 클라이언트 IP 우선 추출. */
-  private static String resolveClientIp(HttpServletRequest req) {
+  /** 프록시(X-Forwarded-For) 뒤에 있을 수 있어 원본 클라이언트 IP 우선 추출. 다른 PII 열람 API 도 재사용한다. */
+  public static String resolveClientIp(HttpServletRequest req) {
     String xff = req.getHeader("X-Forwarded-For");
     if (xff != null && !xff.isBlank()) {
       return xff.split(",")[0].trim();

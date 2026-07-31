@@ -12,9 +12,11 @@ import com.zette.backend.domain.v1.contract.entity.Contract;
 import com.zette.backend.domain.v1.contract.entity.Contract.ContractStatus;
 import com.zette.backend.domain.v1.contract.entity.Contract.PaymentType;
 import com.zette.backend.domain.v1.contract.entity.Contract.ReviewStage;
+import com.zette.backend.global.security.AdminPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +24,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -109,5 +112,25 @@ public class AdminContractController {
   public ResponseEntity<AdminContractReviewItemResponse> rejectReview(
       @PathVariable Long id, @RequestBody @Valid AdminContractReviewRejectRequest request) {
     return ResponseEntity.ok(adminContractService.rejectReview(id, request));
+  }
+
+  @GetMapping("/{id}/landlord-account")
+  @Operation(
+      summary = "임대인 계좌번호 전체 열람 (+ PII 감사 로그)",
+      description =
+          "계약서 검수 상세에서 마스킹된 계좌번호를 원본과 대조할 때만 호출한다. 목록/부트스트랩 응답에는 마스킹 값만 포함되며 전체 값은 이 API 로만 나간다."
+              + " 호출 시 누가/언제/어떤 계약의 계좌를 열람했는지 AdminLog(PII_ACCESS) 에 기록된다.")
+  public ResponseEntity<Map<String, Object>> getLandlordAccount(
+      @PathVariable Long id,
+      @AuthenticationPrincipal AdminPrincipal principal,
+      HttpServletRequest httpRequest) {
+    String adminName = principal != null ? principal.getUsername() : null;
+    String accountNumber =
+        adminContractService.getLandlordAccountNumber(
+            id,
+            adminName,
+            AdminAuditController.resolveClientIp(httpRequest),
+            httpRequest.getHeader("User-Agent"));
+    return ResponseEntity.ok(Map.of("accountNumber", accountNumber));
   }
 }

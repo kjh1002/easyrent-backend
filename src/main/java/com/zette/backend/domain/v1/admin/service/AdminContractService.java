@@ -16,6 +16,8 @@ import com.zette.backend.domain.v1.contract.repository.ContractRepository;
 import com.zette.backend.domain.v1.contract.service.ContractService;
 import com.zette.backend.global.exception.CustomException;
 import com.zette.backend.global.exception.ErrorCode;
+import com.zette.backend.global.service.EncryptionService;
+import com.zette.backend.global.util.MaskingUtil;
 import com.zette.backend.global.util.OciUtil;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -23,6 +25,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -30,6 +33,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class AdminContractService {
 
@@ -38,6 +42,7 @@ public class AdminContractService {
   private final AdminLogService adminLogService;
   private final OciUtil ociUtil;
   private final ContractService contractService;
+  private final EncryptionService encryptionService;
 
   public Page<Contract> getContracts(
       ContractStatus status,
@@ -196,6 +201,69 @@ public class AdminContractService {
         Map.of("contractId", contractId, "reason", request.getReason()));
 
     return AdminContractReviewItemResponse.from(contract);
+  }
+
+  /**
+   * 임대인 계좌번호 마스킹 값 조회. 목록/상세 응답용.
+   *
+   * <p>복호화 실패(키 불일치 등)나 미입력이면 null 을 반환해 화면에서 "-" 로 표시되게 한다. 평문은 반환하지 않으며 로그에도 남기지 않는다.
+   */
+  public String maskedLandlordAccount(Contract contract) {
+    String plain = safeDecryptAccount(contract);
+    return plain == null ? null : MaskingUtil.maskAccountNumber(plain);
+  }
+
+  /**
+   * 임대인 계좌번호 전체 값 조회 (+ PII 열람 감사 로그).
+   *
+   * <p>계약서 원본과 대조가 필요할 때만 호출되는 열람 API 전용. 누가/언제/어떤 계약의 계좌를 봤는지 {@link AdminLog} 에 남긴 뒤 평문을 반환한다.
+   * 평문은 응답으로만 나가며 서버 로그에는 절대 기록하지 않는다.
+   *
+   * @param contractId 계약 ID
+   * @param adminName 열람 관리자 표시명 (AdminPrincipal.username)
+   * @param ipAddress 요청 IP
+   * @param userAgent 요청 User-Agent
+   * @return 복호화된 계좌번호 평문
+   */
+  @Transactional
+  public String getLandlordAccountNumber(
+      Long contractId, String adminName, String ipAddress, String userAgent) {
+    Contract contract =
+        contractRepository
+            .findById(contractId)
+            .orElseThrow(() -> new CustomException(ErrorCode.CONTRACT_NOT_FOUND));
+
+    String plain = safeDecryptAccount(contract);
+    if (plain == null || plain.isBlank()) {
+      // 미입력이거나 복호화 실패(키 로테이션 누락 등) — 스택트레이스 500 대신 의미 있는 404 로 알린다.
+      throw new CustomException(ErrorCode.RESOURCE_NOT_FOUND);
+    }
+
+    adminLogService.logPiiAccess(
+        AdminLog.PiiTargetType.LANDLORD_ACCOUNT,
+        "C" + String.format("%08d", contractId),
+        List.of("landlordAccountNumber"),
+        adminName,
+        ipAddress,
+        userAgent);
+
+    return plain;
+  }
+
+  /** 암호화된 계좌번호를 예외 안전하게 복호화. 미입력/복호화 실패 시 null. 평문·암호문은 로깅하지 않는다. */
+  private String safeDecryptAccount(Contract contract) {
+    String encrypted = contract.getLandlordAccountNumber();
+    if (encrypted == null || encrypted.isBlank()) return null;
+    try {
+      String plain = encryptionService.decrypt(encrypted);
+      return (plain == null || plain.isBlank()) ? null : plain;
+    } catch (Exception e) {
+      log.warn(
+          "Landlord account decryption failed: contractId={}, cause={}",
+          contract.getId(),
+          e.getClass().getSimpleName());
+      return null;
+    }
   }
 
   private Long currentAdminId() {

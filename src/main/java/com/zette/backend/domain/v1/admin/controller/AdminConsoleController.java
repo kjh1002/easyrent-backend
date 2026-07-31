@@ -63,10 +63,8 @@ public class AdminConsoleController {
             .map(AdminConsoleMemberResponse::from)
             .collect(Collectors.toList());
 
-    List<AdminConsoleContractResponse> contracts =
-        contractRepository.findAll().stream()
-            .map(AdminConsoleContractResponse::from)
-            .collect(Collectors.toList());
+    // 계좌번호 복호화/마스킹이 필요해 서비스에 위임 (전체 계좌번호는 응답에 포함되지 않음).
+    List<AdminConsoleContractResponse> contracts = adminFigmaService.listContracts();
 
     List<AdminConsoleTransactionResponse> transactions =
         paymentRepository.findAll().stream()

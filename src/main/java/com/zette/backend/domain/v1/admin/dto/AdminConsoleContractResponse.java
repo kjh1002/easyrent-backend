@@ -3,6 +3,9 @@ package com.zette.backend.domain.v1.admin.dto;
 import com.zette.backend.domain.v1.contract.entity.Contract;
 import com.zette.backend.domain.v1.contract.entity.Contract.ContractStatus;
 import com.zette.backend.domain.v1.contract.entity.Contract.ReviewStage;
+import com.zette.backend.global.util.MaskingUtil;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import lombok.Builder;
@@ -57,7 +60,56 @@ public class AdminConsoleContractResponse {
    */
   private String reviewStage;
 
+  // ── 계약서 검수 상세(모달)에서 원본 계약서와 대조하는 사용자 입력 항목 ─────────────────
+  // 목록/부트스트랩 응답에도 포함되지만, 계좌번호만은 마스킹된 값만 노출한다(전체 값은 별도 열람 API).
+
+  /** 입금 은행명 */
+  private String landlordBankName;
+
+  /** 예금주명 (임대인과 다를 수 있음) */
+  private String landlordDepositorName;
+
+  /** 임대인 계좌번호 — 마스킹된 값(****-****-**34). 전체 값은 /admin/contracts/{id}/landlord-account 로만. */
+  private String landlordAccountMasked;
+
+  /** 임대인 연락처 — 마스킹(010-****-5678) */
+  private String landlordPhone;
+
+  /** 상세주소 (예: 104동 102호) */
+  private String propertyAddressDetail;
+
+  /** 주소 별칭 원값 (home | store | etc). 한글 변환은 프론트 담당. */
+  private String propertyAddressAlias;
+
+  /** 납부 유형 (RECURRING | ONE_TIME) */
+  private String paymentType;
+
+  /** 정기 납부일 (1~28) */
+  private Integer paymentDay;
+
+  /** 다음 납부 예정일 (yyyy-MM-dd) */
+  private String nextPaymentDate;
+
+  /** 계약서 상 월세 금액 (실제 청구 월세와 다를 수 있음). 미입력 시 null. */
+  private Long contractRentAmount;
+
+  /** 사업자 여부 */
+  private Boolean isCorporate;
+
+  /** 계약 연장 여부 */
+  private Boolean isExtended;
+
+  /** 계좌번호 복호화 없이 변환 (마스킹 계좌는 null). */
   public static AdminConsoleContractResponse from(Contract c) {
+    return from(c, null);
+  }
+
+  /**
+   * 계약 → 어드민 응답 변환.
+   *
+   * @param landlordAccountMasked 이미 마스킹된 임대인 계좌번호. 복호화는 호출부(서비스)가 담당하며 평문은 여기까지 오지 않는다.
+   */
+  public static AdminConsoleContractResponse from(Contract c, String landlordAccountMasked) {
     return AdminConsoleContractResponse.builder()
         .id("C" + String.format("%08d", c.getId()))
         .memberCode(c.getUser() != null ? c.getUser().getMemberCode() : null)
@@ -76,7 +128,33 @@ public class AdminConsoleContractResponse {
         .rejectReason(pickRejectReason(c))
         .fileName(buildFileName(c))
         .reviewStage(c.getReviewStage() != null ? c.getReviewStage().name() : null)
+        .landlordBankName(c.getLandlordBankName())
+        .landlordDepositorName(c.getLandlordDepositorName())
+        .landlordAccountMasked(landlordAccountMasked)
+        .landlordPhone(maskPhoneSafely(c.getLandlordPhone()))
+        .propertyAddressDetail(c.getPropertyAddressDetail())
+        .propertyAddressAlias(c.getPropertyAddressAlias())
+        .paymentType(c.getPaymentType() != null ? c.getPaymentType().name() : null)
+        .paymentDay(c.getPaymentDay())
+        .nextPaymentDate(formatDate(c.getNextPaymentDate()))
+        .contractRentAmount(toLong(c.getContractRentAmount()))
+        .isCorporate(Boolean.TRUE.equals(c.getIsCorporate()))
+        .isExtended(Boolean.TRUE.equals(c.getIsExtended()))
         .build();
+  }
+
+  /** 전화번호 마스킹 — 미입력(null/blank)은 마스킹 문자열 대신 null 로 두어 프론트가 "-" 로 표시하게 한다. */
+  private static String maskPhoneSafely(String phone) {
+    if (phone == null || phone.isBlank()) return null;
+    return MaskingUtil.maskPhone(phone);
+  }
+
+  private static Long toLong(BigDecimal value) {
+    return value != null ? value.longValue() : null;
+  }
+
+  private static String formatDate(LocalDate date) {
+    return date != null ? date.toString() : null;
   }
 
   private static String mapType(Boolean isCorporate, Boolean isExtended) {
