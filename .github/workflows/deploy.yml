@@ -50,6 +50,8 @@ jobs:
           JWT_SECRET=${{ secrets.JWT_SECRET }}
           ENCRYPTION_KEY=${{ secrets.ENCRYPTION_KEY }}
           ENCRYPTION_SALT=${{ secrets.ENCRYPTION_SALT }}
+          ENCRYPTION_PREVIOUS_KEY=${{ secrets.ENCRYPTION_PREVIOUS_KEY }}
+          ENCRYPTION_KEY_VERSION=${{ secrets.ENCRYPTION_KEY_VERSION || '1' }}
           GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}
           SOLAPI_API_KEY=${{ secrets.SOLAPI_API_KEY }}
           SOLAPI_API_SECRET=${{ secrets.SOLAPI_API_SECRET }}
