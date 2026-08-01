@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zette.backend.domain.v1.admin.entity.AdminLog;
 import com.zette.backend.domain.v1.admin.repository.AdminLogRepository;
+import com.zette.backend.global.logging.SecurityAuditLogger;
 import com.zette.backend.global.security.UserPrincipal;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,10 +29,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class AdminLogService {
 
   private final AdminLogRepository adminLogRepository;
+  private final SecurityAuditLogger securityAuditLogger;
   private final ObjectMapper objectMapper = new ObjectMapper();
 
-  public AdminLogService(AdminLogRepository adminLogRepository) {
+  public AdminLogService(
+      AdminLogRepository adminLogRepository, SecurityAuditLogger securityAuditLogger) {
     this.adminLogRepository = adminLogRepository;
+    this.securityAuditLogger = securityAuditLogger;
   }
 
   /**
@@ -153,6 +157,19 @@ public class AdminLogService {
           extractNumericId(targetKey),
           description,
           detail);
+
+      // DB 감사 테이블과 별개로 파일(security.jsonl)에도 남긴다 — DB 가 지워져도 증거가 남도록.
+      // 열람한 '값'이 아니라 대상 식별자와 필드명만 기록한다.
+      Map<String, String> extra = new LinkedHashMap<>();
+      extra.put("targetKey", targetKey == null ? "-" : targetKey);
+      extra.put("fields", (fields == null || fields.isEmpty()) ? "-" : String.join(",", fields));
+      securityAuditLogger.event(
+          "admin_pii_access",
+          adminName,
+          targetType,
+          extractNumericId(targetKey),
+          SecurityAuditLogger.RESULT_SUCCESS,
+          extra);
       return true;
     } catch (Exception e) {
       log.warn(

@@ -10,3 +10,12 @@ services:
     # be 노드 사설망에만 노출(공인 IP 없음). LB nginx 가 upstream 으로 :8080 프록시.
     ports:
       - "8080:8080"
+    # 로그를 호스트에 보존 — 컨테이너를 재생성(배포)해도 파일이 남는다.
+    volumes:
+      - ./logs:/app/logs
+    # docker json-file 로그 무한 증식 방지(콘솔 로그용 로테이션).
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "3"

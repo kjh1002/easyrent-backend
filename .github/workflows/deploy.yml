@@ -85,6 +85,8 @@ jobs:
           OCI_BUCKET_NAME=${{ secrets.OCI_BUCKET_NAME }}
           FSS_API_KEY=${{ secrets.FSS_API_KEY }}
           FRONTEND_REDIRECT_URI_PROD=https://easyrent.example.com
+          LOG_ARCHIVE_ENABLED=${{ vars.LOG_ARCHIVE_ENABLED || 'true' }}
+          LOG_ARCHIVE_BUCKET=${{ secrets.LOG_ARCHIVE_BUCKET }}
           ENVEOF
           echo "env lines: $(wc -l < spring.env)"
 
@@ -124,9 +126,11 @@ jobs:
           set -e
           for NODE in be1 be2; do
             echo "===== deploy → $NODE ====="
-            ssh $NODE "mkdir -p ~/easyrent-spring"
+            # logs/ 는 compose 볼륨 마운트 대상. compose 가 자동 생성하지만 소유자가 root 가 되는 걸 피하려 미리 만든다.
+            ssh $NODE "mkdir -p ~/easyrent-spring/logs"
             scp app.jar Dockerfile deploy/docker-compose.yml spring.env $NODE:~/easyrent-spring/
-            ssh $NODE "cd ~/easyrent-spring && mv -f spring.env .env && chmod 600 .env && docker compose up -d --build spring && sleep 4 && docker compose ps"
+            # 노드별 .env 에 LOG_NODE_NAME 을 덧붙인다(be1/be2 구분 → 업로드 객체 키 충돌 방지).
+            ssh $NODE "cd ~/easyrent-spring && mv -f spring.env .env && echo 'LOG_NODE_NAME=$NODE' >> .env && chmod 600 .env && docker compose up -d --build spring && sleep 4 && docker compose ps"
           done
 
       - name: Cleanup secrets on runner

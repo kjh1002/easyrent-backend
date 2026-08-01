@@ -1,0 +1,168 @@
+package com.zette.backend.global.logging;
+
+import com.zette.backend.global.security.AdminPrincipal;
+import com.zette.backend.global.security.UserPrincipal;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+/**
+ * 모든 HTTP 요청을 1줄로 요약 기록하는 액세스 로그 필터.
+ *
+ * <p>요청마다 8자리 traceId 를 만들어 MDC 에 넣으므로, 같은 요청에서 발생한 애플리케이션 로그를 traceId 로 묶어 추적할 수 있다.
+ *
+ * <p>PII 보호: 경로(URI)만 남기고 쿼리스트링·요청/응답 바디는 절대 기록하지 않는다. 사용자 식별도 식별자(userId / admin username)까지만 남긴다.
+ *
+ * <p>SecurityContext 는 Spring Security 필터 체인을 벗어나면 비워지므로, 이 필터는 {@code SecurityContextHolderFilter}
+ * 바로 뒤(= 체인 안쪽)에 등록한다. {@link com.zette.backend.global.config.SecurityConfig} 참고.
+ */
+public class RequestLoggingFilter extends OncePerRequestFilter {
+
+  /** MDC 키 — logback 패턴/JSON 레이아웃에서 참조한다. */
+  public static final String MDC_TRACE_ID = "traceId";
+
+  /** MDC 키 — 보안 이벤트에서도 재사용한다({@link SecurityAuditLogger}). */
+  public static final String MDC_CLIENT_IP = "clientIp";
+
+  public static final String MDC_USER_AGENT = "userAgent";
+
+  private static final Logger log = LoggerFactory.getLogger("com.zette.backend.access");
+
+  /** 이 시간(ms) 이상 걸린 요청은 WARN 으로 승격. */
+  private static final long SLOW_REQUEST_MS = 3_000L;
+
+  private static final int USER_AGENT_MAX_LENGTH = 80;
+
+  /** 헬스체크/정적 리소스/문서 — 액세스 로그에서 제외(노이즈). */
+  private static final String[] EXCLUDED_PREFIXES = {
+    "/actuator",
+    "/health",
+    "/healthz",
+    "/ping",
+    "/favicon.ico",
+    "/static/",
+    "/assets/",
+    "/css/",
+    "/js/",
+    "/images/",
+    "/webjars/",
+    "/swagger-ui",
+    "/api-docs"
+  };
+
+  @Override
+  protected void doFilterInternal(
+      HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
+      throws ServletException, IOException {
+
+    String traceId = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+    String clientIp = clientIp(request);
+    String userAgent = shortUserAgent(request.getHeader("User-Agent"));
+    MDC.put(MDC_TRACE_ID, traceId);
+    MDC.put(MDC_CLIENT_IP, clientIp);
+    MDC.put(MDC_USER_AGENT, userAgent);
+    long startedAt = System.currentTimeMillis();
+
+    try {
+      filterChain.doFilter(request, response);
+    } finally {
+      try {
+        long durationMs = System.currentTimeMillis() - startedAt;
+        String path = request.getRequestURI();
+        if (!isExcluded(path)) {
+          int status = response.getStatus();
+          String line =
+              "method={} path={} status={} durationMs={} clientIp={} userId={} userAgent=\"{}\" traceId={}";
+          Object[] args = {
+            request.getMethod(),
+            path,
+            status,
+            durationMs,
+            clientIp,
+            currentUser(),
+            userAgent,
+            traceId
+          };
+          if (status >= 500 || durationMs >= SLOW_REQUEST_MS) {
+            log.warn(line, args);
+          } else {
+            log.info(line, args);
+          }
+        }
+      } finally {
+        MDC.remove(MDC_TRACE_ID);
+        MDC.remove(MDC_CLIENT_IP);
+        MDC.remove(MDC_USER_AGENT);
+      }
+    }
+  }
+
+  private boolean isExcluded(String path) {
+    if (path == null) {
+      return true;
+    }
+    for (String prefix : EXCLUDED_PREFIXES) {
+      if (path.startsWith(prefix)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** 인증 주체 식별자. 회원은 userId, 관리자는 {@code admin:{username}}, 미인증은 {@code -}. */
+  private String currentUser() {
+    try {
+      Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+      if (authentication == null || !authentication.isAuthenticated()) {
+        return "-";
+      }
+      Object principal = authentication.getPrincipal();
+      if (principal instanceof AdminPrincipal admin) {
+        return "admin:" + admin.getUsername();
+      }
+      if (principal instanceof UserPrincipal user) {
+        return String.valueOf(user.getId());
+      }
+      return "-";
+    } catch (Exception e) {
+      return "-";
+    }
+  }
+
+  /** LB(nginx) 뒤에 있으므로 X-Forwarded-For 의 첫 홉을 우선 사용. */
+  private String clientIp(HttpServletRequest request) {
+    String forwarded = request.getHeader("X-Forwarded-For");
+    if (forwarded != null && !forwarded.isBlank()) {
+      int comma = forwarded.indexOf(',');
+      String first = (comma > 0 ? forwarded.substring(0, comma) : forwarded).trim();
+      if (!first.isEmpty()) {
+        return first;
+      }
+    }
+    String realIp = request.getHeader("X-Real-IP");
+    if (realIp != null && !realIp.isBlank()) {
+      return realIp.trim();
+    }
+    String remote = request.getRemoteAddr();
+    return remote == null ? "-" : remote;
+  }
+
+  private String shortUserAgent(String userAgent) {
+    if (userAgent == null || userAgent.isBlank()) {
+      return "-";
+    }
+    String trimmed = userAgent.trim();
+    return trimmed.length() <= USER_AGENT_MAX_LENGTH
+        ? trimmed
+        : trimmed.substring(0, USER_AGENT_MAX_LENGTH);
+  }
+}

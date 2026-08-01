@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  로그 영속화 설정.
+
+  - 콘솔: 기존과 동일하게 사람이 읽는 패턴 (docker logs 용)
+  - 파일: JSON Lines (prod 프로파일에서만) — 배포로 컨테이너가 재생성돼도 호스트 볼륨(./logs)에 남는다
+  - security.jsonl: 내부자/침해 조사용 보안 이벤트 전용 파일 (SECURITY 로거)
+
+  증거 보존이 목적이므로 성능보다 유실 방지를 우선한다:
+  AsyncAppender 를 쓰지 않고 동기 + immediateFlush=true 로 두어, 프로세스가 갑자기 죽어도
+  이미 기록된 줄은 디스크에 남는다. shutdownHook 은 종료 시 appender 를 정상 종료시킨다.
+-->
+<configuration>
+
+  <!-- 종료 시 appender flush/close. delay 를 줘서 Spring 의 ContextClosedEvent 로그가 먼저 기록되게 한다. -->
+  <shutdownHook class="ch.qos.logback.core.hook.DefaultShutdownHook">
+    <delay>3000</delay>
+  </shutdownHook>
+
+  <property name="LOG_DIR" value="${LOG_DIR:-/app/logs}"/>
+  <property name="LOG_MAX_HISTORY" value="${LOG_MAX_HISTORY:-90}"/>
+  <property name="LOG_TOTAL_SIZE_CAP" value="${LOG_TOTAL_SIZE_CAP:-10GB}"/>
+  <property name="LOG_MAX_FILE_SIZE" value="${LOG_MAX_FILE_SIZE:-20MB}"/>
+  <property name="CONSOLE_PATTERN"
+            value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] [%X{traceId:--}] %logger{40} - %msg%n"/>
+
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <charset>UTF-8</charset>
+      <pattern>${CONSOLE_PATTERN}</pattern>
+    </encoder>
+  </appender>
+
+  <springProfile name="prod">
+    <!-- 애플리케이션 로그 (JSON Lines) -->
+    <appender name="APP_JSON" class="ch.qos.logback.core.rolling.RollingFileAppender">
+      <file>${LOG_DIR}/easyrent.jsonl</file>
+      <immediateFlush>true</immediateFlush>
+      <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+        <fileNamePattern>${LOG_DIR}/easyrent-%d{yyyy-MM-dd}.%i.jsonl.gz</fileNamePattern>
+        <maxFileSize>${LOG_MAX_FILE_SIZE}</maxFileSize>
+        <maxHistory>${LOG_MAX_HISTORY}</maxHistory>
+        <totalSizeCap>${LOG_TOTAL_SIZE_CAP}</totalSizeCap>
+      </rollingPolicy>
+      <encoder class="ch.qos.logback.core.encoder.LayoutWrappingEncoder">
+        <charset>UTF-8</charset>
+        <layout class="com.zette.backend.global.logging.JsonLinesLayout"/>
+      </encoder>
+    </appender>
+
+    <!-- 보안/감사 이벤트 전용 (내부자 PII 열람, 관리자 인증/권한/금전 액션) -->
+    <appender name="SECURITY_JSON" class="ch.qos.logback.core.rolling.RollingFileAppender">
+      <file>${LOG_DIR}/security.jsonl</file>
+      <immediateFlush>true</immediateFlush>
+      <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+        <fileNamePattern>${LOG_DIR}/security-%d{yyyy-MM-dd}.%i.jsonl.gz</fileNamePattern>
+        <maxFileSize>${LOG_MAX_FILE_SIZE}</maxFileSize>
+        <maxHistory>${LOG_MAX_HISTORY}</maxHistory>
+        <totalSizeCap>${LOG_TOTAL_SIZE_CAP}</totalSizeCap>
+      </rollingPolicy>
+      <encoder class="ch.qos.logback.core.encoder.LayoutWrappingEncoder">
+        <charset>UTF-8</charset>
+        <layout class="com.zette.backend.global.logging.JsonLinesLayout"/>
+      </encoder>
+    </appender>
+
+    <logger name="SECURITY" level="INFO" additivity="false">
+      <appender-ref ref="SECURITY_JSON"/>
+      <appender-ref ref="CONSOLE"/>
+    </logger>
+
+    <root level="INFO">
+      <appender-ref ref="CONSOLE"/>
+      <appender-ref ref="APP_JSON"/>
+    </root>
+  </springProfile>
+
+  <!-- dev/local: 콘솔만 -->
+  <springProfile name="!prod">
+    <logger name="SECURITY" level="INFO" additivity="false">
+      <appender-ref ref="CONSOLE"/>
+    </logger>
+
+    <root level="INFO">
+      <appender-ref ref="CONSOLE"/>
+    </root>
+  </springProfile>
+
+</configuration>

@@ -221,6 +221,15 @@ public class AuthService {
     user.setRefreshToken(TokenHashUtil.sha256Hex(refreshToken)); // 원문 대신 SHA-256 해시 저장
     userRepository.save(user);
 
+    // 이름/전화번호 등 평문 PII 와 토큰은 남기지 않는다 — 식별자와 분기 결과만.
+    log.info(
+        "[AUTH] signup_completed userId={} provider={} returningUser={} referred={} referralWarning={}",
+        user.getId(),
+        user.getProvider(),
+        isReturningUser,
+        referredBy != null,
+        referralWarning != null);
+
     return AuthResponse.builder()
         .accessToken(accessToken)
         .refreshToken(refreshToken)

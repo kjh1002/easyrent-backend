@@ -271,8 +271,11 @@ public class GeminiOcrService {
       HttpResponse<String> response = sendWithRetry(request);
 
       if (response.statusCode() != 200) {
+        // 응답 본문은 상한을 둬서 기록한다(문서 내용이 에코될 여지 + 로그 폭주 방지).
         log.error(
-            "[Gemini OCR] API 응답 오류: status={}, body={}", response.statusCode(), response.body());
+            "[Gemini OCR] API 응답 오류: status={}, body={}",
+            response.statusCode(),
+            abbreviate(response.body(), 500));
         return new AnalysisResult(false, fileType, fileName, "문서 분석 중 오류가 발생했어요. 다시 시도해주세요.");
       }
 
@@ -330,6 +333,15 @@ public class GeminiOcrService {
       log.error("[Gemini OCR] 분석 실패: {}", e.getMessage(), e);
       return new AnalysisResult(false, fileType, fileName, "문서 분석 중 오류가 발생했어요. 다시 시도해주세요.");
     }
+  }
+
+  /** 로그용 문자열 축약 — 문서 원문/장문 응답이 로그로 새는 것을 막는다. */
+  private static String abbreviate(String value, int max) {
+    if (value == null || value.isBlank()) {
+      return "-";
+    }
+    String single = value.replaceAll("\\s+", " ").trim();
+    return single.length() <= max ? single : single.substring(0, max) + "...(truncated)";
   }
 
   /** 듀얼 버킷 acquire. timeout 내 미획득 시 429 + Retry-After. */

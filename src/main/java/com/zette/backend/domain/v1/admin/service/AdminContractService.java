@@ -16,6 +16,7 @@ import com.zette.backend.domain.v1.contract.repository.ContractRepository;
 import com.zette.backend.domain.v1.contract.service.ContractService;
 import com.zette.backend.global.exception.CustomException;
 import com.zette.backend.global.exception.ErrorCode;
+import com.zette.backend.global.logging.SecurityAuditLogger;
 import com.zette.backend.global.service.EncryptionService;
 import com.zette.backend.global.util.MaskingUtil;
 import com.zette.backend.global.util.OciUtil;
@@ -43,6 +44,7 @@ public class AdminContractService {
   private final OciUtil ociUtil;
   private final ContractService contractService;
   private final EncryptionService encryptionService;
+  private final SecurityAuditLogger securityAuditLogger;
 
   public Page<Contract> getContracts(
       ContractStatus status,
@@ -142,6 +144,13 @@ public class AdminContractService {
         "계약 강제 해지: " + contract.getPropertyAddress(),
         Map.of("contractId", contractId, "reason", request.getReason()));
 
+    securityAuditLogger.event(
+        "contract_force_cancelled",
+        null,
+        "CONTRACT",
+        contractId,
+        SecurityAuditLogger.RESULT_SUCCESS);
+
     return Map.of(
         "message",
         "계약이 강제 해지되었습니다.",
@@ -182,6 +191,20 @@ public class AdminContractService {
         "계약 수동 검수 승인: " + contract.getPropertyAddress(),
         detail);
 
+    // 주소·임차인 정보 등 PII 는 남기지 않고 식별자만. 코멘트/사유 원문도 남기지 않는다(AdminLog DB 에 보관).
+    log.info(
+        "[ADMIN_ACTION] contract_review_approved contractId={} adminId={} hasComment={}",
+        contractId,
+        adminId,
+        request.getComment() != null && !request.getComment().isBlank());
+    securityAuditLogger.event(
+        "contract_review_approved",
+        null,
+        "CONTRACT",
+        contractId,
+        SecurityAuditLogger.RESULT_SUCCESS,
+        Map.of("adminId", String.valueOf(adminId)));
+
     return AdminContractReviewItemResponse.from(contract);
   }
 
@@ -199,6 +222,19 @@ public class AdminContractService {
         contractId,
         "계약 수동 검수 반려: " + contract.getPropertyAddress(),
         Map.of("contractId", contractId, "reason", request.getReason()));
+
+    log.info(
+        "[ADMIN_ACTION] contract_review_rejected contractId={} adminId={} hasReason={}",
+        contractId,
+        adminId,
+        request.getReason() != null && !request.getReason().isBlank());
+    securityAuditLogger.event(
+        "contract_review_rejected",
+        null,
+        "CONTRACT",
+        contractId,
+        SecurityAuditLogger.RESULT_SUCCESS,
+        Map.of("adminId", String.valueOf(adminId)));
 
     return AdminContractReviewItemResponse.from(contract);
   }

@@ -154,6 +154,14 @@ public class SocialAuthService {
     user.setRefreshToken(TokenHashUtil.sha256Hex(jwtRefreshToken)); // 원문 대신 SHA-256 해시 저장
     userRepository.save(user);
 
+    // 토큰/PII 는 남기지 않는다 — 누가(userId) 어떤 소셜로 언제 로그인했는지만.
+    log.info(
+        "[AUTH] login_success userId={} provider={} signupCompleted={} dormancyRestored={}",
+        user.getId(),
+        socialProvider,
+        user.getSignupCompleted(),
+        dormancyRestored);
+
     return AuthResponse.builder()
         .dormancyRestored(dormancyRestored)
         .accessToken(jwtAccessToken)

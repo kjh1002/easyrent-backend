@@ -5,18 +5,26 @@ import com.oracle.bmc.objectstorage.model.CreatePreauthenticatedRequestDetails;
 import com.oracle.bmc.objectstorage.model.PreauthenticatedRequest;
 import com.oracle.bmc.objectstorage.requests.CreatePreauthenticatedRequestRequest;
 import com.oracle.bmc.objectstorage.requests.GetNamespaceRequest;
+import com.oracle.bmc.objectstorage.requests.PutObjectRequest;
 import com.oracle.bmc.objectstorage.responses.CreatePreauthenticatedRequestResponse;
 import com.oracle.bmc.objectstorage.responses.GetNamespaceResponse;
 import com.zette.backend.global.exception.CustomException;
 import com.zette.backend.global.exception.ErrorCode;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -184,6 +192,63 @@ public class OciUtil {
       return null;
     }
     return filename.substring(filename.lastIndexOf(".") + 1);
+  }
+
+  /**
+   * 서버 → OCI 직접 업로드 (PAR 없이 SDK 자격증명으로 PUT). 로그 아카이브 전용.
+   *
+   * <p>같은 objectName 으로 다시 올리면 덮어쓴다(멱등). 사후 변조 대조를 위해 파일의 SHA-256 을 오브젝트 메타데이터 {@code
+   * opc-meta-sha256} 로 함께 저장한다.
+   *
+   * @param bucket 업로드 대상 버킷 (null/blank 면 기본 {@code bucket.name})
+   * @param objectName 오브젝트 키
+   * @param file 업로드할 로컬 파일
+   * @param contentType Content-Type (예: application/gzip)
+   * @return 첨부한 SHA-256 hex
+   */
+  public String uploadObject(String bucket, String objectName, File file, String contentType) {
+    String targetBucket = (bucket == null || bucket.isBlank()) ? bucketName : bucket;
+    if (targetBucket == null || targetBucket.isBlank()) {
+      throw new CustomException(ErrorCode.INTERNAL_SERVER_ERROR);
+    }
+    String namespace = getNamespace();
+    String sha256 = sha256Hex(file);
+
+    try (InputStream in = new FileInputStream(file)) {
+      PutObjectRequest request =
+          PutObjectRequest.builder()
+              .namespaceName(namespace)
+              .bucketName(targetBucket)
+              .objectName(objectName)
+              .contentLength(file.length())
+              .contentType(contentType)
+              .opcMeta(Map.of("sha256", sha256))
+              .putObjectBody(in)
+              .build();
+      objectStorage.putObject(request);
+      return sha256;
+    } catch (IOException e) {
+      throw new CustomException(ErrorCode.INTERNAL_SERVER_ERROR);
+    }
+  }
+
+  /** 파일 SHA-256 hex. 업로드 객체 무결성 대조용. */
+  private String sha256Hex(File file) {
+    try (InputStream in = new FileInputStream(file)) {
+      MessageDigest digest = MessageDigest.getInstance("SHA-256");
+      byte[] buffer = new byte[8192];
+      int read;
+      while ((read = in.read(buffer)) > 0) {
+        digest.update(buffer, 0, read);
+      }
+      StringBuilder sb = new StringBuilder(64);
+      for (byte b : digest.digest()) {
+        sb.append(Character.forDigit((b >> 4) & 0xF, 16)).append(Character.forDigit(b & 0xF, 16));
+      }
+      return sb.toString();
+    } catch (IOException | NoSuchAlgorithmException e) {
+      throw new CustomException(ErrorCode.INTERNAL_SERVER_ERROR);
+    }
   }
 
   /** OCI object name에 사용할 수 있도록 특수문자 제거 (경로 분리자 등) */

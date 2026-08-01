@@ -143,6 +143,7 @@ public class AnalysisJobWorker {
       }
       jobService.save(current.withAttempts(attempts).withStatus(AnalysisJobStatus.PROCESSING));
 
+      long startedAt = System.currentTimeMillis();
       try {
         AnalysisResult result =
             geminiOcrService.analyzeBytes(
@@ -204,6 +205,17 @@ public class AnalysisJobWorker {
             jobFailReason = "계약서 자동 대조 중 오류가 발생했어요. 관리자가 직접 확인할게요.";
           }
         }
+        // AI 판정 결과 — 문서 원문·파일명(이름 포함 가능)은 남기지 않고 판정 결과만 남긴다.
+        log.info(
+            "[AI_REVIEW] judgement jobId={} contractId={} fileType={} isValid={} failReason={} attempts={} durationMs={}",
+            jobId,
+            payload.contractId(),
+            payload.fileType(),
+            jobSuccess,
+            abbreviate(jobFailReason),
+            attempts,
+            System.currentTimeMillis() - startedAt);
+
         // 최종 검수결과로 잡 DONE 확정 (프론트가 이 값으로 승인/검수중 표시)
         jobService.save(current.withAttempts(attempts).asDone(jobSuccess, jobFailReason));
         return;
@@ -245,6 +257,15 @@ public class AnalysisJobWorker {
     } catch (Exception ignored) {
       // escalation 실패는 무시 (job 은 이미 failed 처리됨)
     }
+  }
+
+  /** 판정 사유 축약. Gemini 응답이 문서 내용을 되풀이해도 로그로 새지 않도록 상한을 둔다. */
+  private static String abbreviate(String reason) {
+    if (reason == null || reason.isBlank()) {
+      return "-";
+    }
+    String single = reason.replaceAll("\\s+", " ").trim();
+    return single.length() <= 120 ? single : single.substring(0, 120) + "...";
   }
 
   /** 지수 백오프 + 지터: base * 2^(attempt-1) * random(0.5~1.5). thundering herd 방지. */

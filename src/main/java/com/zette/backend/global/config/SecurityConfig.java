@@ -1,5 +1,6 @@
 package com.zette.backend.global.config;
 
+import com.zette.backend.global.logging.RequestLoggingFilter;
 import com.zette.backend.global.security.JwtAccessDeniedHandler;
 import com.zette.backend.global.security.JwtAuthenticationEntryPoint;
 import com.zette.backend.global.security.JwtAuthenticationFilter;
@@ -15,6 +16,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 
 /**
  * Spring Security 설정 - PUBLIC_PATHS만 permitAll, admin은 ADMIN 역할, 나머지는 JWT 인증 필요 (CORS는 nginx에서 처리)
@@ -72,7 +74,11 @@ public class SecurityConfig {
             ex ->
                 ex.authenticationEntryPoint(jwtAuthenticationEntryPoint)
                     .accessDeniedHandler(jwtAccessDeniedHandler))
-        .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+        .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+        // 액세스 로그 + traceId. SecurityContextHolderFilter 바로 뒤(체인 안쪽)에 두어야
+        // 요청 종료 시점에 SecurityContext 가 아직 살아 있어 사용자 식별자를 남길 수 있다.
+        // @Component 로 두면 서블릿 컨테이너에 중복 등록되므로 여기서 직접 생성한다.
+        .addFilterAfter(new RequestLoggingFilter(), SecurityContextHolderFilter.class);
 
     return http.build();
   }

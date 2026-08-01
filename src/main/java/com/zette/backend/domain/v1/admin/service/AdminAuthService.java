@@ -5,6 +5,7 @@ import com.zette.backend.domain.v1.admin.entity.AdminRole;
 import com.zette.backend.domain.v1.admin.repository.AdminAccountRepository;
 import com.zette.backend.global.exception.CustomException;
 import com.zette.backend.global.exception.ErrorCode;
+import com.zette.backend.global.logging.SecurityAuditLogger;
 import com.zette.backend.global.security.JwtTokenProvider;
 import com.zette.backend.global.util.TotpService;
 import io.jsonwebtoken.Claims;
@@ -32,6 +33,7 @@ public class AdminAuthService {
   private final JwtTokenProvider jwtTokenProvider;
   private final TotpService totpService;
   private final RedisTemplate<String, String> redisTemplate;
+  private final SecurityAuditLogger securityAuditLogger;
 
   @Value("${admin.totp.issuer:Zette Admin}")
   private String totpIssuer;
@@ -40,36 +42,71 @@ public class AdminAuthService {
   @Transactional
   public LoginResult login(String username, String rawPassword) {
     String failKey = LOGIN_FAIL_PREFIX + username;
-    assertNotLocked(failKey);
+    assertNotLocked(username, failKey);
     AdminAccount admin =
         repository.findByUsername(username).filter(AdminAccount::isEnabled).orElse(null);
     if (admin == null || !passwordEncoder.matches(rawPassword, admin.getPassword())) {
-      recordLoginFailure(failKey);
+      // 비밀번호 원문은 절대 남기지 않는다 — 아이디/결과만.
+      securityAuditLogger.event(
+          "admin_login_password_failed",
+          username,
+          "ADMIN_ACCOUNT",
+          admin != null ? admin.getId() : null,
+          SecurityAuditLogger.RESULT_FAILURE);
+      recordLoginFailure(username, failKey);
       throw new CustomException(ErrorCode.ADMIN_LOGIN_FAILED);
     }
     // 로그인 성공 → 실패 카운터 초기화
     redisTemplate.delete(failKey);
     if (admin.isTotpEnabled()) {
+      securityAuditLogger.event(
+          "admin_login_password_ok",
+          username,
+          "ADMIN_ACCOUNT",
+          admin.getId(),
+          SecurityAuditLogger.RESULT_SUCCESS,
+          java.util.Map.of("next", "MFA_CHALLENGE"));
       return LoginResult.mfa(jwtTokenProvider.createAdminMfaChallengeToken(admin.getId()));
     }
     // 2FA 미설정 → 첫 로그인 2FA 강제 등록. access 토큰 대신 셋업 토큰 반환(보호자원 접근 불가).
+    securityAuditLogger.event(
+        "admin_login_password_ok",
+        username,
+        "ADMIN_ACCOUNT",
+        admin.getId(),
+        SecurityAuditLogger.RESULT_SUCCESS,
+        java.util.Map.of("next", "MFA_SETUP"));
     return LoginResult.setup(jwtTokenProvider.createAdminMfaSetupToken(admin.getId()));
   }
 
   /** 무차별 대입 방어: 실패 {@value #MAX_LOGIN_ATTEMPTS}회 도달 시 {@value #LOCKOUT_SECONDS}초 잠금. */
-  private void assertNotLocked(String failKey) {
+  private void assertNotLocked(String username, String failKey) {
     String count = redisTemplate.opsForValue().get(failKey);
     if (count != null && Integer.parseInt(count) >= MAX_LOGIN_ATTEMPTS) {
+      securityAuditLogger.event(
+          "admin_login_locked",
+          username,
+          "ADMIN_ACCOUNT",
+          null,
+          SecurityAuditLogger.RESULT_BLOCKED,
+          java.util.Map.of("attempts", count));
       throw new CustomException(ErrorCode.ADMIN_LOGIN_LOCKED);
     }
   }
 
-  private void recordLoginFailure(String failKey) {
+  private void recordLoginFailure(String username, String failKey) {
     Long attempts = redisTemplate.opsForValue().increment(failKey);
     if (attempts != null && attempts == 1L) {
       redisTemplate.expire(failKey, LOCKOUT_SECONDS, TimeUnit.SECONDS);
     }
     if (attempts != null && attempts >= MAX_LOGIN_ATTEMPTS) {
+      securityAuditLogger.event(
+          "admin_login_locked",
+          username,
+          "ADMIN_ACCOUNT",
+          null,
+          SecurityAuditLogger.RESULT_BLOCKED,
+          java.util.Map.of("attempts", String.valueOf(attempts)));
       throw new CustomException(ErrorCode.ADMIN_LOGIN_LOCKED);
     }
   }
@@ -92,9 +129,23 @@ public class AdminAuthService {
             .filter(AdminAccount::isEnabled)
             .orElseThrow(() -> new CustomException(ErrorCode.ADMIN_LOGIN_FAILED));
     if (!admin.isTotpEnabled() || !totpService.verify(admin.getTotpSecret(), otp)) {
+      // OTP 값 자체는 절대 남기지 않는다.
+      securityAuditLogger.event(
+          "admin_otp_failed",
+          admin.getUsername(),
+          "ADMIN_ACCOUNT",
+          admin.getId(),
+          SecurityAuditLogger.RESULT_FAILURE);
       throw new CustomException(ErrorCode.ADMIN_OTP_INVALID);
     }
     admin.updateLastLogin(LocalDateTime.now());
+    securityAuditLogger.event(
+        "admin_login_success",
+        admin.getUsername(),
+        "ADMIN_ACCOUNT",
+        admin.getId(),
+        SecurityAuditLogger.RESULT_SUCCESS,
+        java.util.Map.of("role", admin.getRole() == null ? "-" : admin.getRole().name()));
     return LoginResult.success(issueAccess(admin), admin);
   }
 
@@ -119,24 +170,54 @@ public class AdminAuthService {
       throw new CustomException(ErrorCode.ADMIN_OTP_INVALID);
     }
     admin.enableTotp();
+    securityAuditLogger.event(
+        "admin_2fa_enabled",
+        admin.getUsername(),
+        "ADMIN_ACCOUNT",
+        adminId,
+        SecurityAuditLogger.RESULT_SUCCESS);
   }
 
   @Transactional
   public void disableTotp(Long adminId, String currentPassword) {
     AdminAccount admin = get(adminId);
     if (!passwordEncoder.matches(currentPassword, admin.getPassword())) {
+      securityAuditLogger.event(
+          "admin_2fa_disable_denied",
+          admin.getUsername(),
+          "ADMIN_ACCOUNT",
+          adminId,
+          SecurityAuditLogger.RESULT_FAILURE);
       throw new CustomException(ErrorCode.ADMIN_LOGIN_FAILED);
     }
     admin.disableTotp();
+    securityAuditLogger.event(
+        "admin_2fa_disabled",
+        admin.getUsername(),
+        "ADMIN_ACCOUNT",
+        adminId,
+        SecurityAuditLogger.RESULT_SUCCESS);
   }
 
   @Transactional
   public void changePassword(Long adminId, String currentPassword, String newPassword) {
     AdminAccount admin = get(adminId);
     if (!passwordEncoder.matches(currentPassword, admin.getPassword())) {
+      securityAuditLogger.event(
+          "admin_password_change_denied",
+          admin.getUsername(),
+          "ADMIN_ACCOUNT",
+          adminId,
+          SecurityAuditLogger.RESULT_FAILURE);
       throw new CustomException(ErrorCode.ADMIN_LOGIN_FAILED);
     }
     admin.changePassword(passwordEncoder.encode(newPassword));
+    securityAuditLogger.event(
+        "admin_password_changed",
+        admin.getUsername(),
+        "ADMIN_ACCOUNT",
+        adminId,
+        SecurityAuditLogger.RESULT_SUCCESS);
   }
 
   // ── 첫 로그인 2FA 강제 등록 (셋업 토큰 기반, 미인증 상태에서 호출) ──────────────
@@ -154,6 +235,13 @@ public class AdminAuthService {
     enableTotp(adminId, otp);
     AdminAccount admin = get(adminId);
     admin.updateLastLogin(LocalDateTime.now());
+    securityAuditLogger.event(
+        "admin_login_success",
+        admin.getUsername(),
+        "ADMIN_ACCOUNT",
+        admin.getId(),
+        SecurityAuditLogger.RESULT_SUCCESS,
+        java.util.Map.of("via", "FIRST_2FA_SETUP"));
     return LoginResult.success(issueAccess(admin), admin);
   }
 
@@ -178,13 +266,22 @@ public class AdminAuthService {
     if (repository.existsByUsername(username)) {
       throw new CustomException(ErrorCode.ADMIN_USERNAME_TAKEN);
     }
-    return repository.save(
-        AdminAccount.builder()
-            .username(username)
-            .password(passwordEncoder.encode(rawPassword))
-            .name(name)
-            .role(role)
-            .build());
+    AdminAccount created =
+        repository.save(
+            AdminAccount.builder()
+                .username(username)
+                .password(passwordEncoder.encode(rawPassword))
+                .name(name)
+                .role(role)
+                .build());
+    securityAuditLogger.event(
+        "admin_account_created",
+        null,
+        "ADMIN_ACCOUNT",
+        created.getId(),
+        SecurityAuditLogger.RESULT_SUCCESS,
+        java.util.Map.of("newUsername", username, "role", role == null ? "-" : role.name()));
+    return created;
   }
 
   public List<AdminAccount> listAdmins() {
@@ -194,16 +291,32 @@ public class AdminAuthService {
   @Transactional
   public void updateRole(Long adminId, AdminRole role) {
     get(adminId).updateRole(role);
+    securityAuditLogger.event(
+        "admin_role_changed",
+        null,
+        "ADMIN_ACCOUNT",
+        adminId,
+        SecurityAuditLogger.RESULT_SUCCESS,
+        java.util.Map.of("newRole", role == null ? "-" : role.name()));
   }
 
   @Transactional
   public void setEnabled(Long adminId, boolean enabled) {
     get(adminId).setEnabled(enabled);
+    securityAuditLogger.event(
+        "admin_account_enabled_changed",
+        null,
+        "ADMIN_ACCOUNT",
+        adminId,
+        SecurityAuditLogger.RESULT_SUCCESS,
+        java.util.Map.of("enabled", String.valueOf(enabled)));
   }
 
   @Transactional
   public void resetPassword(Long adminId, String newPassword) {
     get(adminId).changePassword(passwordEncoder.encode(newPassword));
+    securityAuditLogger.event(
+        "admin_password_reset", null, "ADMIN_ACCOUNT", adminId, SecurityAuditLogger.RESULT_SUCCESS);
   }
 
   public AdminAccount get(Long adminId) {

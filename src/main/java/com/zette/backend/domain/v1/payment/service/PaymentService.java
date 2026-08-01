@@ -37,6 +37,7 @@ import com.zette.backend.domain.v1.user.entity.User;
 import com.zette.backend.domain.v1.user.repository.UserRepository;
 import com.zette.backend.global.exception.CustomException;
 import com.zette.backend.global.exception.ErrorCode;
+import com.zette.backend.global.logging.SecurityAuditLogger;
 import com.zette.backend.global.service.EncryptionService;
 import com.zette.backend.global.util.MaskingUtil;
 import java.math.BigDecimal;
@@ -48,6 +49,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -56,6 +58,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 결제 준비/콜백 처리, 결제 내역 조회, 포인트 적립/차감 */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PaymentService {
@@ -84,6 +87,7 @@ public class PaymentService {
   private final DanalPaymentClient danalPaymentClient;
   private final RefundRepository refundRepository;
   private final PreSettlementService preSettlementService;
+  private final SecurityAuditLogger securityAuditLogger;
 
   @Transactional
   public PaymentPrepareResponse prepare(Long userId, PaymentPrepareRequest request) {
@@ -289,6 +293,7 @@ public class PaymentService {
             .amount(request.getAmount())
             .build());
 
+    logPaymentTransition(payment, PaymentStatus.PENDING, PaymentStatus.COMPLETED, "pg_confirm");
     payment.setStatus(PaymentStatus.COMPLETED);
     payment.setPgTransactionId(request.getTransactionId());
     payment.setMethod(
@@ -343,6 +348,8 @@ public class PaymentService {
                 return;
               }
               // 그 외 실패(카드사 거절·한도초과 등) — 감사 추적용으로 FAILED 마킹 후 알림
+              logPaymentTransition(
+                  payment, PaymentStatus.PENDING, PaymentStatus.FAILED, "pg_callback_fail");
               payment.setStatus(PaymentStatus.FAILED);
               paymentRepository.save(payment);
               notificationService.sendPaymentFailNotification(payment);
@@ -385,6 +392,7 @@ public class PaymentService {
 
     // 2) Payment 상태 전이
     LocalDateTime now = LocalDateTime.now();
+    logPaymentTransition(payment, PaymentStatus.COMPLETED, PaymentStatus.CANCELED, "user_cancel");
     payment.setStatus(PaymentStatus.CANCELED);
     payment.setCancelledAt(now);
     paymentRepository.save(payment);
@@ -474,6 +482,21 @@ public class PaymentService {
     }
 
     LocalDateTime now = LocalDateTime.now();
+    PaymentStatus previousStatus = payment.getStatus();
+    logPaymentTransition(payment, previousStatus, PaymentStatus.CANCELED, "admin_force_cancel");
+    securityAuditLogger.event(
+        "payment_admin_force_cancelled",
+        null,
+        "PAYMENT",
+        payment.getId(),
+        SecurityAuditLogger.RESULT_SUCCESS,
+        java.util.Map.of(
+            "fromStatus", String.valueOf(previousStatus),
+            "wasCaptured", String.valueOf(wasCaptured),
+            "contractId",
+                payment.getContract() != null
+                    ? String.valueOf(payment.getContract().getId())
+                    : "-"));
     payment.setStatus(PaymentStatus.CANCELED);
     payment.setCancelledAt(now);
     paymentRepository.save(payment);
@@ -764,5 +787,25 @@ public class PaymentService {
       return cardNumber;
     }
     return "**** **** **** " + cardNumber.substring(cardNumber.length() - 4);
+  }
+
+  /**
+   * 결제 상태 전이 기록. 금액/카드번호/계좌 등 민감값은 남기지 않고 식별자와 상태만 남긴다. 사후 조사에서 "이 결제가 언제 어떤 경로로 어떤 상태가 됐는가"를 재구성하기
+   * 위한 로그.
+   */
+  private void logPaymentTransition(
+      Payment payment, PaymentStatus from, PaymentStatus to, String trigger) {
+    try {
+      Long contractId = payment.getContract() != null ? payment.getContract().getId() : null;
+      log.info(
+          "[PAYMENT] status_transition paymentId={} contractId={} from={} to={} trigger={}",
+          payment.getId(),
+          contractId,
+          from,
+          to,
+          trigger);
+    } catch (Exception e) {
+      log.warn("[PAYMENT] status_transition 로깅 실패: {}", e.getMessage());
+    }
   }
 }
