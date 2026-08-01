@@ -18,7 +18,8 @@
   </shutdownHook>
 
   <property name="LOG_DIR" value="${LOG_DIR:-/app/logs}"/>
-  <property name="LOG_MAX_HISTORY" value="${LOG_MAX_HISTORY:-90}"/>
+  <!-- 시간별 롤링이므로 보관 단위는 '시간'. 2160 = 90일 -->
+  <property name="LOG_MAX_HISTORY_HOURS" value="${LOG_MAX_HISTORY_HOURS:-2160}"/>
   <property name="LOG_TOTAL_SIZE_CAP" value="${LOG_TOTAL_SIZE_CAP:-10GB}"/>
   <property name="LOG_MAX_FILE_SIZE" value="${LOG_MAX_FILE_SIZE:-20MB}"/>
   <property name="CONSOLE_PATTERN"
@@ -37,9 +38,9 @@
       <file>${LOG_DIR}/easyrent.jsonl</file>
       <immediateFlush>true</immediateFlush>
       <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
-        <fileNamePattern>${LOG_DIR}/easyrent-%d{yyyy-MM-dd}.%i.jsonl.gz</fileNamePattern>
+        <fileNamePattern>${LOG_DIR}/easyrent-%d{yyyy-MM-dd-HH}.%i.jsonl.gz</fileNamePattern>
         <maxFileSize>${LOG_MAX_FILE_SIZE}</maxFileSize>
-        <maxHistory>${LOG_MAX_HISTORY}</maxHistory>
+        <maxHistory>${LOG_MAX_HISTORY_HOURS}</maxHistory>
         <totalSizeCap>${LOG_TOTAL_SIZE_CAP}</totalSizeCap>
       </rollingPolicy>
       <encoder class="ch.qos.logback.core.encoder.LayoutWrappingEncoder">
@@ -53,9 +54,9 @@
       <file>${LOG_DIR}/security.jsonl</file>
       <immediateFlush>true</immediateFlush>
       <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
-        <fileNamePattern>${LOG_DIR}/security-%d{yyyy-MM-dd}.%i.jsonl.gz</fileNamePattern>
+        <fileNamePattern>${LOG_DIR}/security-%d{yyyy-MM-dd-HH}.%i.jsonl.gz</fileNamePattern>
         <maxFileSize>${LOG_MAX_FILE_SIZE}</maxFileSize>
-        <maxHistory>${LOG_MAX_HISTORY}</maxHistory>
+        <maxHistory>${LOG_MAX_HISTORY_HOURS}</maxHistory>
         <totalSizeCap>${LOG_TOTAL_SIZE_CAP}</totalSizeCap>
       </rollingPolicy>
       <encoder class="ch.qos.logback.core.encoder.LayoutWrappingEncoder">
