@@ -4,9 +4,13 @@ import com.zette.backend.global.logging.RequestLoggingFilter;
 import com.zette.backend.global.security.JwtAccessDeniedHandler;
 import com.zette.backend.global.security.JwtAuthenticationEntryPoint;
 import com.zette.backend.global.security.JwtAuthenticationFilter;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -15,8 +19,10 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
+import org.springframework.security.web.util.matcher.IpAddressMatcher;
 
 /**
  * Spring Security 설정 - PUBLIC_PATHS만 permitAll, admin은 ADMIN 역할, 나머지는 JWT 인증 필요 (CORS는 nginx에서 처리)
@@ -53,9 +59,38 @@ public class SecurityConfig {
     "/api/v1/payments/success-redirect/**",
   };
 
+  /** Prometheus 스크레이프가 접근하는 액추에이터 경로. 이 3개 외에는 노출 자체를 하지 않는다. */
+  private static final String[] ACTUATOR_PATHS = {
+    "/actuator/health", "/actuator/prometheus", "/actuator/info",
+  };
+
   private final JwtAuthenticationFilter jwtAuthenticationFilter;
   private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
   private final JwtAccessDeniedHandler jwtAccessDeniedHandler;
+
+  /** 액추에이터 접근을 허용할 대역. 기본은 사설망(be1/be2/db/lb 전부 10.0.0.0/8 안에 있다). */
+  @Value("${management.access.allowed-cidr:10.0.0.0/8}")
+  private String actuatorAllowedCidr;
+
+  /**
+   * 액추에이터 접근 판정 — 인증 없이 통과시키되 출처를 두 겹으로 제한한다.
+   *
+   * <ol>
+   *   <li>소켓 상대 IP 가 사설망(10.0.0.0/8) 이어야 한다.
+   *   <li>{@code X-Forwarded-For} 가 없어야 한다. nginx 는 프록시하는 모든 요청에 이 헤더를 붙이므로, 헤더가 있다는 건 인터넷에서 LB 를
+   *       거쳐 들어온 요청이라는 뜻이다. LB 자체도 사설 IP(10.0.2.5) 라 IP 검사만으로는 인터넷 경유 요청을 걸러내지 못한다.
+   * </ol>
+   *
+   * <p>nginx 쪽에서도 {@code /actuator} 를 404 로 막아두지만(설정 실수 대비), 앱 단독으로도 안전해야 하므로 여기서 다시 막는다.
+   */
+  private AuthorizationManager<RequestAuthorizationContext> privateNetworkOnly() {
+    IpAddressMatcher allowedNetwork = new IpAddressMatcher(actuatorAllowedCidr);
+    return (authentication, context) -> {
+      HttpServletRequest request = context.getRequest();
+      boolean viaProxy = request.getHeader("X-Forwarded-For") != null;
+      return new AuthorizationDecision(!viaProxy && allowedNetwork.matches(request));
+    };
+  }
 
   @Bean
   public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -64,7 +99,9 @@ public class SecurityConfig {
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(
             auth ->
-                auth.requestMatchers(PUBLIC_PATHS)
+                auth.requestMatchers(ACTUATOR_PATHS)
+                    .access(privateNetworkOnly())
+                    .requestMatchers(PUBLIC_PATHS)
                     .permitAll()
                     .requestMatchers("/api/v1/admin/**")
                     .hasRole("ADMIN")

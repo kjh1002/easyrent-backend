@@ -34,6 +34,12 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-security'
 
+    // 모니터링 — Actuator + Prometheus 스크레이프 엔드포인트(/actuator/prometheus)
+    // 노출 범위는 application.properties(health/prometheus/info 만),
+    // 접근 제어는 SecurityConfig(사설망 + 프록시 경유 차단) 에서 이중으로 잠근다.
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
+
     // Database
     runtimeOnly 'org.mariadb.jdbc:mariadb-java-client'
 
