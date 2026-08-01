@@ -3,6 +3,8 @@ package com.zette.backend.domain.v1.admin.service;
 import com.zette.backend.domain.v1.admin.entity.AdminAccount;
 import com.zette.backend.domain.v1.admin.entity.AdminRole;
 import com.zette.backend.domain.v1.admin.repository.AdminAccountRepository;
+import com.zette.backend.global.alert.AlertLevel;
+import com.zette.backend.global.alert.SlackNotifier;
 import com.zette.backend.global.exception.CustomException;
 import com.zette.backend.global.exception.ErrorCode;
 import com.zette.backend.global.logging.SecurityAuditLogger;
@@ -34,6 +36,7 @@ public class AdminAuthService {
   private final TotpService totpService;
   private final RedisTemplate<String, String> redisTemplate;
   private final SecurityAuditLogger securityAuditLogger;
+  private final SlackNotifier slackNotifier;
 
   @Value("${admin.totp.issuer:Zette Admin}")
   private String totpIssuer;
@@ -107,7 +110,30 @@ public class AdminAuthService {
           null,
           SecurityAuditLogger.RESULT_BLOCKED,
           java.util.Map.of("attempts", String.valueOf(attempts)));
+      notifyLockout(username, attempts);
       throw new CustomException(ErrorCode.ADMIN_LOGIN_LOCKED);
+    }
+  }
+
+  /**
+   * 관리자 계정 잠금(무차별 대입 의심) 알림.
+   *
+   * <p>비밀번호·시도값은 절대 싣지 않는다 — 관리자 아이디와 시도 횟수만 보낸다. 아이디는 이미 감사 로그에 남는 식별자이고, 공격 대상 계정을 알아야 대응이 가능하다.
+   */
+  private void notifyLockout(String username, long attempts) {
+    try {
+      slackNotifier.send(
+          AlertLevel.SECURITY,
+          "관리자 로그인 실패 급증",
+          "관리자 계정이 연속 실패 "
+              + attempts
+              + "회로 잠겼습니다(잠금 "
+              + (LOCKOUT_SECONDS / 60)
+              + "분). 무차별 대입 시도일 수 있습니다.",
+          java.util.Map.of("관리자", username, "실패횟수", String.valueOf(attempts)),
+          "admin-lockout:" + username);
+    } catch (Exception ignored) {
+      // 알림 실패가 로그인 흐름을 바꾸면 안 된다.
     }
   }
 

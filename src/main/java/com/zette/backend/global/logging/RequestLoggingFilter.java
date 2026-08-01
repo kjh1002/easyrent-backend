@@ -1,5 +1,7 @@
 package com.zette.backend.global.logging;
 
+import com.zette.backend.global.alert.AlertLevel;
+import com.zette.backend.global.alert.SlackNotifier;
 import com.zette.backend.global.security.AdminPrincipal;
 import com.zette.backend.global.security.UserPrincipal;
 import jakarta.servlet.FilterChain;
@@ -7,6 +9,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,6 +63,17 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
     "/api-docs"
   };
 
+  /** 5xx 알림 발송기. 스프링 빈이 아닌 필터라 생성자로 주입받는다({@code SecurityConfig}). null 이면 알림 없이 로깅만 한다. */
+  private final SlackNotifier slackNotifier;
+
+  public RequestLoggingFilter() {
+    this(null);
+  }
+
+  public RequestLoggingFilter(SlackNotifier slackNotifier) {
+    this.slackNotifier = slackNotifier;
+  }
+
   @Override
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
@@ -97,12 +112,44 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
           } else {
             log.info(line, args);
           }
+          if (status >= 500) {
+            notifyServerError(request.getMethod(), path, status, durationMs, clientIp, traceId);
+          }
         }
       } finally {
         MDC.remove(MDC_TRACE_ID);
         MDC.remove(MDC_CLIENT_IP);
         MDC.remove(MDC_USER_AGENT);
       }
+    }
+  }
+
+  /**
+   * 5xx 응답 슬랙 알림. 억제 키는 경로+상태라 같은 엔드포인트의 연속 실패는 1건으로 묶인다.
+   *
+   * <p>본문에 쿼리스트링·바디는 넣지 않는다(액세스 로그와 동일한 PII 원칙). IP 는 마스킹한다.
+   */
+  private void notifyServerError(
+      String method, String path, int status, long durationMs, String clientIp, String traceId) {
+    SlackNotifier notifier = slackNotifier;
+    if (notifier == null || !notifier.isEnabled()) {
+      return;
+    }
+    try {
+      Map<String, String> context = new LinkedHashMap<>();
+      context.put("traceId", traceId);
+      context.put("경로", method + " " + path);
+      context.put("상태", String.valueOf(status));
+      context.put("소요", durationMs + "ms");
+      context.put("clientIp", com.zette.backend.global.alert.AlertSanitizer.maskIp(clientIp));
+      notifier.send(
+          AlertLevel.WARN,
+          "5xx 응답",
+          method + " " + path + " → " + status + " (" + durationMs + "ms)",
+          context,
+          "http5xx:" + path + ":" + status);
+    } catch (Exception ignored) {
+      // 알림 실패가 요청 처리에 영향을 주면 안 된다.
     }
   }
 

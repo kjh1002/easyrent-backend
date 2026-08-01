@@ -1,6 +1,12 @@
 package com.zette.backend.global.logging;
 
+import com.zette.backend.global.alert.AlertLevel;
+import com.zette.backend.global.alert.SlackNotifier;
 import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -24,20 +30,127 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ApplicationLifecycleLogger {
 
+  /** 정상 종료 시 남기는 표식. 다음 기동 때 이 파일이 있으면 "계획된 재기동"으로 본다. */
+  private static final String CLEAN_SHUTDOWN_MARKER = ".clean-shutdown";
+
+  /** 한 번이라도 기동한 적이 있음을 나타내는 표식. 최초 배포를 비정상 종료로 오탐하지 않기 위해 필요하다. */
+  private static final String BOOT_MARKER = ".last-boot";
+
   private final Environment environment;
   private final SecurityAuditLogger securityAuditLogger;
+  private final SlackNotifier slackNotifier;
 
   @Value("${log.node-name:}")
   private String nodeName;
 
+  /** 표식 파일 위치. 로그 볼륨은 컨테이너 재생성에도 살아남으므로 여기에 둔다. */
+  @Value("${log.dir:/app/logs}")
+  private String logDir;
+
   @EventListener(ApplicationReadyEvent.class)
   public void onStarted() {
     emit("application_started");
+    // 로깅이 우선 — 표식 처리/알림에서 문제가 나도 기동 로그는 이미 남았다.
+    checkPreviousShutdown();
+    notifyStarted();
   }
 
   @EventListener(ContextClosedEvent.class)
   public void onStopping() {
     emit("application_stopping");
+    markCleanShutdown();
+  }
+
+  /**
+   * 직전 종료가 정상이었는지 판정하고, 아니면 알림을 보낸다.
+   *
+   * <p>판정 근거는 표식 파일 2개다:
+   *
+   * <ul>
+   *   <li>{@code .clean-shutdown} 있음 → 계획된 재기동. 표식을 지우고 넘어간다.
+   *   <li>표식 없음 + {@code .last-boot} 있음 → 이전 프로세스가 {@code ContextClosedEvent} 도 못 남기고 사라졌다(OOM
+   *       kill, SIGKILL, 호스트 다운). 알림 대상.
+   *   <li>둘 다 없음 → 이 노드의 최초 기동. 오탐 방지를 위해 알리지 않는다.
+   * </ul>
+   */
+  private void checkPreviousShutdown() {
+    try {
+      Path dir = Path.of(logDir);
+      if (!Files.isDirectory(dir)) {
+        // 로그 디렉터리가 없으면(로컬 등) 판정 자체를 건너뛴다.
+        return;
+      }
+      String node = resolveNodeName();
+      Path cleanMarker = dir.resolve(CLEAN_SHUTDOWN_MARKER + "-" + node);
+      Path bootMarker = dir.resolve(BOOT_MARKER + "-" + node);
+
+      boolean cleanShutdown = Files.isRegularFile(cleanMarker);
+      boolean bootedBefore = Files.isRegularFile(bootMarker);
+
+      if (cleanShutdown) {
+        Files.deleteIfExists(cleanMarker);
+      } else if (bootedBefore) {
+        String previousBoot = readQuietly(bootMarker);
+        Map<String, String> context = new LinkedHashMap<>();
+        context.put("노드", node);
+        context.put("직전기동", previousBoot);
+        log.warn("previous_shutdown_unclean node={} previousBoot={}", node, previousBoot);
+        slackNotifier.send(
+            AlertLevel.LIFECYCLE,
+            "비정상 종료 감지",
+            "직전 프로세스가 정상 종료 기록 없이 사라졌습니다(OOM kill · 강제 종료 · 호스트 다운 의심).\n직전 기동 시각: " + previousBoot,
+            context,
+            "unclean-shutdown:" + node);
+      }
+
+      Files.writeString(bootMarker, LocalDateTime.now().toString(), StandardCharsets.UTF_8);
+    } catch (Exception e) {
+      // 표식 처리 실패가 기동을 막으면 안 된다.
+      log.warn("[Lifecycle] 종료 표식 처리 실패: {}", e.getMessage());
+    }
+  }
+
+  private void markCleanShutdown() {
+    try {
+      Path dir = Path.of(logDir);
+      if (!Files.isDirectory(dir)) {
+        return;
+      }
+      Files.writeString(
+          dir.resolve(CLEAN_SHUTDOWN_MARKER + "-" + resolveNodeName()),
+          LocalDateTime.now().toString(),
+          StandardCharsets.UTF_8);
+    } catch (Exception e) {
+      log.warn("[Lifecycle] 정상 종료 표식 기록 실패: {}", e.getMessage());
+    }
+  }
+
+  /** 기동 완료 알림. 배포·재기동 시점을 채널에 남겨 장애 타임라인의 기준선을 만든다. */
+  private void notifyStarted() {
+    try {
+      String profiles = String.join(",", environment.getActiveProfiles());
+      Map<String, String> context = new LinkedHashMap<>();
+      context.put("노드", resolveNodeName());
+      context.put("프로파일", profiles.isBlank() ? "-" : profiles);
+      context.put("버전", resolveVersion());
+      slackNotifier.send(
+          AlertLevel.INFO,
+          "앱 기동 완료",
+          "애플리케이션이 정상 기동했습니다.",
+          context,
+          "startup:" + resolveNodeName());
+    } catch (Exception e) {
+      log.warn("[Lifecycle] 기동 알림 실패: {}", e.getMessage());
+    }
+  }
+
+  private String readQuietly(Path path) {
+    try {
+      String value = Files.readString(path, StandardCharsets.UTF_8).strip();
+      return value.isBlank() ? "-" : value;
+    } catch (Exception e) {
+      return "-";
+    }
   }
 
   private void emit(String eventType) {

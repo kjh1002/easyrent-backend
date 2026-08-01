@@ -35,6 +35,8 @@ import com.zette.backend.domain.v1.point.entity.Point.PointType;
 import com.zette.backend.domain.v1.point.repository.PointRepository;
 import com.zette.backend.domain.v1.user.entity.User;
 import com.zette.backend.domain.v1.user.repository.UserRepository;
+import com.zette.backend.global.alert.AlertLevel;
+import com.zette.backend.global.alert.SlackNotifier;
 import com.zette.backend.global.exception.CustomException;
 import com.zette.backend.global.exception.ErrorCode;
 import com.zette.backend.global.logging.SecurityAuditLogger;
@@ -88,6 +90,34 @@ public class PaymentService {
   private final RefundRepository refundRepository;
   private final PreSettlementService preSettlementService;
   private final SecurityAuditLogger securityAuditLogger;
+  private final SlackNotifier slackNotifier;
+
+  /**
+   * PG 승인 실패 알림(매출 직결 → CRITICAL).
+   *
+   * <p><b>금액·카드정보는 넣지 않는다.</b> 결제ID·계약ID·사유코드만 싣는다 — 채널에서 거래 금액이 보이면 안 되고, 대응에 필요한 건 "어떤 건이 왜
+   * 막혔는가"뿐이다. 억제 키는 사유코드라 같은 원인의 연쇄 실패가 1건으로 묶인다.
+   */
+  private void notifyPaymentFailure(Payment payment, String reasonCode) {
+    try {
+      java.util.Map<String, String> context = new java.util.LinkedHashMap<>();
+      context.put("결제ID", payment != null ? String.valueOf(payment.getId()) : "-");
+      context.put(
+          "계약ID",
+          (payment != null && payment.getContract() != null)
+              ? String.valueOf(payment.getContract().getId())
+              : "-");
+      context.put("사유코드", reasonCode);
+      slackNotifier.send(
+          AlertLevel.CRITICAL,
+          "결제 실패 — PG 승인 거절",
+          "PG 승인이 실패해 결제가 롤백됐습니다. 사유코드=" + reasonCode,
+          context,
+          "payment-fail:" + reasonCode);
+    } catch (Exception ignored) {
+      // 알림 실패가 결제 처리 결과를 바꾸면 안 된다.
+    }
+  }
 
   @Transactional
   public PaymentPrepareResponse prepare(Long userId, PaymentPrepareRequest request) {
@@ -285,13 +315,22 @@ public class PaymentService {
 
     // 다날 서버 승인 — 위/변조된 transactionId·amount 차단.
     // 실패 시 예외 전파로 트랜잭션 롤백 → 결제는 PENDING 으로 유지되어 재시도/fail 콜백에서 정리한다.
-    danalPaymentClient.confirm(
-        DanalConfirmRequest.builder()
-            .method(request.getMethod())
-            .transactionId(request.getTransactionId())
-            .orderId(request.getOrderId())
-            .amount(request.getAmount())
-            .build());
+    // (알림만 얹고 예외는 그대로 다시 던진다 — 기존 동작 불변.)
+    try {
+      danalPaymentClient.confirm(
+          DanalConfirmRequest.builder()
+              .method(request.getMethod())
+              .transactionId(request.getTransactionId())
+              .orderId(request.getOrderId())
+              .amount(request.getAmount())
+              .build());
+    } catch (CustomException e) {
+      notifyPaymentFailure(payment, e.getErrorCode() != null ? e.getErrorCode().name() : "UNKNOWN");
+      throw e;
+    } catch (RuntimeException e) {
+      notifyPaymentFailure(payment, e.getClass().getSimpleName());
+      throw e;
+    }
 
     logPaymentTransition(payment, PaymentStatus.PENDING, PaymentStatus.COMPLETED, "pg_confirm");
     payment.setStatus(PaymentStatus.COMPLETED);

@@ -3,6 +3,8 @@ package com.zette.backend.domain.v1.contract.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zette.backend.domain.v1.contract.service.AnalysisCacheService.CachedAnalysis;
+import com.zette.backend.global.alert.AlertLevel;
+import com.zette.backend.global.alert.SlackNotifier;
 import com.zette.backend.global.exception.CustomException;
 import com.zette.backend.global.exception.ErrorCode;
 import io.github.bucket4j.Bucket;
@@ -42,16 +44,37 @@ public class GeminiOcrService {
   private final AnalysisCacheService analysisCacheService;
   private final Bucket rpmBucket;
   private final Bucket tpmBucket;
+  private final SlackNotifier slackNotifier;
   private final ObjectMapper objectMapper = new ObjectMapper();
   private final HttpClient httpClient = HttpClient.newHttpClient();
 
   public GeminiOcrService(
       AnalysisCacheService analysisCacheService,
       @Qualifier("geminiRpmBucket") Bucket rpmBucket,
-      @Qualifier("geminiTpmBucket") Bucket tpmBucket) {
+      @Qualifier("geminiTpmBucket") Bucket tpmBucket,
+      SlackNotifier slackNotifier) {
     this.analysisCacheService = analysisCacheService;
     this.rpmBucket = rpmBucket;
     this.tpmBucket = tpmBucket;
+    this.slackNotifier = slackNotifier;
+  }
+
+  /**
+   * Gemini 연동 실패 알림. 계약서 검수가 통째로 멈추는 장애라 즉시 인지가 필요하다.
+   *
+   * <p>본문에는 문서 내용·사용자 정보를 넣지 않는다 — 호출 지점과 실패 사유(상태코드/예외메시지)만.
+   */
+  private void notifyGeminiFailure(String stage, String reason) {
+    try {
+      slackNotifier.send(
+          AlertLevel.EXTERNAL,
+          "외부 서비스 실패 — Gemini OCR",
+          "Gemini 호출이 실패했습니다. 단계=" + stage + ", 사유=" + reason,
+          Map.of("서비스", "gemini", "단계", stage),
+          "external:gemini:" + stage);
+    } catch (Exception ignored) {
+      // 알림 실패가 OCR 흐름을 바꾸면 안 된다.
+    }
   }
 
   /** 파일 유형별 검증 키워드 */
@@ -178,6 +201,7 @@ public class GeminiOcrService {
       HttpResponse<String> response = sendWithRetry(request);
       if (response.statusCode() != 200) {
         log.warn("[Gemini Extract] non-200 status={}", response.statusCode());
+        notifyGeminiFailure("extract", "HTTP " + response.statusCode());
         return Optional.empty();
       }
       String text =
@@ -212,6 +236,7 @@ public class GeminiOcrService {
       throw ex; // 429 는 워커가 재시도 처리
     } catch (Exception ex) {
       log.warn("[Gemini Extract] 추출 실패: {}", ex.getMessage());
+      notifyGeminiFailure("extract", ex.getClass().getSimpleName());
       return Optional.empty();
     }
   }
@@ -276,6 +301,7 @@ public class GeminiOcrService {
             "[Gemini OCR] API 응답 오류: status={}, body={}",
             response.statusCode(),
             abbreviate(response.body(), 500));
+        notifyGeminiFailure("analyze", "HTTP " + response.statusCode());
         return new AnalysisResult(false, fileType, fileName, "문서 분석 중 오류가 발생했어요. 다시 시도해주세요.");
       }
 
@@ -331,6 +357,7 @@ public class GeminiOcrService {
       throw e;
     } catch (Exception e) {
       log.error("[Gemini OCR] 분석 실패: {}", e.getMessage(), e);
+      notifyGeminiFailure("analyze", e.getClass().getSimpleName());
       return new AnalysisResult(false, fileType, fileName, "문서 분석 중 오류가 발생했어요. 다시 시도해주세요.");
     }
   }

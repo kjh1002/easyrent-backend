@@ -4,9 +4,12 @@ import com.solapi.sdk.SolapiClient;
 import com.solapi.sdk.message.model.Message;
 import com.solapi.sdk.message.model.kakao.KakaoOption;
 import com.solapi.sdk.message.service.DefaultMessageService;
+import com.zette.backend.global.alert.AlertLevel;
+import com.zette.backend.global.alert.SlackNotifier;
 import jakarta.annotation.PostConstruct;
 import java.util.EnumMap;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -21,7 +24,10 @@ import org.springframework.util.StringUtils;
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class AlimTalkSender {
+
+  private final SlackNotifier slackNotifier;
 
   @Value("${solapi.api-key:}")
   private String apiKey;
@@ -121,6 +127,25 @@ public class AlimTalkSender {
       log.info("알림톡 발송 완료. type={}, to={}", type, maskPhone(phone));
     } catch (Exception e) {
       log.error("알림톡 발송 실패. type={}, to={}", type, maskPhone(phone), e);
+      notifyAlimTalkFailure(type, e);
+    }
+  }
+
+  /**
+   * 알림톡 발송 실패 알림. 결제 리마인드가 안 나가면 연체로 이어지므로 EXTERNAL 로 인지만 시킨다.
+   *
+   * <p><b>수신번호는 마스킹본조차 싣지 않는다</b> — 채널에 전화번호 조각이 남을 이유가 없다. 템플릿 유형과 예외 종류만 보낸다.
+   */
+  private void notifyAlimTalkFailure(AlimTalkType type, Exception e) {
+    try {
+      slackNotifier.send(
+          AlertLevel.EXTERNAL,
+          "외부 서비스 실패 — 카카오 알림톡",
+          "알림톡 발송이 실패했습니다. 템플릿=" + type + ", 예외=" + e.getClass().getSimpleName(),
+          Map.of("서비스", "solapi-alimtalk", "템플릿", String.valueOf(type)),
+          "external:alimtalk:" + type);
+    } catch (Exception ignored) {
+      // 알림 실패가 발송 흐름을 바꾸면 안 된다.
     }
   }
 

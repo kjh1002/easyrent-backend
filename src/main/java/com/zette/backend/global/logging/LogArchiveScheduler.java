@@ -1,5 +1,7 @@
 package com.zette.backend.global.logging;
 
+import com.zette.backend.global.alert.AlertLevel;
+import com.zette.backend.global.alert.SlackNotifier;
 import com.zette.backend.global.util.OciUtil;
 import java.io.IOException;
 import java.io.InputStream;
@@ -64,6 +66,7 @@ public class LogArchiveScheduler {
       Map.of("easyrent.jsonl", Boolean.FALSE, "security.jsonl", Boolean.TRUE);
 
   private final OciUtil ociUtil;
+  private final SlackNotifier slackNotifier;
 
   @Value("${log.dir:/app/logs}")
   private String logDir;
@@ -211,7 +214,26 @@ public class LogArchiveScheduler {
     } catch (Exception e) {
       // 업로드 실패가 앱에 영향을 주면 안 된다. 다음 주기에 재시도된다.
       log.error("[LogArchive] 업로드 실패 object={}: {}", objectName, e.getMessage(), e);
+      notifyUploadFailure(bucket, e);
       return false;
+    }
+  }
+
+  /**
+   * 오프박스 업로드 실패 알림.
+   *
+   * <p>업로드가 계속 실패하면 <b>증거 보존이 끊긴다</b> — 침해 시 로컬 로그와 함께 사라진다. 5분마다 재시도하므로 억제 키는 버킷으로 잡아 창당 1건만 보낸다.
+   */
+  private void notifyUploadFailure(String bucket, Exception e) {
+    try {
+      slackNotifier.send(
+          AlertLevel.WARN,
+          "로그 업로드 실패",
+          "오프박스 아카이브 업로드가 실패했습니다. 계속되면 로그 증거 보존이 끊깁니다.\n예외=" + e.getClass().getSimpleName(),
+          Map.of("버킷", bucket, "노드", resolveNodeName()),
+          "log-upload:" + bucket);
+    } catch (Exception ignored) {
+      // 알림 실패가 아카이브 루프를 멈추면 안 된다.
     }
   }
 

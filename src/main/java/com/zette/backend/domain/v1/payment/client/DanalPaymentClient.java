@@ -4,11 +4,14 @@ import com.zette.backend.domain.v1.payment.dto.pg.DanalCancelRequest;
 import com.zette.backend.domain.v1.payment.dto.pg.DanalCancelResponse;
 import com.zette.backend.domain.v1.payment.dto.pg.DanalConfirmRequest;
 import com.zette.backend.domain.v1.payment.dto.pg.DanalConfirmResponse;
+import com.zette.backend.global.alert.AlertLevel;
+import com.zette.backend.global.alert.SlackNotifier;
 import com.zette.backend.global.exception.CustomException;
 import com.zette.backend.global.exception.ErrorCode;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -35,21 +38,48 @@ public class DanalPaymentClient {
   private final WebClient webClient;
   private final String merchantId;
   private final String authorizationHeader;
+  private final SlackNotifier slackNotifier;
 
   public DanalPaymentClient(
       WebClient.Builder webClientBuilder,
       @Value("${danal.api.base-url}") String baseUrl,
       @Value("${danal.merchant-id}") String merchantId,
-      @Value("${danal.api.secret-key:}") String secretKey) {
+      @Value("${danal.api.secret-key:}") String secretKey,
+      SlackNotifier slackNotifier) {
     this.merchantId = merchantId;
     this.authorizationHeader = buildBasicAuthHeader(secretKey);
     this.webClient = webClientBuilder.baseUrl(baseUrl).build();
+    this.slackNotifier = slackNotifier;
+  }
+
+  /**
+   * PG 연동 실패 알림.
+   *
+   * <p><b>금액·카드정보는 절대 싣지 않는다.</b> 주문/거래 식별자와 사유 코드만 넣는다 — 채널에서 거래 금액이 보이면 안 되고, 조사에 필요한 원본은 로그와 PG
+   * 콘솔에 있다.
+   */
+  private void notifyPgFailure(String operation, String reference, String reason) {
+    try {
+      slackNotifier.send(
+          AlertLevel.EXTERNAL,
+          "외부 서비스 실패 — 다날 PG",
+          "다날 " + operation + " 실패. 참조=" + reference + ", 사유=" + reason,
+          Map.of("서비스", "danal-pg", "동작", operation, "참조", reference, "사유", reason),
+          "external:danal-pg:" + operation + ":" + reason);
+    } catch (Exception ignored) {
+      // 알림 실패가 결제 흐름을 바꾸면 안 된다.
+    }
+  }
+
+  private static String nullSafe(String value) {
+    return (value == null || value.isBlank()) ? "-" : value;
   }
 
   /** 결제 승인 — SUCCESS 이면 응답 반환, 아니면 CustomException 발생. */
   public DanalConfirmResponse confirm(DanalConfirmRequest request) {
     if (authorizationHeader == null) {
       log.error("다날 결제 승인 실패: danal.api.secret-key 미설정 (orderId={})", request.getOrderId());
+      notifyPgFailure("승인", nullSafe(request.getOrderId()), "SECRET_KEY_MISSING");
       throw new CustomException(ErrorCode.PG_APPROVE_FAILED);
     }
 
@@ -79,6 +109,10 @@ public class DanalPaymentClient {
             request.getOrderId(),
             response != null ? response.getCode() : "null",
             response != null ? response.getMessage() : "null");
+        notifyPgFailure(
+            "승인",
+            nullSafe(request.getOrderId()),
+            response != null ? nullSafe(response.getCode()) : "NO_RESPONSE");
         throw new CustomException(ErrorCode.PG_APPROVE_FAILED);
       }
       return response;
@@ -90,9 +124,11 @@ public class DanalPaymentClient {
           request.getOrderId(),
           e.getStatusCode().value(),
           e.getResponseBodyAsString());
+      notifyPgFailure("승인", nullSafe(request.getOrderId()), "HTTP " + e.getStatusCode().value());
       throw new CustomException(ErrorCode.PG_APPROVE_FAILED);
     } catch (Exception e) {
       log.warn("다날 결제 승인 호출 실패: orderId={}, error={}", request.getOrderId(), e.getMessage());
+      notifyPgFailure("승인", nullSafe(request.getOrderId()), e.getClass().getSimpleName());
       throw new CustomException(ErrorCode.PG_APPROVE_FAILED);
     }
   }
@@ -102,6 +138,7 @@ public class DanalPaymentClient {
     if (authorizationHeader == null) {
       log.error(
           "다날 결제 취소 실패: danal.api.secret-key 미설정 (transactionId={})", request.getTransactionId());
+      notifyPgFailure("취소", nullSafe(request.getTransactionId()), "SECRET_KEY_MISSING");
       throw new CustomException(ErrorCode.PG_CANCEL_FAILED);
     }
 
@@ -135,6 +172,10 @@ public class DanalPaymentClient {
             request.getTransactionId(),
             response != null ? response.getCode() : "null",
             response != null ? response.getMessage() : "null");
+        notifyPgFailure(
+            "취소",
+            nullSafe(request.getTransactionId()),
+            response != null ? nullSafe(response.getCode()) : "NO_RESPONSE");
         throw new CustomException(ErrorCode.PG_CANCEL_FAILED);
       }
       return response;
@@ -146,10 +187,13 @@ public class DanalPaymentClient {
           request.getTransactionId(),
           e.getStatusCode().value(),
           e.getResponseBodyAsString());
+      notifyPgFailure(
+          "취소", nullSafe(request.getTransactionId()), "HTTP " + e.getStatusCode().value());
       throw new CustomException(ErrorCode.PG_CANCEL_FAILED);
     } catch (Exception e) {
       log.warn(
           "다날 결제 취소 호출 실패: transactionId={}, error={}", request.getTransactionId(), e.getMessage());
+      notifyPgFailure("취소", nullSafe(request.getTransactionId()), e.getClass().getSimpleName());
       throw new CustomException(ErrorCode.PG_CANCEL_FAILED);
     }
   }

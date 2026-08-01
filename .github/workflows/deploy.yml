@@ -87,6 +87,10 @@ jobs:
           FRONTEND_REDIRECT_URI_PROD=https://easyrent.example.com
           LOG_ARCHIVE_ENABLED=${{ vars.LOG_ARCHIVE_ENABLED || 'true' }}
           LOG_ARCHIVE_BUCKET=${{ secrets.LOG_ARCHIVE_BUCKET }}
+          SLACK_WEBHOOK_URL=${{ secrets.SLACK_WEBHOOK_URL }}
+          ALERT_SLACK_ENABLED=${{ vars.ALERT_SLACK_ENABLED || 'true' }}
+          ALERT_THROTTLE_SECONDS=${{ vars.ALERT_THROTTLE_SECONDS || '300' }}
+          ALERT_DISK_THRESHOLD=${{ vars.ALERT_DISK_THRESHOLD || '85' }}
           ENVEOF
           echo "env lines: $(wc -l < spring.env)"
 
