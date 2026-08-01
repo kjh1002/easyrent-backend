@@ -30,13 +30,35 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
-      - name: Build bootJar
+      - name: Build bootJar & 레이어 분리 추출
         run: |
+          set -e
           chmod +x ./gradlew
           ./gradlew bootJar -x test --no-daemon
           rm -f build/libs/*-plain.jar
           cp build/libs/*.jar app.jar
           ls -lh app.jar
+
+          # 레이어드 jar 를 러너에서 미리 풀어둔다.
+          # (bootJar 는 Boot 3 부터 레이어드가 기본 활성 — BOOT-INF/layers.idx 로 확인됨)
+          # layertools 는 Boot 3.3 부터 deprecated 이므로 tools 모드를 쓴다.
+          java -Djarmode=tools -jar app.jar extract --layers --launcher --destination layers
+          mkdir -p layers/snapshot-dependencies
+
+          # 거의 바뀌지 않는 레이어(라이브러리 약 158MB)와 매 배포 바뀌는 레이어(우리 코드)를 따로 묶는다.
+          # deps 는 이미 압축된 .jar 덩어리라 gzip 이득이 8% 뿐이고 CPU 만 먹어서 무압축 tar,
+          # application 은 .class 라 gzip 이 약 6배 먹히므로 tgz.
+          tar cf deps.tar -C layers dependencies spring-boot-loader snapshot-dependencies
+          tar czf app-layer.tgz -C layers application
+
+          # dependencies 지문. 서버에 같은 지문이 이미 있으면 158MB 전송을 통째로 건너뛴다.
+          DEPS_HASH=$(find layers/dependencies layers/spring-boot-loader layers/snapshot-dependencies \
+            -type f -printf '%p %s\n' | LC_ALL=C sort | sha256sum | cut -c1-64)
+          echo "DEPS_HASH=$DEPS_HASH" >> "$GITHUB_ENV"
+
+          echo "--- 전송 대상 크기 ---"
+          ls -lh deps.tar app-layer.tgz
+          echo "DEPS_HASH=$DEPS_HASH"
 
       - name: Prepare runtime .env
         run: |
@@ -125,18 +147,93 @@ jobs:
           EOF
           chmod 600 ~/.ssh/config
 
-      - name: Deploy to be1 & be2
+      # be1 → be2 순차 배포. 무중단이 최우선이므로 절대 병렬로 바꾸지 말 것.
+      # be1 헬스체크가 실패하면 거기서 중단해 be2 까지 죽는 전체 장애를 막는다.
+      - name: Deploy to be1 & be2 (순차)
         run: |
           set -e
           for NODE in be1 be2; do
             echo "===== deploy → $NODE ====="
+            case "$NODE" in
+              be1) NODE_IP="$BE1_HOST" ;;
+              be2) NODE_IP="$BE2_HOST" ;;
+            esac
+
             # logs/ 는 compose 볼륨 마운트 대상. compose 가 자동 생성하지만 소유자가 root 가 되는 걸 피하려 미리 만든다.
-            ssh $NODE "mkdir -p ~/easyrent-spring/logs"
-            scp app.jar Dockerfile deploy/docker-compose.yml spring.env $NODE:~/easyrent-spring/
+            ssh $NODE "mkdir -p ~/easyrent-spring/logs ~/easyrent-spring/layers"
+
+            # 1) 라이브러리 레이어 — 지문이 다를 때만 전송한다(의존성이 안 바뀐 평소 배포에선 생략).
+            REMOTE_HASH=$(ssh $NODE "cat ~/easyrent-spring/layers/.deps-hash 2>/dev/null || true")
+            if [ "$REMOTE_HASH" = "$DEPS_HASH" ]; then
+              echo "→ deps 레이어 동일, 158MB 전송 생략"
+            else
+              echo "→ deps 레이어 변경(또는 신규 노드), 전송"
+              scp deps.tar $NODE:~/easyrent-spring/
+              # 지문 파일을 먼저 지우고 마지막에 쓴다 — 압축 해제가 중간에 죽어도 낡은 지문이 남아 오판하는 일이 없게.
+              ssh $NODE "cd ~/easyrent-spring \
+                && rm -f layers/.deps-hash \
+                && rm -rf layers/dependencies layers/spring-boot-loader layers/snapshot-dependencies \
+                && tar xf deps.tar -C layers \
+                && rm -f deps.tar \
+                && echo '$DEPS_HASH' > layers/.deps-hash"
+            fi
+
+            # 2) 우리 코드 레이어 — 매 배포 전송하지만 gzip 후 1MB 남짓이다.
+            scp app-layer.tgz Dockerfile .dockerignore deploy/docker-compose.yml spring.env $NODE:~/easyrent-spring/
+            ssh $NODE "cd ~/easyrent-spring \
+              && rm -rf layers/application \
+              && tar xzf app-layer.tgz -C layers \
+              && rm -f app-layer.tgz app.jar"
+
             # 노드별 .env 에 LOG_NODE_NAME 을 덧붙인다(be1/be2 구분 → 업로드 객체 키 충돌 방지).
-            ssh $NODE "cd ~/easyrent-spring && mv -f spring.env .env && echo 'LOG_NODE_NAME=$NODE' >> .env && chmod 600 .env && docker compose up -d --build spring && sleep 4 && docker compose ps"
+            ssh $NODE "cd ~/easyrent-spring && mv -f spring.env .env && echo 'LOG_NODE_NAME=$NODE' >> .env && chmod 600 .env && docker compose up -d --build spring && docker compose ps"
+
+            # 3) 기동 확인 — 최대 60초 대기. 실패하면 여기서 죽어서 be2 배포를 막는다.
+            #
+            # 1차 게이트는 HTTP 가 아니라 기동 완료 로그다. SecurityConfig 가 /actuator/** 를
+            # "출발지 IP 가 10.0.0.0/8" 일 때만 허용하는데, 노드에서 자기 공개포트로 curl 하면
+            # 도커 NAT 때문에 출발지가 브리지 IP(172.x)로 보여 401 이 돌아온다(로컬 재현 확인).
+            # 즉 HTTP 만으로 판정하면 멀쩡한 앱을 실패로 오판할 수 있다.
+            # "Started BackendApplication" 로그는 스프링 컨텍스트가 완전히 뜬 뒤에만 찍히고
+            # (그 전에 DB 커넥션풀/JPA 초기화가 끝나야 한다) 출발지 IP 와 무관하다.
+            ssh $NODE "
+              cd ~/easyrent-spring
+              ok=0
+              for i in \$(seq 1 30); do
+                logs=\$(docker compose logs --no-color spring 2>/dev/null || true)
+                if echo \"\$logs\" | grep -q 'Started BackendApplication'; then
+                  echo \"OK: $NODE 기동 완료 (\$((i * 2))s)\"
+                  ok=1
+                  break
+                fi
+                if echo \"\$logs\" | grep -qE 'APPLICATION FAILED TO START|Error starting ApplicationContext'; then
+                  echo 'FAIL: $NODE 기동 실패 로그 감지'
+                  break
+                fi
+                sleep 2
+              done
+
+              if [ \"\$ok\" != 1 ]; then
+                echo 'FAIL: $NODE 이 60초 안에 기동되지 않음 — 최근 로그:'
+                docker compose logs --tail=80 spring
+                exit 1
+              fi
+
+              # 2차: 포트가 실제로 응답하는지. 위 이유로 200(사설망으로 인식) 과
+              # 401/403(앱은 살아있고 액추에이터만 차단) 을 모두 정상으로 본다.
+              code=\$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://$NODE_IP:8080/actuator/health 2>/dev/null) || code=000
+              case \"\$code\" in
+                200) echo 'health: UP' ;;
+                401|403) echo \"health: 앱 응답 확인(\$code — 액추에이터가 이 출발지를 차단, 정상)\" ;;
+                000) echo 'FAIL: 8080 이 응답하지 않음'; docker compose logs --tail=80 spring; exit 1 ;;
+                *)   echo \"FAIL: 예기치 않은 상태코드 \$code\"; docker compose logs --tail=80 spring; exit 1 ;;
+              esac
+            "
           done
 
       - name: Cleanup secrets on runner
         if: always()
-        run: rm -f ~/.ssh/*.key spring.env src/main/resources/firebase-service-account.json src/main/resources/oci/private-key.pem
+        run: |
+          rm -f ~/.ssh/*.key spring.env src/main/resources/firebase-service-account.json src/main/resources/oci/private-key.pem
+          # 추출된 레이어/아카이브에도 번들된 시크릿(firebase json, oci pem)이 들어있다.
+          rm -rf layers app.jar deps.tar app-layer.tgz
