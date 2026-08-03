@@ -11,9 +11,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /** 전역 예외 처리 - CustomException, Validation, 인증/인가 예외를 ErrorResponse로 변환 */
 @Slf4j
@@ -131,6 +133,43 @@ public class GlobalExceptionHandler {
       return ErrorCode.PHONE_ALREADY_EXISTS;
     }
     return ErrorCode.INTERNAL_SERVER_ERROR;
+  }
+
+  /**
+   * 지원하지 않는 HTTP 메서드로 들어온 요청 → 405.
+   *
+   * <p>이걸 처리하지 않으면 아래 Exception 핸들러가 500 으로 응답한다. 검색엔진 크롤러가 POST 전용 경로를 GET 으로 훑고 가는 일이 흔해서, 서버 오류가
+   * 아닌데도 5xx 지표와 장애 알림이 계속 발생했다.
+   */
+  @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+  public ResponseEntity<ErrorResponse> handleMethodNotSupported(
+      HttpRequestMethodNotSupportedException e, HttpServletRequest request) {
+    log.debug("Method not allowed: {} {}", request.getMethod(), request.getRequestURI());
+    return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+        .body(
+            ErrorResponse.builder()
+                .error("METHOD_NOT_ALLOWED")
+                .message("지원하지 않는 요청 방식입니다.")
+                .timestamp(Instant.now())
+                .build());
+  }
+
+  /**
+   * 존재하지 않는 정적 리소스/경로 → 404.
+   *
+   * <p>Spring 6 부터 매핑되지 않은 경로는 NoResourceFoundException 으로 올라온다. 마찬가지로 500 이 아니라 404 가 맞다.
+   */
+  @ExceptionHandler(NoResourceFoundException.class)
+  public ResponseEntity<ErrorResponse> handleNoResource(
+      NoResourceFoundException e, HttpServletRequest request) {
+    log.debug("No resource: {} {}", request.getMethod(), request.getRequestURI());
+    return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        .body(
+            ErrorResponse.builder()
+                .error(ErrorCode.RESOURCE_NOT_FOUND.getCode())
+                .message(ErrorCode.RESOURCE_NOT_FOUND.getMessage())
+                .timestamp(Instant.now())
+                .build());
   }
 
   @ExceptionHandler(Exception.class)
