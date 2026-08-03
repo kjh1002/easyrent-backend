@@ -76,6 +76,10 @@ public class PaymentService {
   @Value("${danal.merchant-id}")
   private String merchantId;
 
+  // 선정산 결제는 별도 가맹점 ID로 결제창을 띄운다 (승인/취소도 동일 가맹점으로 처리).
+  @Value("${danal.merchant-id-presettlement}")
+  private String preSettlementMerchantId;
+
   private final PaymentRepository paymentRepository;
   private final ContractRepository contractRepository;
   private final UserRepository userRepository;
@@ -253,6 +257,7 @@ public class PaymentService {
             .pointDiscount(pointDiscount)
             .fee(fee)
             .preSettlementFee(preSettlementFee)
+            .preSettlement(preSettlement.applicable())
             .finalAmount(finalAmount)
             .build();
 
@@ -268,7 +273,7 @@ public class PaymentService {
         .fee(fee)
         .preSettlementFee(preSettlementFee)
         .finalAmount(finalAmount)
-        .merchantId(merchantId)
+        .merchantId(preSettlement.applicable() ? preSettlementMerchantId : merchantId)
         .userId(user.getEmail())
         .build();
   }
@@ -313,17 +318,18 @@ public class PaymentService {
       throw new CustomException(ErrorCode.SAME_DAY_PAYMENT_CLOSED);
     }
 
-    // 다날 서버 승인 — 위/변조된 transactionId·amount 차단.
-    // 실패 시 예외 전파로 트랜잭션 롤백 → 결제는 PENDING 으로 유지되어 재시도/fail 콜백에서 정리한다.
     // (알림만 얹고 예외는 그대로 다시 던진다 — 기존 동작 불변.)
     try {
+      // 다날 서버 승인 — 위/변조된 transactionId·amount 차단.
+      // 실패 시 예외 전파로 트랜잭션 롤백 → 결제는 PENDING 으로 유지되어 재시도/fail 콜백에서 정리한다.
       danalPaymentClient.confirm(
           DanalConfirmRequest.builder()
               .method(request.getMethod())
               .transactionId(request.getTransactionId())
               .orderId(request.getOrderId())
               .amount(request.getAmount())
-              .build());
+              .build(),
+          payment.isPreSettlement());
     } catch (CustomException e) {
       notifyPaymentFailure(payment, e.getErrorCode() != null ? e.getErrorCode().name() : "UNKNOWN");
       throw e;
@@ -427,7 +433,8 @@ public class PaymentService {
             .transactionId(payment.getPgTransactionId())
             .amount(payment.getFinalAmount())
             .cancelReason("사용자 자발적 취소")
-            .build());
+            .build(),
+        payment.isPreSettlement());
 
     // 2) Payment 상태 전이
     LocalDateTime now = LocalDateTime.now();
@@ -517,7 +524,8 @@ public class PaymentService {
               .transactionId(payment.getPgTransactionId())
               .amount(payment.getFinalAmount())
               .cancelReason(cancelReason)
-              .build());
+              .build(),
+          payment.isPreSettlement());
     }
 
     LocalDateTime now = LocalDateTime.now();

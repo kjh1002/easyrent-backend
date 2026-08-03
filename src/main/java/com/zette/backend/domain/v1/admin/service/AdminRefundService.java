@@ -67,7 +67,8 @@ public class AdminRefundService {
             .amount(refund.getRefundAmount())
             .cancelType(cancelType)
             .cancelReason(refund.getRefundReason())
-            .build());
+            .build(),
+        payment.isPreSettlement());
 
     LocalDateTime now = LocalDateTime.now();
 

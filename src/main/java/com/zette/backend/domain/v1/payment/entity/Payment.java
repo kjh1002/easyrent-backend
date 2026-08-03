@@ -83,6 +83,9 @@ public class Payment extends BaseTimeEntity {
   @Column(name = "pre_settlement_fee", precision = 15, scale = 0)
   private BigDecimal preSettlementFee = BigDecimal.ZERO;
 
+  @Column(nullable = false, name = "pre_settlement")
+  private boolean preSettlement = false;
+
   @Column(nullable = false, name = "final_amount", precision = 15, scale = 0)
   private BigDecimal finalAmount;
 
@@ -148,6 +151,7 @@ public class Payment extends BaseTimeEntity {
       BigDecimal pointDiscount,
       BigDecimal fee,
       BigDecimal preSettlementFee,
+      boolean preSettlement,
       BigDecimal finalAmount) {
     this.user = user;
     this.contract = contract;
@@ -159,6 +163,7 @@ public class Payment extends BaseTimeEntity {
     this.pointDiscount = pointDiscount != null ? pointDiscount : BigDecimal.ZERO;
     this.fee = fee != null ? fee : BigDecimal.ZERO;
     this.preSettlementFee = preSettlementFee != null ? preSettlementFee : BigDecimal.ZERO;
+    this.preSettlement = preSettlement;
     this.finalAmount = finalAmount;
   }
 

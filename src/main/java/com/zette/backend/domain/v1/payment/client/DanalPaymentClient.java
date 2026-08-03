@@ -38,6 +38,8 @@ public class DanalPaymentClient {
   private final WebClient webClient;
   private final String merchantId;
   private final String authorizationHeader;
+  private final String preSettlementMerchantId;
+  private final String preSettlementAuthorizationHeader;
   private final SlackNotifier slackNotifier;
 
   public DanalPaymentClient(
@@ -45,9 +47,13 @@ public class DanalPaymentClient {
       @Value("${danal.api.base-url}") String baseUrl,
       @Value("${danal.merchant-id}") String merchantId,
       @Value("${danal.api.secret-key:}") String secretKey,
+      @Value("${danal.merchant-id-presettlement}") String preSettlementMerchantId,
+      @Value("${danal.api.secret-key-presettlement:}") String preSettlementSecretKey,
       SlackNotifier slackNotifier) {
     this.merchantId = merchantId;
     this.authorizationHeader = buildBasicAuthHeader(secretKey);
+    this.preSettlementMerchantId = preSettlementMerchantId;
+    this.preSettlementAuthorizationHeader = buildBasicAuthHeader(preSettlementSecretKey);
     this.webClient = webClientBuilder.baseUrl(baseUrl).build();
     this.slackNotifier = slackNotifier;
   }
@@ -75,8 +81,14 @@ public class DanalPaymentClient {
     return (value == null || value.isBlank()) ? "-" : value;
   }
 
-  /** 결제 승인 — SUCCESS 이면 응답 반환, 아니면 CustomException 발생. */
-  public DanalConfirmResponse confirm(DanalConfirmRequest request) {
+  /**
+   * 결제 승인 — SUCCESS 이면 응답 반환, 아니면 CustomException 발생. preSettlement 이면 선정산 전용 가맹점(merchant-id +
+   * secret-key)으로 호출한다.
+   */
+  public DanalConfirmResponse confirm(DanalConfirmRequest request, boolean preSettlement) {
+    String merchantId = preSettlement ? preSettlementMerchantId : this.merchantId;
+    String authorizationHeader =
+        preSettlement ? preSettlementAuthorizationHeader : this.authorizationHeader;
     if (authorizationHeader == null) {
       log.error("다날 결제 승인 실패: danal.api.secret-key 미설정 (orderId={})", request.getOrderId());
       notifyPgFailure("승인", nullSafe(request.getOrderId()), "SECRET_KEY_MISSING");
@@ -133,8 +145,14 @@ public class DanalPaymentClient {
     }
   }
 
-  /** 결제 취소 — SUCCESS 이면 응답 반환, 아니면 CustomException 발생. */
-  public DanalCancelResponse cancel(DanalCancelRequest request) {
+  /**
+   * 결제 취소 — SUCCESS 이면 응답 반환, 아니면 CustomException 발생. preSettlement 이면 선정산 전용 가맹점(merchant-id +
+   * secret-key)으로 호출한다.
+   */
+  public DanalCancelResponse cancel(DanalCancelRequest request, boolean preSettlement) {
+    String merchantId = preSettlement ? preSettlementMerchantId : this.merchantId;
+    String authorizationHeader =
+        preSettlement ? preSettlementAuthorizationHeader : this.authorizationHeader;
     if (authorizationHeader == null) {
       log.error(
           "다날 결제 취소 실패: danal.api.secret-key 미설정 (transactionId={})", request.getTransactionId());
