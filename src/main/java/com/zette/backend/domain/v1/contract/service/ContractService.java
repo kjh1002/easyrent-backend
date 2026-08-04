@@ -23,6 +23,8 @@ import com.zette.backend.domain.v1.payment.repository.PaymentRepository;
 import com.zette.backend.domain.v1.payment.service.PreSettlementService;
 import com.zette.backend.domain.v1.user.entity.User;
 import com.zette.backend.domain.v1.user.repository.UserRepository;
+import com.zette.backend.global.alert.AlertLevel;
+import com.zette.backend.global.alert.SlackNotifier;
 import com.zette.backend.global.exception.CustomException;
 import com.zette.backend.global.exception.ErrorCode;
 import com.zette.backend.global.service.EncryptionService;
@@ -57,6 +59,7 @@ public class ContractService {
   private final PaymentRepository paymentRepository;
   private final OciUtil ociUtil;
   private final EncryptionService encryptionService;
+  private final SlackNotifier slackNotifier;
   private final NotificationService notificationService;
   private final AlimTalkService alimTalkService;
   private final PreSettlementService preSettlementService;
@@ -196,6 +199,7 @@ public class ContractService {
               c.setStatus(ContractStatus.REVIEW_PENDING);
               c.setReviewStage(ReviewStage.AUTO_FAILED);
               c.setAiFailReason(aiFailReason);
+              notifyReviewRequested(c, "AI 검수 보류", aiFailReason);
 
               notificationService.createAndSendNotification(
                   c.getUser(),
@@ -263,6 +267,7 @@ public class ContractService {
     c.setStatus(ContractStatus.REVIEW_PENDING);
     c.setReviewStage(ReviewStage.AUTO_FAILED);
     c.setAiFailReason(reason);
+    notifyReviewRequested(c, "입력값 대조 불일치", reason);
     notificationService.createAndSendNotification(
         c.getUser(),
         NotificationType.CONTRACT_REVIEW,
@@ -343,6 +348,31 @@ public class ContractService {
     if (base == null) return "";
     String detail = c.getPropertyAddressDetail();
     return (detail == null || detail.isBlank()) ? base : base + " " + detail;
+  }
+
+  /**
+   * 계약이 관리자 수동 검수 대기로 넘어갔을 때 슬랙 알림.
+   *
+   * <p>개인정보(임차인·임대인 이름, 주소, 계좌)는 넣지 않는다 — 계약 id 와 사유만 전달하고, 상세는 관리자 콘솔에서 확인한다. 억제 키를 계약별로 두어 같은 계약이
+   * 재시도로 여러 번 걸려도 창당 1건만 나가게 한다.
+   */
+  private void notifyReviewRequested(Contract c, String trigger, String reason) {
+    try {
+      java.util.Map<String, String> ctx = new java.util.LinkedHashMap<>();
+      ctx.put("계약ID", String.valueOf(c.getId()));
+      ctx.put("유입", trigger);
+      if (reason != null && !reason.isBlank()) {
+        ctx.put("사유", reason.length() > 100 ? reason.substring(0, 100) + "…" : reason);
+      }
+      slackNotifier.send(
+          AlertLevel.INFO,
+          "계약서 검수 신청",
+          "관리자 검수가 필요한 계약이 등록됐습니다. 관리자 콘솔 > 계약서 검수에서 확인해주세요.",
+          ctx,
+          "review-requested:" + c.getId());
+    } catch (Exception ignored) {
+      // 알림 실패가 검수 흐름을 막으면 안 된다.
+    }
   }
 
   private String safeDecrypt(String encrypted) {
@@ -686,7 +716,11 @@ public class ContractService {
     // 설정한다. 클라이언트가 REGISTERED 를 보내면 방금 나온 AI 검수 결과(reviewStage)와 불일치가
     // 생기고(검수 미완료인데 등록 완료로 보임) 검수를 우회할 수 있으므로 무시한다.
     if (request.getStatus() == ContractStatus.REVIEW_PENDING) {
+      boolean wasAlreadyPending = contract.getStatus() == ContractStatus.REVIEW_PENDING;
       contract.setStatus(ContractStatus.REVIEW_PENDING);
+      if (!wasAlreadyPending) {
+        notifyReviewRequested(contract, "사용자 직접 검수 요청", null);
+      }
     }
 
     boolean landlordAccountChanged =

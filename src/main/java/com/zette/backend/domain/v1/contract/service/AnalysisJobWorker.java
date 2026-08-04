@@ -7,8 +7,6 @@ import com.zette.backend.domain.v1.contract.service.AnalysisQueuePublisher.Queue
 import com.zette.backend.domain.v1.contract.service.GeminiOcrService.AnalysisResult;
 import com.zette.backend.global.exception.CustomException;
 import com.zette.backend.global.exception.ErrorCode;
-import jakarta.annotation.PostConstruct;
-import jakarta.annotation.PreDestroy;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Optional;
@@ -30,7 +28,7 @@ import org.springframework.stereotype.Component;
  */
 @Slf4j
 @Component
-public class AnalysisJobWorker {
+public class AnalysisJobWorker implements org.springframework.context.SmartLifecycle {
 
   @Value("${analysis.worker.thread-count:8}")
   private int threadCount;
@@ -66,8 +64,8 @@ public class AnalysisJobWorker {
     this.contractService = contractService;
   }
 
-  @PostConstruct
-  void start() {
+  @Override
+  public void start() {
     running = true;
     for (int i = 0; i < threadCount; i++) {
       Thread t = new Thread(this::loop, "analysis-worker-" + i);
@@ -78,13 +76,36 @@ public class AnalysisJobWorker {
     log.info("[AnalysisJobWorker] {} 개 워커 스레드 시작", threadCount);
   }
 
-  @PreDestroy
-  void stop() {
+  @Override
+  public void stop() {
     running = false;
     for (Thread t : workers) {
       t.interrupt();
     }
-    log.info("[AnalysisJobWorker] 워커 종료 신호 전달");
+    // Redis 커넥션 팩토리가 닫히기 전에 폴링이 실제로 빠져나가도록 잠깐 기다린다.
+    // 이걸 안 하면 대기 중이던 rightPop 이 '연결 종료' 예외를 받아 ERROR 로 찍히고,
+    // 배포마다 가짜 장애 알림이 발생한다.
+    for (Thread t : workers) {
+      try {
+        t.join(1000);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        break;
+      }
+    }
+    workers.clear();
+    log.info("[AnalysisJobWorker] 워커 종료 완료");
+  }
+
+  @Override
+  public boolean isRunning() {
+    return running;
+  }
+
+  /** 웹서버·Redis 등 기반 빈보다 늦게 시작하고, 종료 시에는 가장 먼저 멈춘다. */
+  @Override
+  public int getPhase() {
+    return Integer.MAX_VALUE;
   }
 
   private void loop() {
@@ -98,13 +119,39 @@ public class AnalysisJobWorker {
           process(payload);
         }
       } catch (Exception e) {
-        if (!running) {
+        if (!running || Thread.currentThread().isInterrupted()) {
+          return;
+        }
+        // 종료 절차 중 커넥션이 먼저 닫히면 폴링이 예외를 받는다. 장애가 아니므로 알림 대상에서 뺀다.
+        if (isShutdownNoise(e)) {
+          log.info("[AnalysisJobWorker] 종료 중 폴링 중단: {}", e.getMessage());
           return;
         }
         log.error("[AnalysisJobWorker] 폴링 오류: {}", e.getMessage(), e);
         sleepQuiet(1000);
       }
     }
+  }
+
+  /** 커넥션 종료·인터럽트로 인한 예외인지(= 앱 종료 소음인지) 판별. */
+  private boolean isShutdownNoise(Throwable e) {
+    for (Throwable t = e; t != null && t != t.getCause(); t = t.getCause()) {
+      if (t instanceof InterruptedException) {
+        return true;
+      }
+      String m = t.getMessage();
+      if (m != null) {
+        String lower = m.toLowerCase();
+        if (lower.contains("connection is closed")
+            || lower.contains("connection closed")
+            || lower.contains("shutting down")
+            || lower.contains("shutdown")
+            || lower.contains("was interrupted")) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   private void process(String payloadJson) {
