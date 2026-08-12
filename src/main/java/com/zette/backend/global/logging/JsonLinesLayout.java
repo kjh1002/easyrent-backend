@@ -34,6 +34,9 @@ public class JsonLinesLayout extends LayoutBase<ILoggingEvent> {
   private static final Set<String> RESERVED_KEYS =
       Set.of("timestamp", "level", "logger", "thread", "message", "traceId", "stackTrace");
 
+  /** 숫자로 출력할 MDC 키 — 따옴표 없이 내보내 status>=500 같은 수치 필터가 바로 되게 한다. */
+  private static final Set<String> NUMERIC_KEYS = Set.of("status", "durationMs");
+
   @Override
   public String getContentType() {
     return "application/json";
@@ -64,7 +67,11 @@ public class JsonLinesLayout extends LayoutBase<ILoggingEvent> {
           continue;
         }
         sb.append(',');
-        appendField(sb, key, entry.getValue());
+        if (NUMERIC_KEYS.contains(key) && isInteger(entry.getValue())) {
+          appendNumericField(sb, key, entry.getValue());
+        } else {
+          appendField(sb, key, entry.getValue());
+        }
       }
     }
 
@@ -93,6 +100,30 @@ public class JsonLinesLayout extends LayoutBase<ILoggingEvent> {
     return value.length() <= MAX_STACK_TRACE_CHARS
         ? value
         : value.substring(0, MAX_STACK_TRACE_CHARS) + "...(truncated)";
+  }
+
+  /** "status": 500 처럼 값을 따옴표 없이(숫자로) 출력. */
+  private void appendNumericField(StringBuilder sb, String name, String value) {
+    sb.append('"');
+    escape(sb, name);
+    sb.append("\":").append(value);
+  }
+
+  /** 부호 있는 정수 문자열인지(따옴표 없이 내보내도 안전한지) 검사. */
+  private boolean isInteger(String value) {
+    if (value == null || value.isEmpty()) {
+      return false;
+    }
+    int start = (value.charAt(0) == '-') ? 1 : 0;
+    if (start == value.length()) {
+      return false;
+    }
+    for (int i = start; i < value.length(); i++) {
+      if (!Character.isDigit(value.charAt(i))) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private void appendField(StringBuilder sb, String name, String value) {

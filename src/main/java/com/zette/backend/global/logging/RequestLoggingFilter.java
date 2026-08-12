@@ -95,25 +95,34 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
         String path = request.getRequestURI();
         if (!isExcluded(path)) {
           int status = response.getStatus();
-          String line =
-              "method={} path={} status={} durationMs={} clientIp={} userId={} userAgent=\"{}\" traceId={}";
-          Object[] args = {
-            request.getMethod(),
-            path,
-            status,
-            durationMs,
-            clientIp,
-            currentUser(),
-            userAgent,
-            traceId
-          };
-          if (status >= 500 || durationMs >= SLOW_REQUEST_MS) {
-            log.warn(line, args);
-          } else {
-            log.info(line, args);
+          String method = request.getMethod();
+          String userId = currentUser();
+          // 조회·그래프·알림에 쓰이도록 요청 속성을 '개별 JSON 필드'로 올린다
+          // (JsonLinesLayout 이 MDC 를 최상위 필드로 출력). status/durationMs 는 숫자 필드로
+          // 나가 status>=500, durationMs>1000 같은 필터가 문자열 파싱 없이 바로 된다.
+          MDC.put("method", method);
+          MDC.put("path", path);
+          MDC.put("status", Integer.toString(status));
+          MDC.put("durationMs", Long.toString(durationMs));
+          MDC.put("userId", userId);
+          try {
+            // message 는 사람이 한눈에 읽는 요약만. 구조화 값은 위 필드로 조회한다.
+            String line = "{} {} -> {} ({}ms)";
+            Object[] args = {method, path, status, durationMs};
+            if (status >= 500 || durationMs >= SLOW_REQUEST_MS) {
+              log.warn(line, args);
+            } else {
+              log.info(line, args);
+            }
+          } finally {
+            MDC.remove("method");
+            MDC.remove("path");
+            MDC.remove("status");
+            MDC.remove("durationMs");
+            MDC.remove("userId");
           }
           if (status >= 500) {
-            notifyServerError(request.getMethod(), path, status, durationMs, clientIp, traceId);
+            notifyServerError(method, path, status, durationMs, clientIp, traceId);
           }
         }
       } finally {
