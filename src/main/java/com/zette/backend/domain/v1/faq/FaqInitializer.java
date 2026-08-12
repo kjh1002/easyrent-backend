@@ -27,7 +27,7 @@ public class FaqInitializer {
                 .categoryCode("PAYMENT")
                 .categoryName("결제")
                 .title("카드로 월세 결제 가능한가요?")
-                .content("네, Zette에서는 신용/체크카드로 월세를 결제할 수 있습니다. 다만, 카드사에 따라 수수료가 발생할 수 있습니다.")
+                .content("네, 이지렌트에서는 신용/체크카드로 월세를 결제할 수 있습니다. 다만, 카드사에 따라 수수료가 발생할 수 있습니다.")
                 .sortOrder(1)
                 .active(true)
                 .build(),

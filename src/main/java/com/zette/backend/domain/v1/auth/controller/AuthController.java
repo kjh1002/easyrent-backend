@@ -126,6 +126,11 @@ public class AuthController implements AuthControllerApi {
 
     boolean isProd = java.util.Arrays.asList(environment.getActiveProfiles()).contains("prod");
 
+    // access_token 도 refresh_token 과 동일하게 호스트 기준으로 쿠키 도메인을 정한다.
+    // (기존엔 여기만 무조건 .zettepay.com 이라, 화이트라벨(easyrent) 사용자의 access_token 이
+    //  토큰 재발급 때 .zettepay.com 으로 박혀 dev.zettepay.com 등 타 서비스 도메인으로 전송되는
+    //  세션 유출 버그가 있었다. zettepay 계열만 공유 쿠키, 그 외는 host-only.)
+    String accessCookieDomain = refreshCookieDomain(httpServletRequest.getServerName(), isProd);
     ResponseCookie accessCookie =
         ResponseCookie.from("access_token", response.getAccessToken())
             .httpOnly(true)
@@ -133,7 +138,7 @@ public class AuthController implements AuthControllerApi {
             .maxAge(response.getExpiresIn())
             .sameSite("Lax")
             .secure(isProd)
-            .domain(isProd ? ".zettepay.com" : null)
+            .domain(accessCookieDomain)
             .build();
 
     httpServletResponse.addHeader("Set-Cookie", accessCookie.toString());

@@ -39,7 +39,7 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
 
   public static final String MDC_USER_AGENT = "userAgent";
 
-  private static final Logger log = LoggerFactory.getLogger("com.zette.backend.access");
+  private static final Logger log = LoggerFactory.getLogger("easyrent.access");
 
   /** 이 시간(ms) 이상 걸린 요청은 WARN 으로 승격. */
   private static final long SLOW_REQUEST_MS = 3_000L;
