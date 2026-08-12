@@ -1,0 +1,212 @@
+package com.easyrent.backend.domain.v1.admin.dto;
+
+import com.easyrent.backend.domain.v1.contract.entity.Contract;
+import com.easyrent.backend.domain.v1.contract.entity.Contract.ContractStatus;
+import com.easyrent.backend.domain.v1.contract.entity.Contract.ReviewStage;
+import com.easyrent.backend.global.util.MaskingUtil;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import lombok.Builder;
+import lombok.Getter;
+
+/**
+ * 어드민 SPA(figma.site)의 Contract 인터페이스와 1:1 매핑.
+ *
+ * <pre>{ id:'C...', memberCode, contractType, lessorName, lesseeName, propertyAddress,
+ *   monthlyRent, managementFee, contractStartDate, contractEndDate, submittedAt, status,
+ *   reviewedAt?, rejectReason?, fileName }</pre>
+ *
+ * <p>status 매핑:
+ *
+ * <ul>
+ *   <li>reviewStage MANUAL_REJECTED, 또는 ContractStatus CANCELLED → 'rejected'
+ *   <li>reviewStage MANUAL_APPROVED / AUTO_PASSED, 또는 ContractStatus SCHEDULED / TRANSFERRING /
+ *       PAID / REGISTERED → 'approved'
+ *   <li>그 외 (DRAFT / REVIEW_PENDING / reviewStage PENDING / AUTO_FAILED) → 'pending'. AUTO_FAILED 는
+ *       AI 보류(관리자 수동 검수 대기)이며 manualReviewRequired=true 로 구분된다.
+ * </ul>
+ *
+ * <p>contractType 매핑: isCorporate=true → 'business', isExtended=true → 'extension', 둘 다 false →
+ * 'lease'.
+ */
+@Getter
+@Builder
+public class AdminConsoleContractResponse {
+
+  private static final DateTimeFormatter DATETIME =
+      DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+  private String id;
+  private String memberCode;
+  private String contractType; // lease | extension | business
+  private String lessorName;
+  private String lesseeName;
+  private String propertyAddress;
+  private Long monthlyRent;
+  private Long managementFee;
+  private String contractStartDate; // yyyy-MM-dd
+  private String contractEndDate;
+  private String submittedAt;
+  private String status; // pending | approved | rejected
+  private String reviewedAt;
+  private String rejectReason;
+  private String fileName;
+
+  /**
+   * 검수 단계 enum 명 그대로 노출 (PENDING/AUTO_PASSED/AUTO_FAILED/MANUAL_APPROVED/MANUAL_REJECTED). 프론트가 이
+   * 값으로 "AI 승인"(AUTO_PASSED)·"수동 검수 필요"(AUTO_FAILED) 등을 파생한다.
+   */
+  private String reviewStage;
+
+  // ── 계약서 검수 상세(모달)에서 원본 계약서와 대조하는 사용자 입력 항목 ─────────────────
+  // 목록/부트스트랩 응답에도 포함되지만, 계좌번호만은 마스킹된 값만 노출한다(전체 값은 별도 열람 API).
+
+  /** 입금 은행명 */
+  private String landlordBankName;
+
+  /** 예금주명 (임대인과 다를 수 있음) */
+  private String landlordDepositorName;
+
+  /** 임대인 계좌번호 — 마스킹된 값(****-****-**34). 전체 값은 /admin/contracts/{id}/landlord-account 로만. */
+  private String landlordAccountMasked;
+
+  /** 임대인 연락처 — 마스킹(010-****-5678) */
+  private String landlordPhone;
+
+  /** 상세주소 (예: 104동 102호) */
+  private String propertyAddressDetail;
+
+  /** 주소 별칭 원값 (home | store | etc). 한글 변환은 프론트 담당. */
+  private String propertyAddressAlias;
+
+  /** 납부 유형 (RECURRING | ONE_TIME) */
+  private String paymentType;
+
+  /** 정기 납부일 (1~28) */
+  private Integer paymentDay;
+
+  /** 다음 납부 예정일 (yyyy-MM-dd) */
+  private String nextPaymentDate;
+
+  /** 계약서 상 월세 금액 (실제 청구 월세와 다를 수 있음). 미입력 시 null. */
+  private Long contractRentAmount;
+
+  /** 사업자 여부 */
+  private Boolean isCorporate;
+
+  /** 계약 연장 여부 */
+  private Boolean isExtended;
+
+  /** 계좌번호 복호화 없이 변환 (마스킹 계좌는 null). */
+  public static AdminConsoleContractResponse from(Contract c) {
+    return from(c, null);
+  }
+
+  /**
+   * 계약 → 어드민 응답 변환.
+   *
+   * @param landlordAccountMasked 이미 마스킹된 임대인 계좌번호. 복호화는 호출부(서비스)가 담당하며 평문은 여기까지 오지 않는다.
+   */
+  public static AdminConsoleContractResponse from(Contract c, String landlordAccountMasked) {
+    return AdminConsoleContractResponse.builder()
+        .id("C" + String.format("%08d", c.getId()))
+        .memberCode(c.getUser() != null ? c.getUser().getMemberCode() : null)
+        .contractType(mapType(c.getIsCorporate(), c.getIsExtended()))
+        .lessorName(c.getLandlordName())
+        .lesseeName(c.getTenantName())
+        .propertyAddress(buildAddress(c.getPropertyAddress(), c.getPropertyAddressDetail()))
+        .monthlyRent(c.getRentAmount() != null ? c.getRentAmount().longValue() : 0L)
+        .managementFee(c.getManagementFee() != null ? c.getManagementFee().longValue() : 0L)
+        .contractStartDate(
+            c.getContractStartDate() != null ? c.getContractStartDate().toString() : null)
+        .contractEndDate(c.getContractEndDate() != null ? c.getContractEndDate().toString() : null)
+        .submittedAt(formatDateTime(c.getCreatedAt()))
+        .status(mapStatus(c.getStatus(), c.getReviewStage()))
+        .reviewedAt(formatDateTime(c.getReviewedAt()))
+        .rejectReason(pickRejectReason(c))
+        .fileName(buildFileName(c))
+        .reviewStage(c.getReviewStage() != null ? c.getReviewStage().name() : null)
+        .landlordBankName(c.getLandlordBankName())
+        .landlordDepositorName(c.getLandlordDepositorName())
+        .landlordAccountMasked(landlordAccountMasked)
+        .landlordPhone(maskPhoneSafely(c.getLandlordPhone()))
+        .propertyAddressDetail(c.getPropertyAddressDetail())
+        .propertyAddressAlias(c.getPropertyAddressAlias())
+        .paymentType(c.getPaymentType() != null ? c.getPaymentType().name() : null)
+        .paymentDay(c.getPaymentDay())
+        .nextPaymentDate(formatDate(c.getNextPaymentDate()))
+        .contractRentAmount(toLong(c.getContractRentAmount()))
+        .isCorporate(Boolean.TRUE.equals(c.getIsCorporate()))
+        .isExtended(Boolean.TRUE.equals(c.getIsExtended()))
+        .build();
+  }
+
+  /** 전화번호 마스킹 — 미입력(null/blank)은 마스킹 문자열 대신 null 로 두어 프론트가 "-" 로 표시하게 한다. */
+  private static String maskPhoneSafely(String phone) {
+    if (phone == null || phone.isBlank()) return null;
+    return MaskingUtil.maskPhone(phone);
+  }
+
+  private static Long toLong(BigDecimal value) {
+    return value != null ? value.longValue() : null;
+  }
+
+  private static String formatDate(LocalDate date) {
+    return date != null ? date.toString() : null;
+  }
+
+  private static String mapType(Boolean isCorporate, Boolean isExtended) {
+    if (Boolean.TRUE.equals(isCorporate)) return "business";
+    if (Boolean.TRUE.equals(isExtended)) return "extension";
+    return "lease";
+  }
+
+  private static String buildAddress(String base, String detail) {
+    if (base == null) return null;
+    if (detail == null || detail.isBlank()) return base;
+    return base + " " + detail;
+  }
+
+  private static String mapStatus(ContractStatus status, ReviewStage stage) {
+    // AUTO_FAILED 는 "최종 반려"가 아니라 "AI 보류 → 관리자 수동 검수 대기" 이므로 pending 으로 본다.
+    // (manualReviewRequired=true 로 별도 표시되며 승인/반려 액션 대상이 된다.)
+    if (status == ContractStatus.CANCELLED || stage == ReviewStage.MANUAL_REJECTED) {
+      return "rejected";
+    }
+    if (stage == ReviewStage.MANUAL_APPROVED
+        || stage == ReviewStage.AUTO_PASSED
+        || status == ContractStatus.SCHEDULED
+        || status == ContractStatus.TRANSFERRING
+        || status == ContractStatus.PAID
+        || status == ContractStatus.REGISTERED) {
+      return "approved";
+    }
+    return "pending";
+  }
+
+  private static String pickRejectReason(Contract c) {
+    if (c.getReviewComment() != null && !c.getReviewComment().isBlank())
+      return c.getReviewComment();
+    return c.getAiFailReason();
+  }
+
+  /** 파일명: contract_file_url 의 마지막 path segment → 없으면 "{landlord}_{tenant}.pdf". */
+  private static String buildFileName(Contract c) {
+    String url = c.getContractFileUrl();
+    if (url != null && !url.isBlank()) {
+      int slash = url.lastIndexOf('/');
+      String tail = slash >= 0 ? url.substring(slash + 1) : url;
+      int q = tail.indexOf('?');
+      if (q >= 0) tail = tail.substring(0, q);
+      if (!tail.isBlank()) return tail;
+    }
+    String tenant = c.getTenantName() != null ? c.getTenantName() : "임차인";
+    return "임대차계약서_" + tenant + ".pdf";
+  }
+
+  private static String formatDateTime(LocalDateTime t) {
+    return t != null ? t.format(DATETIME) : null;
+  }
+}
