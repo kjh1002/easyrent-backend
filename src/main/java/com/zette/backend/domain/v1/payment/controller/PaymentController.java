@@ -45,13 +45,23 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "결제", description = "결제 API")
 public class PaymentController {
 
-  private static final String DEFAULT_REDIRECT_BASE = "https://dev.zettepay.com/";
-
   private final PaymentService paymentService;
+
+  /**
+   * 결제 후 리다이렉트 기본 베이스(폴백). redirect 파라미터가 없거나 허용목록 밖일 때 이 값으로 돌려보낸다. 반드시 이지렌트 자체 도메인이어야 한다(과거 기본값이
+   * dev.zettepay.com 이라 이지렌트 결제 사용자가 제때로 튕기는 결합이 있었다).
+   */
+  @Value("${app.redirect.default-base:https://easyrent.example.com/}")
+  private String defaultRedirectBase;
 
   /** 결제 리다이렉트 허용 호스트 목록(콤마분리). 오픈 리다이렉트 방어용. */
   @Value("${app.redirect.allowed-hosts:}")
   private String allowedRedirectHostsRaw;
+
+  /** 항상 '/' 로 끝나는 기본 베이스 반환. */
+  private String defaultRedirectBase() {
+    return defaultRedirectBase.endsWith("/") ? defaultRedirectBase : defaultRedirectBase + "/";
+  }
 
   /**
    * 클라가 준 redirect 값의 호스트가 허용목록에 속할 때만 그 base 를 사용, 아니면 기본값으로 폴백. 빈 값/파싱 실패도 기본값(기존 동작 유지).
@@ -60,17 +70,17 @@ public class PaymentController {
    */
   private String resolveRedirectBase(String redirect) {
     if (redirect == null || redirect.isBlank()) {
-      return DEFAULT_REDIRECT_BASE;
+      return defaultRedirectBase();
     }
     String trimmed = redirect.trim();
     try {
       URI uri = URI.create(trimmed);
       String host = uri.getHost();
       if (host == null || !isAllowedHost(host)) {
-        return DEFAULT_REDIRECT_BASE;
+        return defaultRedirectBase();
       }
     } catch (Exception e) {
-      return DEFAULT_REDIRECT_BASE;
+      return defaultRedirectBase();
     }
     return trimmed.endsWith("/") ? trimmed : trimmed + "/";
   }
@@ -168,7 +178,7 @@ public class PaymentController {
       return new ResponseEntity<>(headers, HttpStatus.FOUND);
     } catch (Exception e) {
       HttpHeaders headers = new HttpHeaders();
-      headers.setLocation(URI.create("https://dev.zettepay.com/" + path));
+      headers.setLocation(URI.create(defaultRedirectBase() + path));
       return new ResponseEntity<>(headers, HttpStatus.FOUND);
     }
   }
@@ -250,7 +260,7 @@ public class PaymentController {
       return new ResponseEntity<>(headers, HttpStatus.FOUND);
     } catch (Exception e) {
       HttpHeaders headers = new HttpHeaders();
-      headers.setLocation(URI.create("https://dev.zettepay.com/" + path));
+      headers.setLocation(URI.create(defaultRedirectBase() + path));
       return new ResponseEntity<>(headers, HttpStatus.FOUND);
     }
   }
