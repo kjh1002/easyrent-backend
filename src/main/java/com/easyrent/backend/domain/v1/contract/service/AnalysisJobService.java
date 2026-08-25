@@ -1,10 +1,10 @@
 package com.easyrent.backend.domain.v1.contract.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.easyrent.backend.domain.v1.contract.entity.AnalysisJob;
 import com.easyrent.backend.domain.v1.contract.entity.AnalysisJobStatus;
 import com.easyrent.backend.global.exception.CustomException;
 import com.easyrent.backend.global.exception.ErrorCode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;

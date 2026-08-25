@@ -1,12 +1,12 @@
 package com.easyrent.backend.domain.v1.contract.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.easyrent.backend.domain.v1.contract.service.AnalysisCacheService.CachedAnalysis;
 import com.easyrent.backend.global.alert.AlertLevel;
 import com.easyrent.backend.global.alert.SlackNotifier;
 import com.easyrent.backend.global.exception.CustomException;
 import com.easyrent.backend.global.exception.ErrorCode;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.bucket4j.Bucket;
 import java.net.URI;
 import java.net.http.HttpClient;

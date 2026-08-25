@@ -1,8 +1,8 @@
 package com.easyrent.backend.domain.v1.contract.dto.response;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
 import com.easyrent.backend.domain.v1.contract.entity.AnalysisJob;
 import com.easyrent.backend.domain.v1.contract.entity.AnalysisJobStatus;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 /** 비동기 분석 잡 조회 응답. */
 @JsonInclude(JsonInclude.Include.NON_NULL)

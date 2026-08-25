@@ -1,9 +1,9 @@
 package com.easyrent.backend.domain.v1.admin.dto;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.easyrent.backend.domain.v1.contract.entity.Contract;
 import com.easyrent.backend.domain.v1.payment.entity.Payment;
 import com.easyrent.backend.domain.v1.user.entity.User;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import lombok.Builder;

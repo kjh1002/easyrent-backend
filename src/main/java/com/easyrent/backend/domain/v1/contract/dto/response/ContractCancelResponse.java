@@ -1,7 +1,7 @@
 package com.easyrent.backend.domain.v1.contract.dto.response;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
 import com.easyrent.backend.domain.v1.contract.entity.Contract.ContractStatus;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import java.time.LocalDateTime;
 import lombok.Builder;
 import lombok.Getter;

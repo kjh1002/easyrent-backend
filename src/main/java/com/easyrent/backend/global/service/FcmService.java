@@ -1,5 +1,8 @@
 package com.easyrent.backend.global.service;
 
+import com.easyrent.backend.domain.v1.notification.entity.Notification;
+import com.easyrent.backend.domain.v1.notification.entity.Notification.NotificationType;
+import com.easyrent.backend.domain.v1.user.entity.User;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.messaging.AndroidConfig;
 import com.google.firebase.messaging.ApnsConfig;
@@ -9,9 +12,6 @@ import com.google.firebase.messaging.FirebaseMessagingException;
 import com.google.firebase.messaging.Message;
 import com.google.firebase.messaging.MessagingErrorCode;
 import com.google.firebase.messaging.SendResponse;
-import com.easyrent.backend.domain.v1.notification.entity.Notification;
-import com.easyrent.backend.domain.v1.notification.entity.Notification.NotificationType;
-import com.easyrent.backend.domain.v1.user.entity.User;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;

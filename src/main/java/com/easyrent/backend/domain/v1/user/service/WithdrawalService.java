@@ -91,7 +91,8 @@ public class WithdrawalService {
 
     long couponCount =
         userCouponRepository.countByUserIdAndStatus(
-            userId, com.easyrent.backend.domain.v1.coupon.entity.UserCoupon.UserCouponStatus.ISSUED);
+            userId,
+            com.easyrent.backend.domain.v1.coupon.entity.UserCoupon.UserCouponStatus.ISSUED);
     if (couponCount > 0) {
       warnings.add(String.format("보유 쿠폰 %d개가 소멸됩니다.", couponCount));
     }

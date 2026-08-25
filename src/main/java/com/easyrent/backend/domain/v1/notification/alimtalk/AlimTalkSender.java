@@ -1,11 +1,11 @@
 package com.easyrent.backend.domain.v1.notification.alimtalk;
 
+import com.easyrent.backend.global.alert.AlertLevel;
+import com.easyrent.backend.global.alert.SlackNotifier;
 import com.solapi.sdk.SolapiClient;
 import com.solapi.sdk.message.model.Message;
 import com.solapi.sdk.message.model.kakao.KakaoOption;
 import com.solapi.sdk.message.service.DefaultMessageService;
-import com.easyrent.backend.global.alert.AlertLevel;
-import com.easyrent.backend.global.alert.SlackNotifier;
 import jakarta.annotation.PostConstruct;
 import java.util.EnumMap;
 import java.util.Map;
@@ -17,8 +17,8 @@ import org.springframework.util.StringUtils;
 
 /**
  * Solapi 기반 카카오 알림톡 발송 구현체. SMS 발송({@link
- * com.easyrent.backend.domain.v1.auth.service.SolapiSmsSender})과 동일한 Solapi 계정/발신번호를 쓰되, 메시지에 {@link
- * KakaoOption}(발신프로필 pfId + 사전 심사 templateId + 치환 변수)을 붙여 알림톡으로 전송한다.
+ * com.easyrent.backend.domain.v1.auth.service.SolapiSmsSender})과 동일한 Solapi 계정/발신번호를 쓰되, 메시지에
+ * {@link KakaoOption}(발신프로필 pfId + 사전 심사 templateId + 치환 변수)을 붙여 알림톡으로 전송한다.
  *
  * <p>대체문자(알림톡 실패 시 SMS/LMS 대체발송) 사용 여부·내용은 Solapi 템플릿(콘솔) 설정이 관장한다. 따라서 발송 시 별도 대체문자 본문을 싣지 않는다.
  */

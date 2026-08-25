@@ -1,7 +1,7 @@
 package com.easyrent.backend.domain.v1.admin.dto;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
 import com.easyrent.backend.domain.v1.notification.entity.Notification.NotificationType;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.Builder;

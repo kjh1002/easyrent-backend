@@ -1,11 +1,11 @@
 package com.easyrent.backend.domain.v1.auth.service;
 
+import com.easyrent.backend.global.exception.CustomException;
+import com.easyrent.backend.global.exception.ErrorCode;
 import com.solapi.sdk.SolapiClient;
 import com.solapi.sdk.message.exception.SolapiMessageNotReceivedException;
 import com.solapi.sdk.message.model.Message;
 import com.solapi.sdk.message.service.DefaultMessageService;
-import com.easyrent.backend.global.exception.CustomException;
-import com.easyrent.backend.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

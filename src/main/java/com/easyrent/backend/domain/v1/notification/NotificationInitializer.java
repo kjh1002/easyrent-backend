@@ -71,8 +71,8 @@ public class NotificationInitializer {
    *
    * <ul>
    *   <li>PAYMENT_3DAYS_BEFORE / PAYMENT_1DAY_BEFORE — {@link
-   *       com.easyrent.backend.domain.v1.notification.scheduler.PaymentNotificationScheduler} address
-   *       / amount / paymentDate 전달
+   *       com.easyrent.backend.domain.v1.notification.scheduler.PaymentNotificationScheduler}
+   *       address / amount / paymentDate 전달
    *   <li>COUPON_EXPIRE_1DAY — {@link
    *       com.easyrent.backend.domain.v1.notification.scheduler.CouponNotificationScheduler}
    *       couponName / expireDate 전달

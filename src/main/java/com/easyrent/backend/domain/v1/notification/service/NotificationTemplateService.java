@@ -1,13 +1,13 @@
 package com.easyrent.backend.domain.v1.notification.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.easyrent.backend.domain.v1.notification.dto.NotificationMessage;
 import com.easyrent.backend.domain.v1.notification.entity.NotificationTemplate;
 import com.easyrent.backend.domain.v1.notification.repository.NotificationTemplateRepository;
 import com.easyrent.backend.global.exception.CustomException;
 import com.easyrent.backend.global.exception.ErrorCode;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
