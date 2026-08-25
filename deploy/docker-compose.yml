@@ -13,6 +13,10 @@ services:
     # 로그를 호스트에 보존 — 컨테이너를 재생성(배포)해도 파일이 남는다.
     volumes:
       - ./logs:/app/logs
+      # 비밀키는 이미지에 굽지 않고 노드 파일을 read-only 로 마운트한다.
+      # (경로는 FirebaseConfig 의 external 폴백 위치, OCI_KEY_FILE 설정과 일치시킬 것)
+      - ./secrets/firebase-service-account.json:/firebase-service-account.json:ro
+      - ./secrets/oci-private-key.pem:/oci/private-key.pem:ro
     # docker json-file 로그 무한 증식 방지(콘솔 로그용 로테이션).
     logging:
       driver: json-file
