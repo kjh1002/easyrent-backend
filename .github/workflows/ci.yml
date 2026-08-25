@@ -1,0 +1,42 @@
+name: CI
+
+# PR 에서 컴파일이 깨지는지 먼저 확인한다.
+# develop 머지가 곧 운영 배포이므로, 특히 의존성 업데이트(Dependabot) PR 이
+# 컴파일을 깨뜨리지 않는지 여기서 잡는 것이 목적이다.
+#
+# 주의: 서브모듈(Backend-Config)은 받지 않는다.
+#   - Dependabot PR 은 저장소 시크릿(GH_PAT)에 접근할 수 없다.
+#   - compileJava 는 src/main/resources 없이도 동작하므로 의존성 검증에는 충분하다.
+#   - 리소스가 필요한 검증은 develop 머지 후 배포 워크플로우가 수행한다.
+on:
+  pull_request:
+    branches: [develop]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Compile
+        run: |
+          chmod +x ./gradlew
+          ./gradlew compileJava --no-daemon
+
+      # 테스트는 현재 3개뿐이고 컨텍스트 로딩에 외부 리소스가 필요해 게이트로 쓰지 않는다.
+      # 테스트가 갖춰지면 아래를 활성화한다.
+      # - name: Test
+      #   run: ./gradlew test --no-daemon
