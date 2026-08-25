@@ -34,7 +34,9 @@ dependencies {
 
     // 스키마 마이그레이션. ddl-auto=validate 로 전환했으므로 스키마 변경은 여기를 통해서만 한다.
     // flyway-mysql 은 MariaDB/MySQL 계열 지원에 필요하다(Flyway 9+ 에서 분리됨).
-    implementation 'org.flywaydb:flyway-core'
+    // Spring Boot 4 부터 Flyway 자동설정이 spring-boot-autoconfigure 에서 분리됐다.
+    // 이 모듈이 없으면 flyway-core 가 클래스패스에 있어도 마이그레이션이 실행되지 않는다.
+    implementation 'org.springframework.boot:spring-boot-flyway'
     implementation 'org.flywaydb:flyway-mysql'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-security'
