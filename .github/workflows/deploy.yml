@@ -123,27 +123,38 @@ jobs:
           printf '%s\n' "${{ secrets.DEPLOY_BE1_KEY }}" > ~/.ssh/be1.key
           printf '%s\n' "${{ secrets.DEPLOY_BE2_KEY }}" > ~/.ssh/be2.key
           chmod 600 ~/.ssh/*.key
+
+          # 서버 신원 검증용 호스트 키. 이 값이 없거나 서버 키가 바뀌면 배포는 접속 단계에서 멈춘다.
+          # (중간자 공격 시 jar·.env·DB 비밀번호·JWT/암호화 키가 엉뚱한 서버로 가는 것을 막는다)
+          # 서버 재구축으로 호스트 키가 바뀌면 DEPLOY_KNOWN_HOSTS 시크릿을 갱신할 것.
+          printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+          if [ ! -s ~/.ssh/known_hosts ]; then
+            echo "DEPLOY_KNOWN_HOSTS 시크릿이 비어 있습니다. 호스트 키 검증 없이 배포하지 않습니다." >&2
+            exit 1
+          fi
+
           cat > ~/.ssh/config <<EOF
           Host lb
             HostName ${LB_HOST}
             User ubuntu
             IdentityFile ~/.ssh/lb.key
-            StrictHostKeyChecking no
-            UserKnownHostsFile /dev/null
+            StrictHostKeyChecking yes
+            UserKnownHostsFile ~/.ssh/known_hosts
           Host be1
             HostName ${BE1_HOST}
             User ubuntu
             IdentityFile ~/.ssh/be1.key
             ProxyJump lb
-            StrictHostKeyChecking no
-            UserKnownHostsFile /dev/null
+            StrictHostKeyChecking yes
+            UserKnownHostsFile ~/.ssh/known_hosts
           Host be2
             HostName ${BE2_HOST}
             User ubuntu
             IdentityFile ~/.ssh/be2.key
             ProxyJump lb
-            StrictHostKeyChecking no
-            UserKnownHostsFile /dev/null
+            StrictHostKeyChecking yes
+            UserKnownHostsFile ~/.ssh/known_hosts
           EOF
           chmod 600 ~/.ssh/config
 
