@@ -36,7 +36,16 @@ jobs:
           chmod +x ./gradlew
           ./gradlew compileJava --no-daemon
 
-      # 테스트는 현재 3개뿐이고 컨텍스트 로딩에 외부 리소스가 필요해 게이트로 쓰지 않는다.
-      # 테스트가 갖춰지면 아래를 활성화한다.
-      # - name: Test
-      #   run: ./gradlew test --no-daemon
+      # 인프라 없이 도는 단위 테스트(@Tag("unit"))만 실행한다.
+      # 전체 test 는 @SpringBootTest 가 실제 DB/Redis 를 요구해 CI 에서 돌릴 수 없다.
+      # 새 순수 테스트에 @Tag("unit") 을 붙이면 자동으로 이 게이트에 포함된다.
+      - name: Unit tests
+        run: ./gradlew unitTest --no-daemon
+
+      - name: Upload test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: build/reports/tests/unitTest/
+          retention-days: 7

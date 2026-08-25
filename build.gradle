@@ -126,6 +126,19 @@ jacocoTestCoverageVerification {
     }
 }
 
+// 인프라(DB/Redis/시크릿) 없이 도는 테스트만 골라 실행한다.
+// 전체 test 는 @SpringBootTest 가 실제 DB 를 요구해서 CI 에서 돌릴 수 없다.
+// 새 순수 테스트에는 @Tag("unit") 을 붙이면 여기에 포함된다.
+tasks.register('unitTest', Test) {
+    description = 'Spring 컨텍스트가 필요 없는 단위 테스트만 실행'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags 'unit'
+    }
+}
+
 tasks.named('test') {
     useJUnitPlatform()
     finalizedBy jacocoTestReport
