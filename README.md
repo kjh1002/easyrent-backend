@@ -13,12 +13,18 @@
 ### Redis 실행 (Docker)
 
 ```bash
-# Redis 컨테이너 실행
-docker-compose up -d redis
+# Redis 컨테이너 실행 (루프백에만 바인딩)
+docker run -d --name easyrent-redis -p 127.0.0.1:6379:6379 \
+  redis:7-alpine redis-server --appendonly yes
 
 # 로그 확인
-docker-compose logs -f redis
+docker logs -f easyrent-redis
 ```
+
+> **`REDIS_HOST=localhost` 를 함께 지정해야 한다.**
+> `application.properties` 의 기본값은 `redis` 인데, 이건 도커 네트워크 안에서만
+> 유효한 이름이라 호스트 머신에서 앱을 실행하면 이름 해석에 실패한다.
+> (운영은 배포 워크플로가 `REDIS_HOST=10.0.1.31` 을 주입하므로 무관하다.)
 
 ### 최초 클론 및 설정
 ```bash

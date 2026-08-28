@@ -21,7 +21,7 @@ SMS 인증번호 발송/검증에 Redis를 사용한다.
 ### Redis 없이 실행 시
 
 SMS 인증 API(`/api/v1/auth/sms/send`, `/api/v1/auth/sms/verify`) 호출 시 Redis 연결 오류가 발생한다.  
-로컬 개발 시 `docker-compose up -d redis`로 Redis를 먼저 실행해야 한다.
+로컬 개발 시 Redis 컨테이너를 먼저 띄우고 `REDIS_HOST=localhost` 를 지정해야 한다(README 참고).
 
 ### "Could not safely identify store assignment" 로그
 
