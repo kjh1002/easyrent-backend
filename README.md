@@ -1,4 +1,4 @@
-# Zette Backend
+# easyrent Backend
 
 ## 🚀 시작하기
 
@@ -28,8 +28,8 @@ docker logs -f easyrent-redis
 
 ### 최초 클론 및 설정
 ```bash
-# 1. 저장소 클론 (서브모듈 포함)
-git clone --recurse-submodules git@github.com:zette-develop/Backend.git
+# 1. 저장소 클론
+git clone git@github.com:easyrent-develop/Backend.git
 cd Backend
 
 # 2. Git hooks 설치
@@ -115,7 +115,7 @@ Backend/                          # 메인 저장소
 ### 설정 파일 수정 방법
 ```bash
 # 1. Backend 프로젝트 디렉토리에서
-cd ~/workspace/zette/backend
+cd ~/workspace/easyrent-Backend
 
 # 2. 서브모듈로 이동
 cd src/main/resources
