@@ -13,6 +13,8 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Component;
 
@@ -50,6 +52,9 @@ public class AnalysisJobWorker implements org.springframework.context.SmartLifec
 
   private final java.util.List<Thread> workers = new java.util.ArrayList<>();
   private volatile boolean running = false;
+  // 컨텍스트 종료 시작 플래그. ContextClosedEvent 는 bean destroy 보다 먼저 발행되므로,
+  // Redis 연결 팩토리가 내려가기 전에 이 값이 true 가 된다 → 종료 중 폴링 예외를 확실히 구분한다.
+  private volatile boolean shuttingDown = false;
 
   public AnalysisJobWorker(
       RedisTemplate<String, String> redisTemplate,
@@ -97,6 +102,12 @@ public class AnalysisJobWorker implements org.springframework.context.SmartLifec
     log.info("[AnalysisJobWorker] 워커 종료 완료");
   }
 
+  /** 컨텍스트 종료 개시 감지 — bean destroy(연결 팩토리 stop) 이전에 실행되어 종료 상태를 미리 표시한다. */
+  @EventListener(ContextClosedEvent.class)
+  void onContextClosing() {
+    shuttingDown = true;
+  }
+
   @Override
   public boolean isRunning() {
     return running;
@@ -119,7 +130,7 @@ public class AnalysisJobWorker implements org.springframework.context.SmartLifec
           process(payload);
         }
       } catch (Exception e) {
-        if (!running || Thread.currentThread().isInterrupted()) {
+        if (!running || shuttingDown || Thread.currentThread().isInterrupted()) {
           return;
         }
         // 종료 절차 중 커넥션이 먼저 닫히면 폴링이 예외를 받는다. 장애가 아니므로 알림 대상에서 뺀다.

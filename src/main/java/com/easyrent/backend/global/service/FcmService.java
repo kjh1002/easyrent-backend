@@ -6,6 +6,8 @@ import com.easyrent.backend.domain.v1.user.entity.User;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.messaging.AndroidConfig;
 import com.google.firebase.messaging.ApnsConfig;
+import com.google.firebase.messaging.Aps;
+import com.google.firebase.messaging.ApsAlert;
 import com.google.firebase.messaging.BatchResponse;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
@@ -180,8 +182,21 @@ public class FcmService {
     if (notification.getId() != null) {
       String collapseKey = "notif-" + notification.getId();
       builder.setAndroidConfig(AndroidConfig.builder().setCollapseKey(collapseKey).build());
+      // ApnsConfig 를 지정하면 Firebase Admin SDK 는 aps 를 필수로 요구한다("aps must be specified").
+      // collapse 헤더만 넣고 aps 를 빠뜨리면 iOS 푸시 빌드가 IllegalArgumentException 으로 실패한다.
+      // top-level notification 과 동일한 title/body 를 aps.alert 에 채워 무음 푸시도 방지한다.
       builder.setApnsConfig(
-          ApnsConfig.builder().putHeader("apns-collapse-id", collapseKey).build());
+          ApnsConfig.builder()
+              .putHeader("apns-collapse-id", collapseKey)
+              .setAps(
+                  Aps.builder()
+                      .setAlert(
+                          ApsAlert.builder()
+                              .setTitle(notification.getTitle())
+                              .setBody(notification.getMessage())
+                              .build())
+                      .build())
+              .build());
     }
 
     return builder.build();
