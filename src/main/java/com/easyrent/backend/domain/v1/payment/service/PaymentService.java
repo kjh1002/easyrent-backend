@@ -95,7 +95,6 @@ public class PaymentService {
   private final PreSettlementService preSettlementService;
   private final SecurityAuditLogger securityAuditLogger;
   private final SlackNotifier slackNotifier;
-  private final TransferService transferService;
 
   /**
    * PG 승인 실패 알림(매출 직결 → CRITICAL).
@@ -121,25 +120,6 @@ public class PaymentService {
           "payment-fail:" + reasonCode);
     } catch (Exception ignored) {
       // 알림 실패가 결제 처리 결과를 바꾸면 안 된다.
-    }
-  }
-
-  /**
-   * 취소 페어링 정합성 깨짐 알림 — 빅스 예약이체는 취소됐는데 다날 취소가 실패한 상태. 결제는 유지되지만 임대인 예약이체가 빠져 있으므로, 취소 재시도(빅스 쪽은 멱등)
-   * 또는 수동 대응이 필요하다. 금액·계좌정보는 싣지 않는다.
-   */
-  private void notifyCancelMismatch(Payment payment) {
-    try {
-      slackNotifier.send(
-          AlertLevel.CRITICAL,
-          "취소 정합성 깨짐 — 빅스만 취소됨",
-          "빅스 예약이체는 취소됐으나 다날 결제취소가 실패했습니다. 결제는 유지 중이며 임대인 예약이체가 없는 상태 — 취소 재시도 또는 수동 대응 필요. 주문="
-              + payment.getOrderId(),
-          java.util.Map.of(
-              "결제ID", String.valueOf(payment.getId()), "orderId", payment.getOrderId()),
-          "cancel-mismatch:" + payment.getOrderId());
-    } catch (Exception ignored) {
-      // 알림 실패가 취소 처리 결과를 바꾸면 안 된다.
     }
   }
 
@@ -380,31 +360,6 @@ public class PaymentService {
     contract.setStatus(ContractStatus.SCHEDULED);
     contractRepository.save(contract);
 
-    // 빅스 지급대행이 켜져 있으면 다날 승인과 쌍으로 임대인 예약이체(송금일 09:00)를 등록한다.
-    // 등록 실패 시 다날 승인을 보상 취소하고 결제를 실패시킨다 — 둘 다 성공해야 결제 성공.
-    if (transferService.isEnabled()) {
-      try {
-        transferService.registerReservedForPayment(payment);
-      } catch (RuntimeException registerFailure) {
-        try {
-          danalPaymentClient.cancel(
-              DanalCancelRequest.builder()
-                  .method(request.getMethod())
-                  .transactionId(request.getTransactionId())
-                  .amount(request.getAmount())
-                  .cancelReason("임대인 이체 등록 실패 — 승인 보상 취소")
-                  .build(),
-              payment.isPreSettlement());
-        } catch (Exception danalCancelFailure) {
-          // 승인은 됐는데 보상 취소까지 실패 — 다날 원장에 승인만 남는다. 수동 확인 필요.
-          // (다날 클라이언트가 취소 실패 Slack 알림을 이미 보냈다.)
-          log.error("다날 보상 취소 실패: orderId={}", payment.getOrderId(), danalCancelFailure);
-        }
-        notifyPaymentFailure(payment, "TRANSFER_REGISTER_FAILED");
-        throw registerFailure;
-      }
-    }
-
     // 부과 수수료 100원당 1포인트 적립 (포인트로 수수료를 모두 차감했다면 0)
     int earnedPoints = payment.getFee() != null ? payment.getFee().intValue() / POINT_EARN_RATE : 0;
     if (earnedPoints > 0) {
@@ -479,28 +434,15 @@ public class PaymentService {
       throw new CustomException(ErrorCode.PAYMENT_NOT_CANCELABLE);
     }
 
-    // 1) 빅스 예약이체 취소 — 반드시 다날보다 먼저. 여기서 실패하면 예외 전파로 아무것도 취소되지 않는다.
-    //    다날/빅스 둘 다 성공해야 진짜 취소다.
-    boolean bigsCanceled = transferService.cancelReservedForPayment(payment);
-
-    // 2) 다날 서버 취소 — 실패 시 예외 전파로 트랜잭션 롤백
-    try {
-      danalPaymentClient.cancel(
-          DanalCancelRequest.builder()
-              .method(payment.getMethod() != null ? payment.getMethod().name() : "CARD")
-              .transactionId(payment.getPgTransactionId())
-              .amount(payment.getFinalAmount())
-              .cancelReason("사용자 자발적 취소")
-              .build(),
-          payment.isPreSettlement());
-    } catch (RuntimeException danalFailure) {
-      // 빅스는 이미 취소됐는데 다날이 실패 — 결제는 유지되지만 임대인 예약이체가 빠진 상태.
-      // 취소 재시도 시 빅스 쪽은 멱등 처리되어 다날 취소부터 이어지므로, 재시도로 해소되거나 수동 대응한다.
-      if (bigsCanceled) {
-        notifyCancelMismatch(payment);
-      }
-      throw danalFailure;
-    }
+    // 1) 다날 서버 취소 — 실패 시 예외 전파로 트랜잭션 롤백
+    danalPaymentClient.cancel(
+        DanalCancelRequest.builder()
+            .method(payment.getMethod() != null ? payment.getMethod().name() : "CARD")
+            .transactionId(payment.getPgTransactionId())
+            .amount(payment.getFinalAmount())
+            .cancelReason("사용자 자발적 취소")
+            .build(),
+        payment.isPreSettlement());
 
     // 2) Payment 상태 전이
     LocalDateTime now = LocalDateTime.now();
@@ -582,26 +524,16 @@ public class PaymentService {
     String cancelReason = (reason != null && !reason.isBlank()) ? reason : "관리자 강제 취소";
     boolean wasCaptured = payment.getStatus() == PaymentStatus.COMPLETED;
 
-    // 빅스 예약이체 취소 — 반드시 다날보다 먼저(사용자 취소와 동일한 페어링 규칙). 캡처 전 결제는 예약이 없어 no-op.
-    boolean bigsCanceled = transferService.cancelReservedForPayment(payment);
-
     // PG 승인(캡처)된 건만 다날 취소 호출 — 캡처 전 결제는 외부 취소 대상이 아님.
     if (wasCaptured && payment.getPgTransactionId() != null) {
-      try {
-        danalPaymentClient.cancel(
-            DanalCancelRequest.builder()
-                .method(payment.getMethod() != null ? payment.getMethod().name() : "CARD")
-                .transactionId(payment.getPgTransactionId())
-                .amount(payment.getFinalAmount())
-                .cancelReason(cancelReason)
-                .build(),
-            payment.isPreSettlement());
-      } catch (RuntimeException danalFailure) {
-        if (bigsCanceled) {
-          notifyCancelMismatch(payment);
-        }
-        throw danalFailure;
-      }
+      danalPaymentClient.cancel(
+          DanalCancelRequest.builder()
+              .method(payment.getMethod() != null ? payment.getMethod().name() : "CARD")
+              .transactionId(payment.getPgTransactionId())
+              .amount(payment.getFinalAmount())
+              .cancelReason(cancelReason)
+              .build(),
+          payment.isPreSettlement());
     }
 
     LocalDateTime now = LocalDateTime.now();
