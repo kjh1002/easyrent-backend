@@ -51,6 +51,8 @@ public enum ErrorCode {
   CONTRACT_NOT_FOUND(HttpStatus.NOT_FOUND, "CONTRACT_NOT_FOUND", "계약을 찾을 수 없습니다."),
   INVALID_CONTRACT_REVIEW_STATE(
       HttpStatus.BAD_REQUEST, "INVALID_CONTRACT_REVIEW_STATE", "수동 검수 대상 계약이 아닙니다. (AI 보류 상태가 아님)"),
+  PAYMENT_ALREADY_IN_PROGRESS(
+      HttpStatus.BAD_REQUEST, "PAYMENT_ALREADY_IN_PROGRESS", "이미 결제가 진행 중인 계약입니다. 송금 완료 후 다시 시도해주세요."),
   CONTRACT_REJECT_PAYMENT_IN_PROGRESS(
       HttpStatus.BAD_REQUEST,
       "CONTRACT_REJECT_PAYMENT_IN_PROGRESS",
