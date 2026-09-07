@@ -55,9 +55,13 @@ public class AdminConsoleTransactionResponse {
   private String tenantAddress; // "우리집 (서울특별시 강남구 ...)"
   private String payeeName; // 수취인(예금주)
   private String payeeBank; // 수취 은행
-  private String payeeAccount; // 수취 계좌번호
+  private String payeeAccount; // 수취 계좌번호 — 마스킹된 값(****-****-1234)
+  private Long contractId; // 계약 ID — '전체보기'가 /admin/contracts/{id}/landlord-account 호출에 사용
 
   // ── 빅스페이먼츠 송금/이체확인증 증빙 상태 ──────────────────────────────────
+  /** 이체확인증 파일의 OCI object URL. 직접 열람 불가(비공개 버킷) — 열람은 서명 URL 발급 API 로. null = 미첨부. */
+  private String transferReceiptUrl;
+
   /** 송금 완료 처리가 가능한 대기 상태인지 (결제 COMPLETED + 미송금 + 계약 TRANSFERRING). */
   private boolean canCompleteTransfer;
 
@@ -73,7 +77,17 @@ public class AdminConsoleTransactionResponse {
   /** 이체확인증/결제코드 첨부 시각 (yyyy-MM-dd HH:mm:ss). */
   private String receiptUploadedAt;
 
+  /** 계좌 마스킹 없이 변환 (payeeAccount 는 null). */
   public static AdminConsoleTransactionResponse from(Payment p) {
+    return from(p, null);
+  }
+
+  /**
+   * 결제 → 어드민 거래 응답 변환.
+   *
+   * @param payeeAccountMasked 이미 마스킹된 수취(임대인) 계좌번호. 복호화는 호출부(서비스)가 담당하며 평문은 여기까지 오지 않는다.
+   */
+  public static AdminConsoleTransactionResponse from(Payment p, String payeeAccountMasked) {
     PaymentStatus s = p.getStatus();
     boolean isRefund = s == PaymentStatus.CANCELED;
     Contract c = p.getContract();
@@ -107,7 +121,9 @@ public class AdminConsoleTransactionResponse {
         .tenantAddress(buildTenantAddress(c))
         .payeeName(c != null ? c.getLandlordDepositorName() : null)
         .payeeBank(c != null ? c.getLandlordBankName() : null)
-        .payeeAccount(c != null ? c.getLandlordAccountNumber() : null)
+        .payeeAccount(payeeAccountMasked)
+        .contractId(c != null ? c.getId() : null)
+        .transferReceiptUrl(p.getTransferReceiptUrl())
         .canCompleteTransfer(canCompleteTransfer)
         .transferCompleted(transferCompleted)
         .hasReceipt(p.getTransferReceiptUrl() != null)

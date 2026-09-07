@@ -51,6 +51,10 @@ public enum ErrorCode {
   CONTRACT_NOT_FOUND(HttpStatus.NOT_FOUND, "CONTRACT_NOT_FOUND", "계약을 찾을 수 없습니다."),
   INVALID_CONTRACT_REVIEW_STATE(
       HttpStatus.BAD_REQUEST, "INVALID_CONTRACT_REVIEW_STATE", "수동 검수 대상 계약이 아닙니다. (AI 보류 상태가 아님)"),
+  CONTRACT_REJECT_PAYMENT_IN_PROGRESS(
+      HttpStatus.BAD_REQUEST,
+      "CONTRACT_REJECT_PAYMENT_IN_PROGRESS",
+      "결제가 진행된 계약은 검수 반려로 취소할 수 없습니다. 결제 취소 또는 계약 강제 해지를 이용하세요."),
   INVALID_INPUT(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "요청 값이 올바르지 않습니다."),
   CANNOT_MODIFY_EXPIRED_CONTRACT(
       HttpStatus.BAD_REQUEST, "CANNOT_MODIFY_EXPIRED_CONTRACT", "만료된 계약은 수정할 수 없습니다."),

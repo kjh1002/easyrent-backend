@@ -52,6 +52,10 @@ public class AdminConsoleContractResponse {
   private String status; // pending | approved | rejected
   private String reviewedAt;
   private String rejectReason;
+
+  /** 검수 메모 — 승인/대기 건의 관리자 코멘트(반려가 아닌 경우). 반려 사유와 구분해 표시한다. */
+  private String reviewComment;
+
   private String fileName;
 
   /**
@@ -110,6 +114,7 @@ public class AdminConsoleContractResponse {
    * @param landlordAccountMasked 이미 마스킹된 임대인 계좌번호. 복호화는 호출부(서비스)가 담당하며 평문은 여기까지 오지 않는다.
    */
   public static AdminConsoleContractResponse from(Contract c, String landlordAccountMasked) {
+    String mapped = mapStatus(c.getStatus(), c.getReviewStage());
     return AdminConsoleContractResponse.builder()
         .id("C" + String.format("%08d", c.getId()))
         .memberCode(c.getUser() != null ? c.getUser().getMemberCode() : null)
@@ -123,9 +128,13 @@ public class AdminConsoleContractResponse {
             c.getContractStartDate() != null ? c.getContractStartDate().toString() : null)
         .contractEndDate(c.getContractEndDate() != null ? c.getContractEndDate().toString() : null)
         .submittedAt(formatDateTime(c.getCreatedAt()))
-        .status(mapStatus(c.getStatus(), c.getReviewStage()))
+        .status(mapped)
         .reviewedAt(formatDateTime(c.getReviewedAt()))
-        .rejectReason(pickRejectReason(c))
+        // 반려 사유는 실제 반려(rejected) 건에서만 노출한다. 승인/대기 건의 review_comment 나
+        // ai_fail_reason 을 반려 사유로 표시하면(승인인데 "반려 사유" 라벨) 오해를 부른다.
+        .rejectReason("rejected".equals(mapped) ? pickRejectReason(c) : null)
+        // 승인/대기 건의 관리자 코멘트는 "검수 메모"로 별도 노출.
+        .reviewComment("rejected".equals(mapped) ? null : blankToNull(c.getReviewComment()))
         .fileName(buildFileName(c))
         .reviewStage(c.getReviewStage() != null ? c.getReviewStage().name() : null)
         .landlordBankName(c.getLandlordBankName())
@@ -172,7 +181,10 @@ public class AdminConsoleContractResponse {
   private static String mapStatus(ContractStatus status, ReviewStage stage) {
     // AUTO_FAILED 는 "최종 반려"가 아니라 "AI 보류 → 관리자 수동 검수 대기" 이므로 pending 으로 본다.
     // (manualReviewRequired=true 로 별도 표시되며 승인/반려 액션 대상이 된다.)
-    if (status == ContractStatus.CANCELLED || stage == ReviewStage.MANUAL_REJECTED) {
+    // 반려는 관리자가 명시적으로 반려한 경우(MANUAL_REJECTED)만.
+    // CANCELLED 라도 검수를 통과(AUTO_PASSED/MANUAL_APPROVED)한 뒤 결제취소/해지된 건은
+    // 검수 관점에서 "반려"가 아니다 → 아래 승인 판정으로 넘긴다.
+    if (stage == ReviewStage.MANUAL_REJECTED) {
       return "rejected";
     }
     if (stage == ReviewStage.MANUAL_APPROVED
@@ -184,6 +196,10 @@ public class AdminConsoleContractResponse {
       return "approved";
     }
     return "pending";
+  }
+
+  private static String blankToNull(String v) {
+    return (v == null || v.isBlank()) ? null : v;
   }
 
   private static String pickRejectReason(Contract c) {

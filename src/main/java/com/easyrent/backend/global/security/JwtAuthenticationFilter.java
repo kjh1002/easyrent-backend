@@ -87,17 +87,46 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     // 2. 헤더에 없으면 HttpOnly 쿠키(access_token)에서 JWT 추출
+    //
+    // 같은 이름의 쿠키가 여러 개 올 수 있다: 사용자 앱은 access_token 을 Domain=.easyrent.example.com
+    // 으로 심으므로 admin.easyrent.example.com 요청에도 함께 실려 오고, 관리자 콘솔의 host-only
+    // 쿠키와 이름이 겹친다. 브라우저의 쿠키 순서는 보장되지 않으므로 "첫 번째" 를 집으면
+    // 사용자 토큰이 관리자 토큰을 가려 어드민 API 가 403 으로 튕길 수 있다.
+    // → admin API 요청(/api/v1/admin/**)에서는 principal=ADMIN 인 토큰을 우선 선택한다.
     Cookie[] cookies = request.getCookies();
     if (cookies != null) {
+      boolean preferAdmin = request.getRequestURI().startsWith("/api/v1/admin/");
+      String first = null;
       for (Cookie cookie : cookies) {
-        if (ACCESS_TOKEN_COOKIE_NAME.equals(cookie.getName())
-            && StringUtils.hasText(cookie.getValue())) {
+        if (!ACCESS_TOKEN_COOKIE_NAME.equals(cookie.getName())
+            || !StringUtils.hasText(cookie.getValue())) {
+          continue;
+        }
+        if (first == null) {
+          first = cookie.getValue();
+          if (!preferAdmin) {
+            return first;
+          }
+        }
+        if (preferAdmin && isAdminToken(cookie.getValue())) {
           return cookie.getValue();
         }
+      }
+      if (first != null) {
+        return first;
       }
     }
 
     // 3. 둘 다 없으면 null
     return null;
+  }
+
+  /** 유효한(서명·만료 통과) 관리자 토큰인지 확인. 만료/위조면 false → 다른 후보로 폴백. */
+  private boolean isAdminToken(String token) {
+    try {
+      return "ADMIN".equals(jwtTokenProvider.getClaims(token).get("principal", String.class));
+    } catch (Exception e) {
+      return false;
+    }
   }
 }

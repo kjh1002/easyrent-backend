@@ -325,6 +325,34 @@ public class OciUtil {
    * OCI object URL 파싱 (형식: .../n/{namespace}/b/{bucket}/o/{objectName}) lease/extension/business 모두
    * 동일 형식.
    */
+  /**
+   * 이 서비스가 쓰는 오브젝트 스토리지의 URL 인지 검증(호스트·버킷 고정).
+   *
+   * <p>소유권 검사(objectName prefix)와 함께 사용 — 조작된 URL 로 타 호스트/타 버킷에 읽기 PAR 발급을
+   * 시도하는 것을 차단한다. oraclecloud.com 호스트 + 이 서비스의 버킷 표기가 있는 URL 만 통과한다.
+   */
+  public boolean isOwnStorageUrl(String fileUrl) {
+    if (fileUrl == null || fileUrl.isBlank()) {
+      return false;
+    }
+    // 호스트 검증: https://objectstorage.<region>.oraclecloud.com/... 형태만 허용.
+    // startsWith 만으로는 objectstorage.evil.com 이 통과하므로 호스트를 잘라 suffix 를 확인한다.
+    int schemeEnd = "https://".length();
+    int slash = fileUrl.indexOf('/', schemeEnd);
+    if (slash < 0 || !fileUrl.startsWith("https://objectstorage.")) {
+      return false;
+    }
+    String host = fileUrl.substring(schemeEnd, slash);
+    if (!host.endsWith(".oraclecloud.com")) {
+      return false;
+    }
+    OciUrlParts parts = parseOciObjectUrl(fileUrl);
+    if (parts == null || parts.bucketName() == null) {
+      return false;
+    }
+    return parts.bucketName().equals(bucketName);
+  }
+
   private OciUrlParts parseOciObjectUrl(String fileUrl) {
     try {
       int nIdx = fileUrl.indexOf("/n/");

@@ -16,7 +16,7 @@ public class MaskingUtil {
     return id.substring(0, visibleLength) + "***@" + parts[1];
   }
 
-  /** 계좌번호 마스킹: 12345678901234 → ****-****-**34 */
+  /** 계좌번호 마스킹: 12345678901234 → ****-****-1234 (뒤 4자리 노출) */
   public static String maskAccountNumber(String accountNumber) {
     if (accountNumber == null || accountNumber.length() < 4) {
       return "****";
@@ -25,7 +25,7 @@ public class MaskingUtil {
     if (digits.length() < 4) {
       return "****";
     }
-    return "****-****-**" + digits.substring(digits.length() - 2);
+    return "****-****-" + digits.substring(digits.length() - 4);
   }
 
   /** 전화번호 마스킹: 01012345678 → 010-****-5678 */

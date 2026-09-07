@@ -106,8 +106,8 @@ public class AuthService {
     // Tier 1b: Cross-social 탈퇴 이력 — 다른 user_id 의 WithdrawalLog 에 같은 폰(HMAC) → 차단.
     //   (네이버로 가입·탈퇴 후 카카오로 우회 재가입 시도) 탐지는 원본 phone 이 아닌 phoneHmac 으로 하므로
     //   원본 PII 를 파기한 뒤에도 동작한다.
-    if (withdrawalLogRepository.existsByPhoneHmacAndUser_IdNot(
-        phoneHmacService.hmac(phone), userId)) {
+    if (withdrawalLogRepository.existsByPhoneHmacAndUser_IdNot(phoneHmacService.hmac(phone), userId)
+        || withdrawalLogRepository.existsByPhoneAndUser_IdNot(phone, userId)) {
       pendingUserCleaner.deleteIfOrphan(userId);
       throw new CustomException(ErrorCode.ALREADY_REGISTERED_OTHER_SOCIAL);
     }

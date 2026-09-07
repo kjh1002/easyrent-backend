@@ -245,6 +245,9 @@ public class AdminContractService {
    * <p>복호화 실패(키 불일치 등)나 미입력이면 null 을 반환해 화면에서 "-" 로 표시되게 한다. 평문은 반환하지 않으며 로그에도 남기지 않는다.
    */
   public String maskedLandlordAccount(Contract contract) {
+    if (contract == null) {
+      return null;
+    }
     String plain = safeDecryptAccount(contract);
     return plain == null ? null : MaskingUtil.maskAccountNumber(plain);
   }

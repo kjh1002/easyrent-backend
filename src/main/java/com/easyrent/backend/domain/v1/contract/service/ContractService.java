@@ -171,6 +171,8 @@ public class ContractService {
               if (c.getReviewStage() == ReviewStage.PENDING) {
                 c.setStatus(ContractStatus.REGISTERED);
                 c.setReviewStage(ReviewStage.AUTO_PASSED);
+                // AI 자동 승인도 "검수 처리" 이므로 처리 시각을 남긴다(관리자 콘솔 처리일 표시용).
+                c.setReviewedAt(LocalDateTime.now());
                 // E1. 임대인 계좌 등록 확정 알림톡
                 sendLandlordAccountAlimTalk(c, c.getUser());
               }
@@ -251,6 +253,8 @@ public class ContractService {
     if (mismatches.isEmpty() && !highRent) {
       c.setStatus(ContractStatus.REGISTERED);
       c.setReviewStage(ReviewStage.AUTO_PASSED);
+      // AI 자동 승인도 "검수 처리" 이므로 처리 시각을 남긴다(관리자 콘솔 처리일 표시용).
+      c.setReviewedAt(LocalDateTime.now());
       // E1. 임대인 계좌 등록 확정 알림톡
       sendLandlordAccountAlimTalk(c, c.getUser());
       return null;
@@ -385,7 +389,17 @@ public class ContractService {
   }
 
   /**
-   * 관리자가 수동 검수에서 승인. AUTO_FAILED 상태인 계약만 처리. status=REGISTERED + reviewStage=MANUAL_APPROVED.
+   * 관리자가 수동 검수에서 승인. reviewStage=MANUAL_APPROVED 로 도장을 찍는다.
+   *
+   * <p>원래는 AUTO_FAILED(AI 보류) 건만 허용했으나, 검수 대기(PENDING)·AI 승인(AUTO_PASSED)·반려 건까지 관리자가 모든 건을 수기로 바꿀
+   * 수 있어야 한다는 요청으로 전면 허용.
+   *
+   * <ul>
+   *   <li>결제 사이클에 들어간 계약(SCHEDULED/TRANSFERRING/PAID)은 status 를 되돌리지 않고 검수
+   *       도장(reviewStage/reviewedAt 등)만 갱신한다.
+   *   <li>반려(CANCELLED) 건 재승인 시 status=REGISTERED 로 되살리고 cancelledAt 을 비운다.
+   *   <li>알림(푸시/알림톡)은 "미승인 → 승인" 전이 때만 보낸다. 이미 승인된 건에 도장만 다시 찍는 경우 사용자에게 중복 알림이 가면 안 된다.
+   * </ul>
    *
    * @return 처리된 계약
    */
@@ -396,32 +410,43 @@ public class ContractService {
             .findByIdAndDeletedFalse(contractId)
             .orElseThrow(() -> new CustomException(ErrorCode.CONTRACT_NOT_FOUND));
 
-    if (contract.getReviewStage() != ReviewStage.AUTO_FAILED) {
-      throw new CustomException(ErrorCode.INVALID_CONTRACT_REVIEW_STATE);
-    }
+    ReviewStage prevStage = contract.getReviewStage();
+    boolean wasApproved =
+        prevStage == ReviewStage.AUTO_PASSED || prevStage == ReviewStage.MANUAL_APPROVED;
+    boolean inPaymentCycle =
+        contract.getStatus() == ContractStatus.SCHEDULED
+            || contract.getStatus() == ContractStatus.TRANSFERRING
+            || contract.getStatus() == ContractStatus.PAID;
 
-    contract.setStatus(ContractStatus.REGISTERED);
+    if (!inPaymentCycle) {
+      contract.setStatus(ContractStatus.REGISTERED);
+      contract.setCancelledAt(null); // 반려 건 재승인 시 취소 시각 제거
+    }
     contract.setReviewStage(ReviewStage.MANUAL_APPROVED);
     contract.setReviewedAt(LocalDateTime.now());
     contract.setReviewedBy(adminId);
     contract.setReviewComment(comment);
 
-    // E1. 임대인 계좌 등록 확정 알림톡 (관리자 수동 승인 경로)
-    sendLandlordAccountAlimTalk(contract, contract.getUser());
+    if (!wasApproved) {
+      // E1. 임대인 계좌 등록 확정 알림톡 (관리자 수동 승인 경로)
+      sendLandlordAccountAlimTalk(contract, contract.getUser());
 
-    notificationService.createAndSendNotification(
-        contract.getUser(),
-        NotificationType.CONTRACT_REVIEW,
-        "계약서 검수가 완료되었어요",
-        "관리자 검수가 승인되어 계약이 활성화되었어요.",
-        contract.getId(),
-        "CONTRACT");
+      notificationService.createAndSendNotification(
+          contract.getUser(),
+          NotificationType.CONTRACT_REVIEW,
+          "계약서 검수가 완료되었어요",
+          "관리자 검수가 승인되어 계약이 활성화되었어요.",
+          contract.getId(),
+          "CONTRACT");
+    }
 
     return contract;
   }
 
   /**
-   * 관리자가 수동 검수에서 반려. AUTO_FAILED 상태인 계약만 처리. status=CANCELLED + reviewStage=MANUAL_REJECTED, 사유 필수.
+   * 관리자가 수동 검수에서 반려. status=CANCELLED + reviewStage=MANUAL_REJECTED, 사유 필수.
+   *
+   * <p>승인과 마찬가지로 모든 검수 단계에서 수기 반려를 허용한다. 단 결제가 이미 진행된 계약은 여기서 취소할 수 없다.
    *
    * @return 처리된 계약
    */
@@ -435,9 +460,17 @@ public class ContractService {
             .findByIdAndDeletedFalse(contractId)
             .orElseThrow(() -> new CustomException(ErrorCode.CONTRACT_NOT_FOUND));
 
-    if (contract.getReviewStage() != ReviewStage.AUTO_FAILED) {
-      throw new CustomException(ErrorCode.INVALID_CONTRACT_REVIEW_STATE);
+    // 결제 사이클에 들어간 계약(SCHEDULED/TRANSFERRING/PAID)은 검수 반려로 취소하면 결제/송금
+    // 상태와 어긋난다 — 이 경우는 결제 취소·계약 강제 해지 기능을 쓰도록 막는다.
+    if (contract.getStatus() == ContractStatus.SCHEDULED
+        || contract.getStatus() == ContractStatus.TRANSFERRING
+        || contract.getStatus() == ContractStatus.PAID) {
+      throw new CustomException(ErrorCode.CONTRACT_REJECT_PAYMENT_IN_PROGRESS);
     }
+
+    boolean wasRejected = contract.getReviewStage() == ReviewStage.MANUAL_REJECTED;
+    // 이미 반려 상태라도 사유가 바뀌면 사용자에게 다시 알린다(사유 정정 시 재고지).
+    boolean reasonChanged = !reason.equals(contract.getReviewComment());
 
     LocalDateTime now = LocalDateTime.now();
     contract.setStatus(ContractStatus.CANCELLED);
@@ -447,13 +480,16 @@ public class ContractService {
     contract.setReviewComment(reason);
     contract.setCancelledAt(now);
 
-    notificationService.createAndSendNotification(
-        contract.getUser(),
-        NotificationType.CONTRACT_REVIEW,
-        "계약서가 반려되었어요",
-        "사유: " + reason,
-        contract.getId(),
-        "CONTRACT");
+    // 최초 반려이거나, 재반려인데 사유가 달라졌으면 알림 발송.
+    if (!wasRejected || reasonChanged) {
+      notificationService.createAndSendNotification(
+          contract.getUser(),
+          NotificationType.CONTRACT_REVIEW,
+          "계약서가 반려되었어요",
+          "사유: " + reason,
+          contract.getId(),
+          "CONTRACT");
+    }
 
     return contract;
   }
@@ -849,6 +885,10 @@ public class ContractService {
   private void validateFileUrlOwnership(String fileUrl, Long userId) {
     if (fileUrl == null || fileUrl.isBlank()) {
       return;
+    }
+    // 호스트·버킷 검증 — 우리 오브젝트 스토리지 URL 이 아니면 차단(타 버킷 PAR 발급 시도 방지).
+    if (!ociUtil.isOwnStorageUrl(fileUrl)) {
+      throw new CustomException(ErrorCode.FORBIDDEN);
     }
     int idx = fileUrl.indexOf("/o/");
     if (idx < 0) {

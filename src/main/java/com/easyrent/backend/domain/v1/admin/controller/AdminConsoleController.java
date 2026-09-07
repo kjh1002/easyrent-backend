@@ -9,6 +9,7 @@ import com.easyrent.backend.domain.v1.admin.dto.AdminConsoleTransactionResponse;
 import com.easyrent.backend.domain.v1.admin.dto.AdminContractReviewApproveRequest;
 import com.easyrent.backend.domain.v1.admin.dto.AdminContractReviewRejectRequest;
 import com.easyrent.backend.domain.v1.admin.service.AdminConsoleService;
+import com.easyrent.backend.domain.v1.admin.service.AdminContractService;
 import com.easyrent.backend.domain.v1.contract.entity.Contract;
 import com.easyrent.backend.domain.v1.contract.repository.ContractRepository;
 import com.easyrent.backend.domain.v1.payment.entity.Payment;
@@ -52,6 +53,7 @@ public class AdminConsoleController {
   private final ContractRepository contractRepository;
   private final PaymentRepository paymentRepository;
   private final AdminConsoleService adminFigmaService;
+  private final AdminContractService adminContractService;
 
   @GetMapping("/bootstrap")
   @Operation(summary = "어드민 SPA 부트스트랩 — members/transactions/contracts 한꺼번에")
@@ -68,7 +70,10 @@ public class AdminConsoleController {
 
     List<AdminConsoleTransactionResponse> transactions =
         paymentRepository.findAll().stream()
-            .map(AdminConsoleTransactionResponse::from)
+            .map(
+                p ->
+                    AdminConsoleTransactionResponse.from(
+                        p, adminContractService.maskedLandlordAccount(p.getContract())))
             .collect(Collectors.toList());
 
     return Map.of(

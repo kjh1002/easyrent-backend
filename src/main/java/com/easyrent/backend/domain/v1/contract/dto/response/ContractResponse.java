@@ -1,9 +1,9 @@
 package com.easyrent.backend.domain.v1.contract.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.easyrent.backend.domain.v1.contract.entity.Contract;
 import com.easyrent.backend.domain.v1.contract.entity.Contract.ContractStatus;
 import com.easyrent.backend.domain.v1.contract.entity.Contract.PaymentType;
-import com.fasterxml.jackson.annotation.JsonFormat;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -42,6 +42,10 @@ public class ContractResponse {
   private String paymentDateLabel;
   private String paymentDateDisplay;
   private ContractStatus status;
+
+  /** 반려 사유 — 검수 반려(review_comment) 시에만 값. 사용자 앱 계약 상세에서 상시 확인용. */
+  private String rejectReason;
+
   private Integer renewalCount;
   private Boolean autoRenewal;
   private String contractFileUrl;
@@ -136,40 +140,50 @@ public class ContractResponse {
                 contract.getManagementFee() != null
                     ? contract.getManagementFee()
                     : BigDecimal.ZERO);
-    return ContractResponse.builder()
-        .id(contract.getId())
-        .userId(contract.getUser().getId())
-        .tenantName(contract.getTenantName())
-        .landlordName(contract.getLandlordName())
-        .landlordPhone(formatPhone(contract.getLandlordPhone()))
-        .landlordBankName(contract.getLandlordBankName())
-        .landlordAccountNumber(contract.getLandlordAccountNumber())
-        .landlordDepositorName(contract.getLandlordDepositorName())
-        .propertyAddress(contract.getPropertyAddress())
-        .propertyAddressDetail(contract.getPropertyAddressDetail())
-        .propertyAddressAlias(contract.getPropertyAddressAlias())
-        .isCorporate(contract.getIsCorporate() != null ? contract.getIsCorporate() : false)
-        .propertyType(contract.getPropertyType())
-        .rentAmount(contract.getRentAmount())
-        .managementFee(contract.getManagementFee())
-        .contractRentAmount(contract.getContractRentAmount())
-        .isExtended(contract.getIsExtended() != null ? contract.getIsExtended() : false)
-        .discountRate(contract.getDiscountRate())
-        .finalAmount(finalAmount)
-        .paymentType(contract.getPaymentType())
-        .paymentDay(contract.getPaymentDay())
-        .nextPaymentDate(contract.getNextPaymentDate())
-        .paymentDateLabel(contract.getPaymentType() == PaymentType.RECURRING ? "다음 결제일" : "예정 결제일")
-        .paymentDateDisplay(calculatePaymentDateDisplay(contract))
-        .status(contract.getStatus())
-        .renewalCount(contract.getRenewalCount())
-        .autoRenewal(contract.getAutoRenewal())
-        .contractFileUrl(contract.getContractFileUrl())
-        .extensionFileUrl(contract.getExtensionFileUrl())
-        .businessFileUrl(contract.getBusinessFileUrl())
-        .createdAt(contract.getCreatedAt())
-        .updatedAt(contract.getUpdatedAt())
-        .build();
+    ContractResponse response =
+        ContractResponse.builder()
+            .id(contract.getId())
+            .userId(contract.getUser().getId())
+            .tenantName(contract.getTenantName())
+            .landlordName(contract.getLandlordName())
+            .landlordPhone(formatPhone(contract.getLandlordPhone()))
+            .landlordBankName(contract.getLandlordBankName())
+            .landlordAccountNumber(contract.getLandlordAccountNumber())
+            .landlordDepositorName(contract.getLandlordDepositorName())
+            .propertyAddress(contract.getPropertyAddress())
+            .propertyAddressDetail(contract.getPropertyAddressDetail())
+            .propertyAddressAlias(contract.getPropertyAddressAlias())
+            .isCorporate(contract.getIsCorporate() != null ? contract.getIsCorporate() : false)
+            .propertyType(contract.getPropertyType())
+            .rentAmount(contract.getRentAmount())
+            .managementFee(contract.getManagementFee())
+            .contractRentAmount(contract.getContractRentAmount())
+            .isExtended(contract.getIsExtended() != null ? contract.getIsExtended() : false)
+            .discountRate(contract.getDiscountRate())
+            .finalAmount(finalAmount)
+            .paymentType(contract.getPaymentType())
+            .paymentDay(contract.getPaymentDay())
+            .nextPaymentDate(contract.getNextPaymentDate())
+            .paymentDateLabel(
+                contract.getPaymentType() == PaymentType.RECURRING ? "다음 결제일" : "예정 결제일")
+            .paymentDateDisplay(calculatePaymentDateDisplay(contract))
+            .status(contract.getStatus())
+            .renewalCount(contract.getRenewalCount())
+            .autoRenewal(contract.getAutoRenewal())
+            .contractFileUrl(contract.getContractFileUrl())
+            .extensionFileUrl(contract.getExtensionFileUrl())
+            .businessFileUrl(contract.getBusinessFileUrl())
+            .createdAt(contract.getCreatedAt())
+            .updatedAt(contract.getUpdatedAt())
+            .build();
+    // 반려(MANUAL_REJECTED) 건에서만 사유를 노출한다. 승인/대기 건의 코멘트는 반려 사유가 아니다.
+    if (contract.getReviewStage()
+            == com.easyrent.backend.domain.v1.contract.entity.Contract.ReviewStage.MANUAL_REJECTED
+        && contract.getReviewComment() != null
+        && !contract.getReviewComment().isBlank()) {
+      response.setRejectReason(contract.getReviewComment());
+    }
+    return response;
   }
 
   private static String formatPhone(String phone) {
