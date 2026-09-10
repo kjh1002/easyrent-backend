@@ -18,6 +18,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -64,6 +65,17 @@ public class AdminPaymentController {
     String bigsCode = request != null ? request.getBigsPaymentCode() : null;
     Map<String, Object> response = adminPaymentService.completeTransfer(id, receiptUrl, bigsCode);
     return ResponseEntity.ok(response);
+  }
+
+  @PostMapping("/{id}/transfer/register")
+  @Operation(
+      summary = "빅스페이먼츠 이체 등록 (지급대행 API)",
+      description =
+          "TRANSFERRING 상태 계약의 활성 결제에 대해 임대인 이체를 빅스에 등록한다. 등록은 저장 단계이며 "
+              + "실제 이체 결과는 웹훅으로 확정되어 자동으로 송금완료 처리+확인증 첨부된다. "
+              + "bigs.* 미설정(업체 확정 전) 상태에서는 503 TRANSFER_NOT_CONFIGURED.")
+  public ResponseEntity<Map<String, Object>> registerTransfer(@PathVariable Long id) {
+    return ResponseEntity.ok(adminPaymentService.registerTransfer(id));
   }
 
   @GetMapping("/{id}/receipt-upload-url")

@@ -25,7 +25,7 @@ public class UserService {
 
   private static final int REFERRER_POINTS = 5000;
 
-  @Value("${zette.referral.base-url:https://zettepay.com}")
+  @Value("${easyrent.referral.base-url:https://easyrent.example.com}")
   private String referralBaseUrl;
 
   private final UserRepository userRepository;

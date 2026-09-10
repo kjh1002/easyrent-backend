@@ -14,7 +14,7 @@ public class AdminIconResponse {
   /** 아이콘 파일명 (예: heart-icon.svg) */
   private String name;
 
-  /** 전체 URL (예: https://www.zettepay.com/ad/heart-icon.svg) */
+  /** 전체 URL (예: https://easyrent.example.com/ad/heart-icon.svg) */
   private String url;
 
   /** 표시용 라벨 (예: 하트) */

@@ -138,7 +138,7 @@ public class OAuthCallbackController {
    * JWT를 HttpOnly 쿠키로 설정. 쿠키 도메인은 콜백 호스트 기준:
    *
    * <ul>
-   *   <li>*.zettepay.com → {@code .zettepay.com} (api/dev/www 서브도메인 공유 — 기존 동작)
+   *   <li>*.easyrent.example.com → {@code .easyrent.example.com} (www 등 서브도메인 공유)
    *   <li>그 외(화이트라벨 도메인) → host-only (해당 도메인에만 박힘)
    *   <li>로컬(비prod) → 도메인 없음 + HTTP 허용
    * </ul>
@@ -172,11 +172,11 @@ public class OAuthCallbackController {
     response.addHeader("Set-Cookie", refreshCookie.toString());
   }
 
-  /** zettepay 계열은 .zettepay.com 공유 쿠키, 그 외(화이트라벨)는 host-only(null). */
+  /** easyrent.example.com 계열(www 포함)은 공유 쿠키, 그 외는 host-only(null). */
   private String cookieDomainForHost(String host, boolean isProd) {
     if (!isProd) return null;
-    if (host != null && (host.equals("zettepay.com") || host.endsWith(".zettepay.com"))) {
-      return ".zettepay.com";
+    if (host != null && (host.equals("easyrent.example.com") || host.endsWith(".easyrent.example.com"))) {
+      return ".easyrent.example.com";
     }
     return null; // host-only — 화이트라벨 도메인에만 쿠키 박힘
   }

@@ -7,6 +7,7 @@ import com.easyrent.backend.domain.v1.payment.entity.Payment;
 import com.easyrent.backend.domain.v1.payment.entity.Payment.PaymentMethod;
 import com.easyrent.backend.domain.v1.payment.entity.Payment.PaymentStatus;
 import com.easyrent.backend.domain.v1.payment.repository.PaymentRepository;
+import com.easyrent.backend.domain.v1.payment.service.TransferService;
 import com.easyrent.backend.global.exception.CustomException;
 import com.easyrent.backend.global.exception.ErrorCode;
 import com.easyrent.backend.global.util.OciUtil;
@@ -34,6 +35,7 @@ public class AdminPaymentService {
   private final PaymentRepository paymentRepository;
   private final AdminLogService adminLogService;
   private final OciUtil ociUtil;
+  private final TransferService transferService;
 
   public Page<Payment> getPayments(
       PaymentStatus status,
@@ -182,6 +184,23 @@ public class AdminPaymentService {
     result.put("hasReceipt", payment.getTransferReceiptUrl() != null);
     result.put("bigsPaymentCode", payment.getBigsPaymentCode());
     result.put("receiptUploadedAt", payment.getReceiptUploadedAt());
+    return result;
+  }
+
+  /**
+   * 빅스페이먼츠 이체 등록(지급대행 API). 기존 수동 플로우(빅스 콘솔 이체 → transfer-complete)를 대체하는 자동 경로 — 등록만 하고 송금완료 전이는
+   * 결과 웹훅이 수행한다. 상태 가드/중복 방지는 TransferService 가 담당한다.
+   */
+  @Transactional
+  public Map<String, Object> registerTransfer(Long paymentId) {
+    Map<String, Object> result = transferService.registerForPayment(paymentId);
+    adminLogService.log(
+        AdminLog.ActionType.PAYMENT_TRANSFER_REGISTER,
+        "PAYMENT",
+        paymentId,
+        "빅스 이체 등록: requestId=" + result.get("bigsRequestId"),
+        Map.of(
+            "paymentId", paymentId, "bigsRequestId", String.valueOf(result.get("bigsRequestId"))));
     return result;
   }
 

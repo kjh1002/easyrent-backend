@@ -48,10 +48,10 @@ public class SocialAuthService {
   @Value("${naver.oauth.redirect-uri-local}")
   private String naverRedirectUriLocal;
 
-  @Value("${zette.frontend.redirect-uri-prod}")
+  @Value("${easyrent.frontend.redirect-uri-prod}")
   private String frontendRedirectUriProd;
 
-  @Value("${zette.frontend.redirect-uri-local}")
+  @Value("${easyrent.frontend.redirect-uri-local}")
   private String frontendRedirectUriLocal;
 
   @Value("${kakao.oauth.client-id}")
@@ -61,7 +61,7 @@ public class SocialAuthService {
   private String naverClientId;
 
   // ── 화이트라벨(멀티 도메인) 지원 ────────────────────────────────────────────
-  // 콤마구분 base URL 목록. 비어있으면 기능 OFF(= 기존 zette 단일 도메인 동작 그대로).
+  // 콤마구분 base URL 목록. 비어있으면 기능 OFF(단일 도메인 동작).
   // 예: whitelabel.base-urls=https://easyrent.example.com
   // 되돌리기: 이 값을 비우면 즉시 비활성(코드 변경 불필요).
   @Value("${whitelabel.base-urls:}")
@@ -175,7 +175,7 @@ public class SocialAuthService {
     return getFrontendRedirectUri(null);
   }
 
-  /** 로그인 후 돌아갈 프론트 URL. 화이트라벨 호스트면 그 도메인으로, 아니면 기존 zette 기본값. */
+  /** 로그인 후 돌아갈 프론트 URL. 등록된 대체 호스트면 그 도메인으로, 아니면 기본값. */
   public String getFrontendRedirectUri(String host) {
     if (!isProdProfile()) return frontendRedirectUriLocal;
     String wl = matchWhitelabelBase(host);
@@ -196,7 +196,7 @@ public class SocialAuthService {
 
   /**
    * OAuth 콜백(redirect_uri). 화이트라벨 호스트면 그 도메인의 콜백 경로를 사용 — 콜백을 그 도메인에서 받아야 인증 쿠키가 그 도메인에 박힌다. 매칭 안
-   * 되면 기존 zette 고정값(api.zettepay.com).
+   * 되면 기본값 사용.
    */
   private String getRedirectUri(String provider, String host) {
     if (!isProdProfile()) {
@@ -223,7 +223,7 @@ public class SocialAuthService {
     };
   }
 
-  /** 요청 호스트가 등록된 화이트라벨 base URL 에 속하면 그 base 반환, 아니면 null(=zette 기본). */
+  /** 요청 호스트가 등록된 대체 base URL 에 속하면 그 base 반환, 아니면 null(기본). */
   private String matchWhitelabelBase(String host) {
     if (host == null
         || host.isBlank()

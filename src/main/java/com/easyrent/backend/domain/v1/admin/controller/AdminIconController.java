@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 관리자 혜택 아이콘 선택 API - zettepay.com/ad/ 기반 아이콘 목록 */
+/** 관리자 혜택 아이콘 선택 API - easyrent.example.com/ad/ 기반 아이콘 목록 */
 @RestController
 @RequestMapping("/api/v1/admin/icons")
 @RequiredArgsConstructor

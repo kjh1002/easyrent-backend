@@ -32,7 +32,7 @@ public class AdminCouponCreateRequest {
   private Integer usageLimit;
   private Boolean isActive = true;
 
-  /** 혜택 카드 아이콘 (zettepay.com/ad/ 내 파일명, 예: heart-icon.svg) */
+  /** 혜택 카드 아이콘 (easyrent.example.com/ad/ 내 파일명, 예: heart-icon.svg) */
   private String iconName;
 
   @Builder

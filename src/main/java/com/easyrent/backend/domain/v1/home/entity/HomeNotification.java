@@ -22,7 +22,7 @@ public class HomeNotification extends BaseTimeEntity {
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
 
-  /** 아이콘 URL (nginx 배포) 예: https://www.zettepay.com/ad/bell-icon.svg */
+  /** 아이콘 URL (nginx 배포) 예: https://easyrent.example.com/ad/bell-icon.svg */
   @Column(nullable = false, length = 255)
   private String iconUrl;
 

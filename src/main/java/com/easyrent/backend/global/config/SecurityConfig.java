@@ -58,6 +58,8 @@ public class SecurityConfig {
     "/api/v1/payments/fail",
     "/api/v1/payments/fail-redirect/**",
     "/api/v1/payments/success-redirect/**",
+    // 빅스페이먼츠 이체 결과 웹훅 — 인증 헤더가 없는 콜백이라 경로 토큰으로 보호(컨트롤러에서 검증)
+    "/api/v1/webhooks/bigs/**",
   };
 
   /** Prometheus 스크레이프가 접근하는 액추에이터 경로. 이 3개 외에는 노출 자체를 하지 않는다. */

@@ -48,8 +48,7 @@ public class PaymentController {
   private final PaymentService paymentService;
 
   /**
-   * 결제 후 리다이렉트 기본 베이스(폴백). redirect 파라미터가 없거나 허용목록 밖일 때 이 값으로 돌려보낸다. 반드시 이지렌트 자체 도메인이어야 한다(과거 기본값이
-   * dev.zettepay.com 이라 이지렌트 결제 사용자가 제때로 튕기는 결합이 있었다).
+   * 결제 후 리다이렉트 기본 베이스(폴백). redirect 파라미터가 없거나 허용목록 밖일 때 이 값으로 돌려보낸다. 반드시 이지렌트 자체 도메인이어야 한다.
    */
   @Value("${app.redirect.default-base:https://easyrent.example.com/}")
   private String defaultRedirectBase;

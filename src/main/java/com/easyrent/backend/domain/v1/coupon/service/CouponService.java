@@ -35,7 +35,7 @@ public class CouponService {
   private final UserRepository userRepository;
   private final CouponDiscountService couponDiscountService;
 
-  @Value("${zette.icon-base-url:https://www.zettepay.com/ad}")
+  @Value("${easyrent.icon-base-url:https://easyrent.example.com/ad}")
   private String iconBaseUrl;
 
   public CouponListResponse getCouponDetail(Long userId, Long userCouponId) {

@@ -3,7 +3,7 @@
 이 레포는 시크릿을 **커밋하지 않습니다.** 모든 값은 GitHub Actions Secrets(또는 배포 서버 env)로 주입합니다.
 `application.properties` 는 `${ENV_VAR}` 플레이스홀더 템플릿이며, 아래 값들이 런타임에 채워져야 합니다.
 
-> 비고: easyrent는 zette dev와 **독립** 인스턴스입니다. 일부는 zette dev 값을 재사용해도 되고(Gemini/Apick/FSS 등 외부 무료/공유 키), 보안에 민감한 것(DB비번·JWT·암호화키)과 도메인 의존(OAuth 콜백)은 **새로 발급/생성**해야 합니다.
+> 비고: easyrent는 독립 인스턴스입니다. 보안에 민감한 것(DB비번·JWT·암호화키)과 도메인 의존(OAuth 콜백)은 전용 값을 사용합니다. (FSS 등 무료 공공 API 키는 운영사 공용)
 
 ## A. Backend 런타임 시크릿 (Backend 레포 Actions Secrets)
 | ENV | 설명 | 신규? |
@@ -14,7 +14,7 @@
 | `JWT_SECRET` | JWT 서명키(256bit↑) | 🆕 새로 |
 | `ENCRYPTION_KEY` | 계좌 암호화 키(64자) | 🆕 새로 |
 | `ENCRYPTION_SALT` | 암호화 salt(32 hex) | 🆕 새로 |
-| `GEMINI_API_KEY` | Google Gemini API 키 | ♻️ zette 재사용 가능 |
+| `GEMINI_API_KEY` | Google Gemini API 키 | 전용 키 사용 중 |
 | `SOLAPI_API_KEY` / `SOLAPI_API_SECRET` / `SOLAPI_SENDER_NUMBER` | SMS(솔라피) | ♻️ 재사용 가능(발신번호 동일 시) |
 | `SOLAPI_ALIMTALK_ENABLED` / `SOLAPI_ALIMTALK_PF_ID` / `SOLAPI_ALIMTALK_TPL_*` | 카카오 알림톡(솔라피) — pf-id·템플릿 8종(REMIND_D3/D1/DUE, PAYMENT_COMPLETE/FAIL/CANCELLED, TRANSFER_COMPLETE, LANDLORD_ACCOUNT) | 🆕 easyrent 카카오 채널 별도 발급(미설정 시 발송 안 함) |
 | `APICK_API_KEY` | Apick(계좌실명조회 등) | ♻️ 재사용 가능 |

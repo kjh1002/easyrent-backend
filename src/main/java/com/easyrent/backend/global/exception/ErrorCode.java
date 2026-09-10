@@ -90,6 +90,21 @@ public enum ErrorCode {
   PAYMENT_NOT_TRANSFERABLE(
       HttpStatus.BAD_REQUEST, "PAYMENT_NOT_TRANSFERABLE", "현재 상태의 결제는 송금 완료 처리할 수 없습니다."),
 
+  // 지급대행(빅스페이먼츠 이체)
+  TRANSFER_NOT_CONFIGURED(
+      HttpStatus.SERVICE_UNAVAILABLE, "TRANSFER_NOT_CONFIGURED", "지급대행 연동이 아직 설정되지 않았습니다."),
+  TRANSFER_REGISTER_FAILED(
+      HttpStatus.BAD_GATEWAY, "TRANSFER_REGISTER_FAILED", "이체 등록에 실패했습니다. 잠시 후 다시 시도해주세요."),
+  TRANSFER_CERTIFICATE_FAILED(
+      HttpStatus.BAD_GATEWAY, "TRANSFER_CERTIFICATE_FAILED", "이체 확인증 조회에 실패했습니다."),
+  TRANSFER_RESERVATION_QUERY_FAILED(
+      HttpStatus.BAD_GATEWAY, "TRANSFER_RESERVATION_QUERY_FAILED", "예약 이체 조회에 실패했습니다."),
+  TRANSFER_CANCEL_FAILED(HttpStatus.BAD_GATEWAY, "TRANSFER_CANCEL_FAILED", "예약 이체 취소에 실패했습니다."),
+  TRANSFER_BANK_UNSUPPORTED(
+      HttpStatus.BAD_REQUEST, "TRANSFER_BANK_UNSUPPORTED", "지급대행 이체를 지원하지 않는 수취 은행입니다."),
+  TRANSFER_ALREADY_REQUESTED(
+      HttpStatus.CONFLICT, "TRANSFER_ALREADY_REQUESTED", "이미 이체가 등록된 결제입니다."),
+
   // 쿠폰
   COUPON_NOT_FOUND(HttpStatus.BAD_REQUEST, "COUPON_NOT_FOUND", "유효하지 않은 쿠폰 코드입니다."),
   COUPON_EXPIRED(HttpStatus.BAD_REQUEST, "COUPON_EXPIRED", "만료된 쿠폰입니다."),

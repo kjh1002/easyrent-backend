@@ -5,7 +5,7 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-/** 혜택 카드용 아이콘 목록 제공 - zettepay.com/ad/ 기반 */
+/** 혜택 카드용 아이콘 목록 제공 - easyrent.example.com/ad/ 기반 */
 @Service
 public class AdminIconService {
 
@@ -19,7 +19,7 @@ public class AdminIconService {
           new IconDef("send-icon.svg", "전송"),
           new IconDef("ticket-icon.svg", "티켓"));
 
-  @Value("${zette.icon-base-url:https://www.zettepay.com/ad}")
+  @Value("${easyrent.icon-base-url:https://easyrent.example.com/ad}")
   private String iconBaseUrl;
 
   /** 관리자 혜택 등록 시 선택 가능한 아이콘 목록 */

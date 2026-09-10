@@ -32,21 +32,21 @@ public class SwaggerConfig {
         .servers(
             List.of(
                 new Server().url("http://localhost:8080").description("로컬"),
-                new Server().url("https://api.zettepay.com").description("개발 (develop)"),
-                new Server().url("https://prod.zettepay.com").description("운영 (main)")))
+                new Server().url("https://easyrent.example.com").description("운영 (develop 브랜치 배포)"),
+                new Server().url("http://localhost:8080").description("로컬")))
         .components(components)
         .addSecurityItem(securityRequirement)
         .info(
             new Info()
-                .title("Zette API")
+                .title("Easyrent API")
                 .description(
                     "월세 결제 서비스 API 문서\n\n"
                         + "**로컬 테스트 (토큰 없이)**\n"
                         + "`./gradlew bootRun --args='--spring.profiles.active=dev'` 로 실행 시 "
                         + "토큰 없이 API 테스트 가능\n\n"
                         + "**API 서버**\n"
-                        + "- 개발: api.zettepay.com (develop 브랜치)\n"
-                        + "- 운영: prod.zettepay.com (main 브랜치)\n"
+                        
+                        
                         + "token: JWT_EXAMPLE_REMOVED\n\n")
                 .version("v1"));
   }

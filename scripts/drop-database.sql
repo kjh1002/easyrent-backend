@@ -1,6 +1,6 @@
--- Zette DB 초기화 스크립트
+-- Easyrent DB 초기화 스크립트
 -- 사용법: mysql -u root -p < scripts/drop-database.sql
--- 또는: mysql -u root -p0000 zette < scripts/drop-database.sql
+-- 또는: mysql -u root -p0000 easyrent < scripts/drop-database.sql
 
 -- FK 제약으로 인해 순서 중요: 자식 테이블 먼저 삭제
 SET FOREIGN_KEY_CHECKS = 0;

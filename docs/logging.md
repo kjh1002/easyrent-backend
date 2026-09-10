@@ -29,7 +29,7 @@
 |---|---|
 | `timestamp` | ISO-8601 (`2026-08-01T04:05:06.789+09:00`), Asia/Seoul |
 | `level` | `INFO` / `WARN` / `ERROR` / `DEBUG` |
-| `logger` | 로거명 (액세스 로그는 `com.zette.backend.access`, 보안 로그는 `SECURITY`) |
+| `logger` | 로거명 (액세스 로그는 `com.easyrent.backend.access`, 보안 로그는 `SECURITY`) |
 | `thread` | 스레드명 |
 | `message` | 포맷팅된 메시지 |
 | `traceId` | 요청 단위 8자리 추적 ID. 요청 컨텍스트 밖이면 `-` |
@@ -42,7 +42,7 @@ MDC 에 담긴 값은 모두 **JSON 최상위 필드**로 나온다(`jq '.eventT
 ### 요청 로깅 예시 (한 줄)
 
 ```json
-{"timestamp":"2026-08-01T14:03:11.204+09:00","level":"INFO","logger":"com.zette.backend.access","thread":"http-nio-8080-exec-3","message":"method=POST path=/api/v1/payments/prepare status=200 durationMs=142 clientIp=1.2.3.4 userId=1042 userAgent=\"Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X)\" traceId=9f3a1c07","traceId":"9f3a1c07","clientIp":"1.2.3.4","userAgent":"Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X)"}
+{"timestamp":"2026-08-01T14:03:11.204+09:00","level":"INFO","logger":"com.easyrent.backend.access","thread":"http-nio-8080-exec-3","message":"method=POST path=/api/v1/payments/prepare status=200 durationMs=142 clientIp=1.2.3.4 userId=1042 userAgent=\"Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X)\" traceId=9f3a1c07","traceId":"9f3a1c07","clientIp":"1.2.3.4","userAgent":"Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X)"}
 ```
 
 - `userId` 는 회원이면 숫자 ID, 관리자면 `admin:{username}`, 미인증이면 `-`.
@@ -64,7 +64,7 @@ grep '"level":"ERROR"' easyrent.jsonl | jq .
 zgrep '"level":"ERROR"' easyrent-2026-08-01.*.jsonl.gz | jq .
 
 # 5xx / 느린 요청
-grep '"logger":"com.zette.backend.access"' easyrent.jsonl | jq -r 'select(.level=="WARN") | .message'
+grep '"logger":"com.easyrent.backend.access"' easyrent.jsonl | jq -r 'select(.level=="WARN") | .message'
 
 # traceId 로 한 요청 전체 추적 (액세스 로그 + 그 요청이 남긴 모든 애플리케이션 로그가 한 번에 나온다)
 zgrep '"traceId":"9f3a1c07"' easyrent-*.jsonl.gz easyrent.jsonl | jq -r '[.timestamp,.level,.logger,.message] | @tsv'

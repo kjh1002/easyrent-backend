@@ -121,7 +121,7 @@ public class KakaoOAuthClient implements OAuthClient {
 
       // 이메일 필수 - 없으면 providerId 기반 임시 이메일
       if (email == null || email.isBlank()) {
-        email = providerId + "@kakao.zette.local";
+        email = providerId + "@kakao.easyrent.local";
       }
 
       return SocialUserInfo.builder()

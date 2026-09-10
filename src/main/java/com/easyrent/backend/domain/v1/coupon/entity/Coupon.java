@@ -62,7 +62,7 @@ public class Coupon extends BaseTimeEntity {
   @Column(nullable = false, name = "is_active")
   private Boolean isActive = true;
 
-  /** 혜택 카드 표시용 아이콘 (zettepay.com/ad/ 내 파일명, 예: heart-icon.svg) */
+  /** 혜택 카드 표시용 아이콘 (easyrent.example.com/ad/ 내 파일명, 예: heart-icon.svg) */
   @Column(length = 100, name = "icon_name")
   private String iconName;
 

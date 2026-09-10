@@ -27,7 +27,7 @@ public class UserInitializer {
         List.of(
             // 관리자 계정 (admin SPA의 로그인 페이로드와 매칭: provider=KAKAO, providerId=admin_kakao_dev)
             User.builder()
-                .email("admin@zette.com")
+                .email("admin@easyrent.local")
                 .name("관리자")
                 .phone("010-0000-0000")
                 .birthDate(LocalDate.of(1990, 1, 1))
@@ -38,7 +38,7 @@ public class UserInitializer {
                 .build(),
             // 테스트 유저 1
             User.builder()
-                .email("user@zette.com")
+                .email("user@easyrent.local")
                 .name("김철수")
                 .phone("010-1234-5678")
                 .birthDate(LocalDate.of(1995, 5, 5))
@@ -48,7 +48,7 @@ public class UserInitializer {
                 .build(),
             // 테스트 유저 2 (피추천인)
             User.builder()
-                .email("user2@zette.com")
+                .email("user2@easyrent.local")
                 .name("이영희")
                 .phone("010-9876-5432")
                 .birthDate(LocalDate.of(1998, 8, 8))

@@ -38,7 +38,7 @@ public class AdminAuthService {
   private final SecurityAuditLogger securityAuditLogger;
   private final SlackNotifier slackNotifier;
 
-  @Value("${admin.totp.issuer:Zette Admin}")
+  @Value("${admin.totp.issuer:Easyrent Admin}")
   private String totpIssuer;
 
   /** 1차 로그인(아이디/비번). 2FA 켜져 있으면 OTP 챌린지 토큰만 발급. */

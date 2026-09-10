@@ -129,7 +129,7 @@ curl -X POST http://localhost:8080/api/v1/auth/login \
 
 | 항목 | 설명 |
 |------|------|
-| MariaDB | localhost:3306, DB명 `zette` |
+| MariaDB | localhost:3306, DB명 `easyrent` |
 | Redis | localhost:6379 |
 | 서버 | `./gradlew bootRun` |
 

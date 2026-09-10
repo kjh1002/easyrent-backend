@@ -54,7 +54,7 @@ public class AuthController implements AuthControllerApi {
   @GetMapping("/oauth/authorize-url/{provider}")
   public ResponseEntity<OAuthAuthorizeUrlResponse> getOAuthAuthorizeUrl(
       @PathVariable String provider, HttpServletRequest request) {
-    // 요청 호스트(easyrent.example.com vs api.zettepay.com)로 테넌트 판별 → 콜백/리다이렉트 분기.
+    // 요청 호스트로 콜백/리다이렉트 분기.
     String authorizeUrl = socialAuthService.getOAuthAuthorizeUrl(provider, request.getServerName());
     return ResponseEntity.ok(
         OAuthAuthorizeUrlResponse.builder().authorizeUrl(authorizeUrl).build());
@@ -127,9 +127,6 @@ public class AuthController implements AuthControllerApi {
     boolean isProd = java.util.Arrays.asList(environment.getActiveProfiles()).contains("prod");
 
     // access_token 도 refresh_token 과 동일하게 호스트 기준으로 쿠키 도메인을 정한다.
-    // (기존엔 여기만 무조건 .zettepay.com 이라, 화이트라벨(easyrent) 사용자의 access_token 이
-    //  토큰 재발급 때 .zettepay.com 으로 박혀 dev.zettepay.com 등 타 서비스 도메인으로 전송되는
-    //  세션 유출 버그가 있었다. zettepay 계열만 공유 쿠키, 그 외는 host-only.)
     String accessCookieDomain = refreshCookieDomain(httpServletRequest.getServerName(), isProd);
     ResponseCookie accessCookie =
         ResponseCookie.from("access_token", response.getAccessToken())
@@ -144,9 +141,7 @@ public class AuthController implements AuthControllerApi {
     httpServletResponse.addHeader("Set-Cookie", accessCookie.toString());
 
     // 회전된 새 refresh token 을 쿠키에 재설정 (DB 에는 새 해시가 저장돼 있어 이전 쿠키는 무효).
-    // 쿠키 도메인은 OAuth 콜백이 쿠키를 심은 규칙과 동일하게 호스트 기준으로 정한다:
-    // zettepay 계열은 .zettepay.com, 화이트라벨(easyrent 등)은 host-only. 안 그러면 화이트라벨
-    // 도메인에서 새 쿠키가 브라우저에 안 박혀 회전 후 재로그인이 강제된다.
+    // 쿠키 도메인은 OAuth 콜백이 쿠키를 심은 규칙과 동일하게 호스트 기준으로 정한다.
     if (response.getRefreshToken() != null) {
       String cookieDomain = refreshCookieDomain(httpServletRequest.getServerName(), isProd);
       ResponseCookie refreshCookie =
@@ -164,15 +159,15 @@ public class AuthController implements AuthControllerApi {
     return ResponseEntity.ok(response);
   }
 
-  /** zettepay 계열은 .zettepay.com 공유 쿠키, 그 외(화이트라벨)는 host-only(null). 비prod 는 도메인 없음. */
+  /** easyrent.example.com 계열(www 포함)은 .easyrent.example.com 공유 쿠키, 그 외는 host-only(null). 비prod 는 도메인 없음. */
   private String refreshCookieDomain(String host, boolean isProd) {
     if (!isProd) {
       return null;
     }
-    if (host != null && (host.equals("zettepay.com") || host.endsWith(".zettepay.com"))) {
-      return ".zettepay.com";
+    if (host != null && (host.equals("easyrent.example.com") || host.endsWith(".easyrent.example.com"))) {
+      return ".easyrent.example.com";
     }
-    return null; // host-only — 화이트라벨 도메인에만 쿠키 박힘
+    return null;
   }
 
   @Override

@@ -13,7 +13,7 @@ public class AdminCouponUpdateRequest {
   private String couponName;
   private Boolean isActive;
 
-  /** 혜택 카드 아이콘 (zettepay.com/ad/ 내 파일명, 예: heart-icon.svg) */
+  /** 혜택 카드 아이콘 (easyrent.example.com/ad/ 내 파일명, 예: heart-icon.svg) */
   private String iconName;
 
   @Builder

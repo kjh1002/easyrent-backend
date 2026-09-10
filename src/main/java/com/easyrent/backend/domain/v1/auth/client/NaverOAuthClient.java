@@ -123,7 +123,7 @@ public class NaverOAuthClient implements OAuthClient {
 
       // 이메일 필수 - 없으면 providerId 기반 임시 이메일
       if (email == null || email.isBlank()) {
-        email = providerId + "@naver.zette.local";
+        email = providerId + "@naver.easyrent.local";
       }
 
       return SocialUserInfo.builder()

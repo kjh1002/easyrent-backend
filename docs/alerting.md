@@ -89,7 +89,7 @@ ERROR 이벤트의 **로그 메시지 + 예외 체인(최대 10단계)** 에서 
 
 알림 실패 → 에러 로그 → 그 로그가 다시 알림 → … 의 고리를 세 겹으로 끊는다.
 
-1. **로거 이름 제외** — `SlackAlertAppender` 는 로거 이름이 `com.zette.backend.global.alert` 로 시작하는 이벤트를 무조건 버린다.
+1. **로거 이름 제외** — `SlackAlertAppender` 는 로거 이름이 `com.easyrent.backend.global.alert` 로 시작하는 이벤트를 무조건 버린다.
    `logback-spring.xml` 에서도 이 패키지를 `additivity="false"` 로 분리해 root(=SLACK appender)에 올라가지 않게 한다.
 2. **발송 스레드 플래그** — `SlackNotifier.isDispatching()` (ThreadLocal). 발송 경로에서 라이브러리가 무엇을 로깅하든 재진입하지 않는다.
    appender 와 `SlackNotifier.send()` 양쪽에서 검사한다.
