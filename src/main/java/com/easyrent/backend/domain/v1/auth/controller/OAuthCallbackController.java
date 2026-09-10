@@ -168,6 +168,15 @@ public class OAuthCallbackController {
             .domain(cookieDomain)
             .build();
 
+    // 쿠키 도메인 전환기 가드 — 과거 host-only 동명 쿠키를 만료시킨다 (AuthController 와 동일 규칙).
+    if (cookieDomain != null) {
+      response.addHeader(
+          "Set-Cookie",
+          ResponseCookie.from("access_token", "").httpOnly(true).path("/").maxAge(0).sameSite("Lax").secure(isProd).build().toString());
+      response.addHeader(
+          "Set-Cookie",
+          ResponseCookie.from("refresh_token", "").httpOnly(true).path("/").maxAge(0).sameSite("Lax").secure(isProd).build().toString());
+    }
     response.addHeader("Set-Cookie", accessCookie.toString());
     response.addHeader("Set-Cookie", refreshCookie.toString());
   }

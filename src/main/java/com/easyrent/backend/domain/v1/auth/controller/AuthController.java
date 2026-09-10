@@ -138,6 +138,11 @@ public class AuthController implements AuthControllerApi {
             .domain(accessCookieDomain)
             .build();
 
+    // 쿠키 도메인 전환기 가드: 과거 host-only 로 심긴 동명 쿠키가 새 도메인 쿠키와 공존하면
+    // 브라우저가 낡은 값을 보낼 수 있다 — host-only 쪽을 만료시켜 하나만 남긴다.
+    if (accessCookieDomain != null) {
+      expireHostOnlyCookie(httpServletResponse, "access_token", isProd);
+    }
     httpServletResponse.addHeader("Set-Cookie", accessCookie.toString());
 
     // 회전된 새 refresh token 을 쿠키에 재설정 (DB 에는 새 해시가 저장돼 있어 이전 쿠키는 무효).
@@ -153,10 +158,27 @@ public class AuthController implements AuthControllerApi {
               .secure(isProd)
               .domain(cookieDomain)
               .build();
+      if (cookieDomain != null) {
+        expireHostOnlyCookie(httpServletResponse, "refresh_token", isProd);
+      }
       httpServletResponse.addHeader("Set-Cookie", refreshCookie.toString());
     }
 
     return ResponseEntity.ok(response);
+  }
+
+
+  /** 과거 host-only 로 발급된 동명 쿠키 만료(Domain 미지정 + Max-Age=0). 도메인 쿠키 전환기에만 의미. */
+  private void expireHostOnlyCookie(HttpServletResponse response, String name, boolean isProd) {
+    ResponseCookie expired =
+        ResponseCookie.from(name, "")
+            .httpOnly(true)
+            .path("/")
+            .maxAge(0)
+            .sameSite("Lax")
+            .secure(isProd)
+            .build();
+    response.addHeader("Set-Cookie", expired.toString());
   }
 
   /** easyrent.example.com 계열(www 포함)은 .easyrent.example.com 공유 쿠키, 그 외는 host-only(null). 비prod 는 도메인 없음. */
