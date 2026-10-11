@@ -25,7 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class UserService {
 
-  private static final int REFERRER_POINTS = 5000;
+  private static final int REFERRER_POINTS =
+      2000; // ReferralRewardService.REFERRER_POINTS 와 동일 (친구 첫 송금 완료 시 지급)
 
   @Value("${easyrent.referral.base-url:https://easyrent.example.com}")
   private String referralBaseUrl;

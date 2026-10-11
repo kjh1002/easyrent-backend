@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.easyrent.backend.domain.v1.user.service.PhoneHmacService;
 import java.sql.SQLIntegrityConstraintViolationException;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 
 /** 휴대폰 HMAC 기반 중복가입 방지의 핵심 규칙. */
+@Tag("unit")
 class PhoneHmacDedupTest {
 
   private static final String JWT = "jwt-secret-for-test-0123456789abcdef";

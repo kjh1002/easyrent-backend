@@ -75,6 +75,11 @@ public class CouponService {
     // 만료된 쿠폰은 목록에 노출하지 않음 (user_coupon.validUntil 또는 coupon.validUntil 기준)
     List<CouponListResponse> coupons =
         userCoupons.stream()
+            // 비활성 쿠폰은 신규 선택 목록에서 제외하되 이미 사용한 이력은 유지한다.
+            .filter(
+                uc ->
+                    uc.getStatus() != UserCouponStatus.ISSUED
+                        || Boolean.TRUE.equals(uc.getCoupon().getIsActive()))
             .filter(
                 uc -> {
                   java.time.LocalDateTime until =

@@ -9,11 +9,13 @@ import com.easyrent.backend.domain.v1.payment.entity.Payment;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 /** 이지렌트 수수료·혜택 정책(2026-10-04) 문서의 검증 케이스를 그대로 고정한다. */
+@Tag("unit")
 class FeePolicyTest {
 
   private static final BigDecimal PRE = new BigDecimal("0.01");

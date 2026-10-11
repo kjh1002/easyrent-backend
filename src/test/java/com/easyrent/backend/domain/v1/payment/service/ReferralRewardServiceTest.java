@@ -23,8 +23,10 @@ import com.easyrent.backend.domain.v1.user.service.PhoneHmacService;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+@Tag("unit")
 class ReferralRewardServiceTest {
 
   private final UserRepository users = mock(UserRepository.class);
