@@ -54,11 +54,22 @@ public class AdminAuditController {
     return ResponseEntity.ok(Map.of("recorded", recorded));
   }
 
-  /** 프록시(X-Forwarded-For) 뒤에 있을 수 있어 원본 클라이언트 IP 우선 추출. 다른 PII 열람 API 도 재사용한다. */
+  /**
+   * 원본 클라이언트 IP. 다른 PII 열람 API 도 재사용한다.
+   *
+   * <p>LB(nginx)가 넣는 X-Real-IP 를 우선한다 — nginx 는 Cloudflare 대역에서 온 요청만 CF-Connecting-IP 를 믿고, 직접
+   * 접속(api 서브도메인)은 실제 접속 IP 를 쓴다. X-Forwarded-For 의 첫 값은 사용자가 보낸 헤더라 위조 가능하므로 쓰지 않고, 없을 때는 nginx 가
+   * 덧붙인 마지막 값을 쓴다.
+   */
   public static String resolveClientIp(HttpServletRequest req) {
+    String realIp = req.getHeader("X-Real-IP");
+    if (realIp != null && !realIp.isBlank()) {
+      return realIp.trim();
+    }
     String xff = req.getHeader("X-Forwarded-For");
     if (xff != null && !xff.isBlank()) {
-      return xff.split(",")[0].trim();
+      String[] hops = xff.split(",");
+      return hops[hops.length - 1].trim();
     }
     return req.getRemoteAddr();
   }

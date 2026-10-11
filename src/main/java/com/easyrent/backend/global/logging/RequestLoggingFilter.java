@@ -194,22 +194,14 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
     }
   }
 
-  /** LB(nginx) 뒤에 있으므로 X-Forwarded-For 의 첫 홉을 우선 사용. */
+  /**
+   * 원본 클라이언트 IP — AdminAuditController.resolveClientIp 와 같은 규칙 (X-Real-IP 우선, 위조 가능한 XFF 첫 값 미사용).
+   */
   private String clientIp(HttpServletRequest request) {
-    String forwarded = request.getHeader("X-Forwarded-For");
-    if (forwarded != null && !forwarded.isBlank()) {
-      int comma = forwarded.indexOf(',');
-      String first = (comma > 0 ? forwarded.substring(0, comma) : forwarded).trim();
-      if (!first.isEmpty()) {
-        return first;
-      }
-    }
-    String realIp = request.getHeader("X-Real-IP");
-    if (realIp != null && !realIp.isBlank()) {
-      return realIp.trim();
-    }
-    String remote = request.getRemoteAddr();
-    return remote == null ? "-" : remote;
+    String ip =
+        com.easyrent.backend.domain.v1.admin.controller.AdminAuditController.resolveClientIp(
+            request);
+    return ip == null ? "-" : ip;
   }
 
   private String shortUserAgent(String userAgent) {
