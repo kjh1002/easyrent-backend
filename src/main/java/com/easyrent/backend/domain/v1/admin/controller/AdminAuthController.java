@@ -3,6 +3,7 @@ package com.easyrent.backend.domain.v1.admin.controller;
 import com.easyrent.backend.domain.v1.admin.entity.AdminAccount;
 import com.easyrent.backend.domain.v1.admin.service.AdminAuthService;
 import com.easyrent.backend.global.security.AdminPrincipal;
+import com.easyrent.backend.global.security.JwtTokenProvider;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
@@ -33,6 +34,7 @@ public class AdminAuthController {
 
   private final AdminAuthService adminAuthService;
   private final Environment environment;
+  private final JwtTokenProvider jwtTokenProvider;
 
   @PostMapping("/login")
   @Operation(summary = "관리자 로그인(1차) — 2FA 켜져 있으면 mfaToken 반환")
@@ -86,7 +88,18 @@ public class AdminAuthController {
   @GetMapping("/me")
   @Operation(summary = "현재 관리자 정보")
   public Map<String, Object> me(@AuthenticationPrincipal AdminPrincipal principal) {
-    return adminSummary(adminAuthService.get(principal.getId()));
+    Map<String, Object> body = adminSummary(adminAuthService.get(principal.getId()));
+    body.put("sessionExpiresAt", principal.getExpiresAt().toEpochMilli());
+    return body;
+  }
+
+  @PostMapping("/extend")
+  @Operation(summary = "로그인 연장 — 남은 시간을 다시 1시간으로 초기화")
+  public Map<String, Object> extend(
+      @AuthenticationPrincipal AdminPrincipal principal, HttpServletResponse response) {
+    String token = adminAuthService.extendSession(principal.getId());
+    setAdminAccessCookie(response, token);
+    return Map.of("sessionExpiresAt", expiresAtOf(token));
   }
 
   @PostMapping("/change-password")
@@ -136,6 +149,7 @@ public class AdminAuthController {
       setAdminAccessCookie(response, result.accessToken());
       body.put("loggedIn", true);
       body.put("admin", adminSummary(result.admin()));
+      body.put("sessionExpiresAt", expiresAtOf(result.accessToken()));
     }
     return body;
   }
@@ -152,6 +166,10 @@ public class AdminAuthController {
             .secure(isProd)
             .build();
     response.addHeader("Set-Cookie", cookie.toString());
+  }
+
+  private long expiresAtOf(String token) {
+    return jwtTokenProvider.getClaims(token).getExpiration().getTime();
   }
 
   static Map<String, Object> adminSummary(AdminAccount a) {

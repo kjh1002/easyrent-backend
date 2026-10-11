@@ -1,5 +1,6 @@
 package com.easyrent.backend.global.security;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import lombok.Getter;
@@ -17,12 +18,17 @@ public class AdminPrincipal implements UserDetails {
   private final Long id;
   private final String username;
   private final String role;
+
+  /** 이 요청을 인증한 토큰의 만료 시각 — 관리자 화면의 세션 남은 시간 표시용. */
+  private final Instant expiresAt;
+
   private final Collection<? extends GrantedAuthority> authorities;
 
-  public AdminPrincipal(Long id, String username, String role) {
+  public AdminPrincipal(Long id, String username, String role, Instant expiresAt) {
     this.id = id;
     this.username = username;
     this.role = role;
+    this.expiresAt = expiresAt;
     this.authorities =
         List.of(
             new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ROLE_" + role));

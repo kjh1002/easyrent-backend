@@ -51,7 +51,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 new AdminPrincipal(
                     adminId,
                     claims.get("username", String.class),
-                    claims.get("role", String.class));
+                    claims.get("role", String.class),
+                    claims.getExpiration().toInstant());
             var authentication =
                 new UsernamePasswordAuthenticationToken(
                     principal, null, principal.getAuthorities());

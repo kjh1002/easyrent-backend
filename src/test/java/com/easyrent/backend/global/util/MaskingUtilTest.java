@@ -20,9 +20,9 @@ class MaskingUtilTest {
   // ── 계좌번호 ──────────────────────────────────────────────────────────────
 
   @Test
-  @DisplayName("계좌번호는 뒤 2자리만 남기고 가린다")
-  void maskAccountNumber_leavesOnlyLastTwoDigits() {
-    assertThat(MaskingUtil.maskAccountNumber("110123456789")).isEqualTo("****-****-**89");
+  @DisplayName("계좌번호는 뒤 4자리만 남기고 가린다")
+  void maskAccountNumber_leavesOnlyLastFourDigits() {
+    assertThat(MaskingUtil.maskAccountNumber("110123456789")).isEqualTo("****-****-6789");
   }
 
   @Test
@@ -44,7 +44,7 @@ class MaskingUtilTest {
   @DisplayName("계좌번호 원본이 결과에 남지 않는다")
   void maskAccountNumber_doesNotLeakOriginal() {
     String masked = MaskingUtil.maskAccountNumber("110123456789");
-    assertThat(masked).doesNotContain("1101234567");
+    assertThat(masked).doesNotContain("11012345");
   }
 
   // ── 전화번호 ──────────────────────────────────────────────────────────────

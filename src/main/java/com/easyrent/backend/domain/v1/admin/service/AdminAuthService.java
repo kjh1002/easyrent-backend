@@ -345,6 +345,23 @@ public class AdminAuthService {
         "admin_password_reset", null, "ADMIN_ACCOUNT", adminId, SecurityAuditLogger.RESULT_SUCCESS);
   }
 
+  /** 세션 연장 — 비활성화된 계정은 거절하고, 현재 역할로 1시간짜리 토큰을 새로 발급한다. */
+  @Transactional(readOnly = true)
+  public String extendSession(Long adminId) {
+    AdminAccount admin =
+        repository
+            .findById(adminId)
+            .filter(AdminAccount::isEnabled)
+            .orElseThrow(() -> new CustomException(ErrorCode.ADMIN_LOGIN_FAILED));
+    securityAuditLogger.event(
+        "admin_session_extended",
+        admin.getUsername(),
+        "ADMIN_ACCOUNT",
+        admin.getId(),
+        SecurityAuditLogger.RESULT_SUCCESS);
+    return issueAccess(admin);
+  }
+
   public AdminAccount get(Long adminId) {
     return repository
         .findById(adminId)
