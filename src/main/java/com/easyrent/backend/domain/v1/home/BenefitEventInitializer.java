@@ -38,7 +38,7 @@ public class BenefitEventInitializer implements CommandLineRunner {
             BenefitEvent.builder()
                 .iconUrl("ticket")
                 .title("첫 결제 수수료 0원")
-                .description("신규 가입 시 첫 결제 수수료 2.9%p 할인 쿠폰")
+                .description("신규 가입 시 첫 결제 수수료 2.9% 할인 쿠폰")
                 .badge("상시 진행")
                 .link("/benefit/coupon")
                 .displayOrder(2)
