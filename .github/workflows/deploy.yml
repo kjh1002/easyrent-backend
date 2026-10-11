@@ -80,6 +80,7 @@ jobs:
           REDIS_PORT=6379
           REDIS_PASSWORD=${{ secrets.REDIS_PASSWORD }}
           JWT_SECRET=${{ secrets.JWT_SECRET }}
+          PHONE_HMAC_SECRET=${{ secrets.PHONE_HMAC_SECRET }}
           ENCRYPTION_KEY=${{ secrets.ENCRYPTION_KEY }}
           ENCRYPTION_SALT=${{ secrets.ENCRYPTION_SALT }}
           ENCRYPTION_PREVIOUS_KEY=${{ secrets.ENCRYPTION_PREVIOUS_KEY }}
