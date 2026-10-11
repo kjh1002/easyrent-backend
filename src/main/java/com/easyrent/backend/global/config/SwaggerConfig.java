@@ -45,8 +45,6 @@ public class SwaggerConfig {
                         + "`./gradlew bootRun --args='--spring.profiles.active=dev'` 로 실행 시 "
                         + "토큰 없이 API 테스트 가능\n\n"
                         + "**API 서버**\n"
-                        
-                        
                         + "token: JWT_EXAMPLE_REMOVED\n\n")
                 .version("v1"));
   }

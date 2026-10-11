@@ -69,7 +69,8 @@ class TransferServicePairingTest {
             transferRequestRepository,
             bigsTransferClient,
             encryptionService,
-            mock(SlackNotifier.class));
+            mock(SlackNotifier.class),
+            mock(ReferralRewardService.class));
     ReflectionTestUtils.setField(transferService, "firmBankId", "firm-1");
     ReflectionTestUtils.setField(transferService, "bigsUserId", "user-1");
     when(bigsTransferClient.isTransferConfigured()).thenReturn(true);

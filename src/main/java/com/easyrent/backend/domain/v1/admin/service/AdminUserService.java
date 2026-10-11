@@ -12,6 +12,7 @@ import com.easyrent.backend.domain.v1.payment.repository.PaymentRepository;
 import com.easyrent.backend.domain.v1.point.entity.Point;
 import com.easyrent.backend.domain.v1.point.repository.PointRepository;
 import com.easyrent.backend.domain.v1.user.entity.User;
+import com.easyrent.backend.domain.v1.user.entity.UserPhoneHmacListener;
 import com.easyrent.backend.domain.v1.user.entity.WithdrawalLog;
 import com.easyrent.backend.domain.v1.user.repository.UserRepository;
 import com.easyrent.backend.domain.v1.user.repository.WithdrawalLogRepository;
@@ -25,6 +26,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -249,13 +251,30 @@ public class AdminUserService {
       throw new CustomException(ErrorCode.RESTORE_PERIOD_EXPIRED);
     }
 
+    // 탈퇴 기간에 다른 회원이 이 번호를 쓰게 됐으면 복구 불가 (활성 번호는 한 계정만 — users.phone_hmac UNIQUE)
+    if (withdrawalLog.getPhone() != null
+        && userRepository
+            .findByPhoneAndDeletedFalse(withdrawalLog.getPhone())
+            .filter(other -> !other.getId().equals(user.getId()))
+            .isPresent()) {
+      throw new CustomException(ErrorCode.PHONE_ALREADY_EXISTS);
+    }
+
     user.setDeleted(false);
+    user.setStatus(com.easyrent.backend.domain.v1.user.entity.UserStatus.ACTIVE);
     user.setDeletedAt(null);
     user.setWithdrawalReason(null);
     user.setEmail(withdrawalLog.getEmail());
     user.setPhone(withdrawalLog.getPhone());
     user.setName(withdrawalLog.getName());
-    userRepository.save(user);
+    try {
+      userRepository.saveAndFlush(user);
+    } catch (DataIntegrityViolationException e) {
+      if (UserPhoneHmacListener.isDuplicatePhone(e)) {
+        throw new CustomException(ErrorCode.PHONE_ALREADY_EXISTS);
+      }
+      throw e;
+    }
 
     adminLogService.log(
         com.easyrent.backend.domain.v1.admin.entity.AdminLog.ActionType.USER_RESTORE,

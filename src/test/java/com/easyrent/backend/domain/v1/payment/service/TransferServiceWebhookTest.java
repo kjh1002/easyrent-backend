@@ -62,7 +62,8 @@ class TransferServiceWebhookTest {
             transferRequestRepository,
             bigsTransferClient,
             mock(EncryptionService.class),
-            slackNotifier);
+            slackNotifier,
+            mock(ReferralRewardService.class));
 
     payment = mock(Payment.class);
     contract = mock(Contract.class);

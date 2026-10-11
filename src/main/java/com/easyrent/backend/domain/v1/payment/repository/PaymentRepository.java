@@ -19,6 +19,9 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
   Optional<Payment> findByIdAndUserId(Long id, Long userId);
 
+  /** 완료된 결제 존재 여부 — 신규 가입 쿠폰 "첫 결제" 판정용 (취소된 결제는 제외). */
+  boolean existsByUserIdAndStatus(Long userId, PaymentStatus status);
+
   /**
    * 주어진 contract id 리스트에 대해 (contractId, latestPaymentId) 쌍을 한 번에 조회. 각 contract 별로 가장 큰 payment id
    * 만 반환.

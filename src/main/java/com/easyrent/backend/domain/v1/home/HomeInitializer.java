@@ -25,24 +25,17 @@ public class HomeInitializer {
         List.of(
             HomeBenefit.builder()
                 .iconUrl("https://easyrent.example.com/ad/calendar-icon.svg")
-                .title("첫 달 월세 수수료 0원")
+                .title("첫 결제 수수료 0원")
                 .description("지금 바로 시작해보세요")
                 .isActive(true)
                 .displayOrder(1)
                 .build(),
             HomeBenefit.builder()
                 .iconUrl("https://easyrent.example.com/ad/calendar-icon.svg")
-                .title("모든 카드 무이자 할부")
-                .description("최대 6개월까지")
+                .title("결제한 수수료의 1% 포인트 적립")
+                .description("다음 결제 때 수수료로 쓸 수 있어요")
                 .isActive(true)
                 .displayOrder(2)
-                .build(),
-            HomeBenefit.builder()
-                .iconUrl("https://easyrent.example.com/ad/calendar-icon.svg")
-                .title("결제할 때마다 포인트 적립")
-                .description("최대 1% 적립 혜택")
-                .isActive(true)
-                .displayOrder(3)
                 .build()));
   }
 }

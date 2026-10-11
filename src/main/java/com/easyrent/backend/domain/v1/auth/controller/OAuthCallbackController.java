@@ -172,10 +172,24 @@ public class OAuthCallbackController {
     if (cookieDomain != null) {
       response.addHeader(
           "Set-Cookie",
-          ResponseCookie.from("access_token", "").httpOnly(true).path("/").maxAge(0).sameSite("Lax").secure(isProd).build().toString());
+          ResponseCookie.from("access_token", "")
+              .httpOnly(true)
+              .path("/")
+              .maxAge(0)
+              .sameSite("Lax")
+              .secure(isProd)
+              .build()
+              .toString());
       response.addHeader(
           "Set-Cookie",
-          ResponseCookie.from("refresh_token", "").httpOnly(true).path("/").maxAge(0).sameSite("Lax").secure(isProd).build().toString());
+          ResponseCookie.from("refresh_token", "")
+              .httpOnly(true)
+              .path("/")
+              .maxAge(0)
+              .sameSite("Lax")
+              .secure(isProd)
+              .build()
+              .toString());
     }
     response.addHeader("Set-Cookie", accessCookie.toString());
     response.addHeader("Set-Cookie", refreshCookie.toString());
@@ -184,7 +198,8 @@ public class OAuthCallbackController {
   /** easyrent.example.com 계열(www 포함)은 공유 쿠키, 그 외는 host-only(null). */
   private String cookieDomainForHost(String host, boolean isProd) {
     if (!isProd) return null;
-    if (host != null && (host.equals("easyrent.example.com") || host.endsWith(".easyrent.example.com"))) {
+    if (host != null
+        && (host.equals("easyrent.example.com") || host.endsWith(".easyrent.example.com"))) {
       return ".easyrent.example.com";
     }
     return null; // host-only — 화이트라벨 도메인에만 쿠키 박힘

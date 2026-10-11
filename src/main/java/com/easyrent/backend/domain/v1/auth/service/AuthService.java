@@ -17,7 +17,10 @@ import com.easyrent.backend.domain.v1.terms.entity.TermsAgreement;
 import com.easyrent.backend.domain.v1.terms.entity.TermsUser;
 import com.easyrent.backend.domain.v1.terms.repository.TermsAgreementRepository;
 import com.easyrent.backend.domain.v1.terms.repository.TermsUserRepository;
+import com.easyrent.backend.domain.v1.user.entity.BenefitGrant;
 import com.easyrent.backend.domain.v1.user.entity.User;
+import com.easyrent.backend.domain.v1.user.entity.UserPhoneHmacListener;
+import com.easyrent.backend.domain.v1.user.repository.BenefitGrantRepository;
 import com.easyrent.backend.domain.v1.user.repository.UserRepository;
 import com.easyrent.backend.domain.v1.user.repository.WithdrawalLogRepository;
 import com.easyrent.backend.global.exception.CustomException;
@@ -31,8 +34,11 @@ import java.time.Period;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** 인증 비즈니스 로직 - 회원가입(SMS 인증 필수), 로그인, 토큰 갱신, 로그아웃, 아이디 찾기, 추천인 포인트 지급 */
 @Slf4j
@@ -40,10 +46,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class AuthService {
 
-  private static final int REFERRER_POINTS = 5000; // 추천인 지급 포인트
   private static final int NEW_USER_POINTS = 1000; // 신규 가입 지급 포인트
   private static final int MIN_SIGNUP_AGE = 19; // 가입 가능 최소 만 나이
-  private static final String INVITEE_COUPON_CODE = "INVITE_FEE_10"; // 초대받은 친구 지급 쿠폰
 
   private final UserRepository userRepository;
   private final WithdrawalLogRepository withdrawalLogRepository;
@@ -56,6 +60,7 @@ public class AuthService {
   private final UserCouponRepository userCouponRepository;
   private final PendingUserCleaner pendingUserCleaner;
   private final com.easyrent.backend.domain.v1.user.service.PhoneHmacService phoneHmacService;
+  private final BenefitGrantRepository benefitGrantRepository;
 
   /**
    * 회원가입 전화번호 인증 발송 전 사전 중복 검사용. 활성(미삭제) 회원이 이미 이 번호를 보유하면 true. (탈퇴/재가입 등 세부 분기는 signup 단계에서 최종
@@ -66,12 +71,32 @@ public class AuthService {
     return userRepository.findByPhoneAndDeletedFalse(phone).isPresent();
   }
 
+  /**
+   * 차단 확정된 미완료 소셜 row 정리를 현재 트랜잭션 종료(롤백) 뒤로 미룬다. 가입은 회원 row 를 FOR UPDATE 로 잠그므로, 트랜잭션 안에서 별도
+   * 트랜잭션(REQUIRES_NEW)으로 같은 row 를 지우면 서로의 잠금을 기다리며 멈춘다.
+   */
+  private void deletePendingAfterRollback(Long userId) {
+    if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+      pendingUserCleaner.deleteIfOrphan(userId);
+      return;
+    }
+    TransactionSynchronizationManager.registerSynchronization(
+        new TransactionSynchronization() {
+          @Override
+          public void afterCompletion(int status) {
+            pendingUserCleaner.deleteIfOrphan(userId);
+          }
+        });
+  }
+
   /** 소셜 로그인된 유저의 회원가입 완료 (JWT로 유저 식별, 프로필·이메일·약관 동의 저장) */
   @Transactional
   public AuthResponse signup(Long userId, SignupRequest request) {
+    // 같은 계정의 가입 요청이 동시에 들어와도 한 번만 처리되도록 row 를 잠근다 (혜택 중복 지급 방지).
     User user =
         userRepository
-            .findByIdAndDeletedFalse(userId)
+            .findByIdForUpdate(userId)
+            .filter(u -> !Boolean.TRUE.equals(u.getDeleted()))
             .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
 
     // 멱등성: 이미 가입 완료된 user 가 같은 JWT 로 다시 signup 호출하는 경우 차단.
@@ -96,19 +121,21 @@ public class AuthService {
                       && user.getProvider() != null
                       && !u.getProvider().equalsIgnoreCase(user.getProvider());
               // 차단 확정 — OAuth 콜백 때 생성됐던 미완료 소셜 row 를 정리(별도 트랜잭션 커밋)한 뒤 예외.
-              pendingUserCleaner.deleteIfOrphan(userId);
+              deletePendingAfterRollback(userId);
               throw new CustomException(
                   differentSocial
                       ? ErrorCode.ALREADY_REGISTERED_OTHER_SOCIAL
                       : ErrorCode.PHONE_ALREADY_EXISTS);
             });
 
-    // Tier 1b: Cross-social 탈퇴 이력 — 다른 user_id 의 WithdrawalLog 에 같은 폰(HMAC) → 차단.
-    //   (네이버로 가입·탈퇴 후 카카오로 우회 재가입 시도) 탐지는 원본 phone 이 아닌 phoneHmac 으로 하므로
-    //   원본 PII 를 파기한 뒤에도 동작한다.
-    if (withdrawalLogRepository.existsByPhoneHmacAndUser_IdNot(phoneHmacService.hmac(phone), userId)
+    // Tier 1b: Cross-social 탈퇴 이력 — 다른 user_id 의 WithdrawalLog 에 같은 폰 → 차단.
+    //   (네이버로 가입·탈퇴 후 카카오로 우회 재가입 시도) 탐지는 HMAC 우선 — 원본 phone 은
+    //   복구창(30일) 후 PrivacyPurgeScheduler 가 파기하지만 phone_hmac 은 남아 계속 동작한다.
+    //   아직 backfill 되지 않은 과거 행을 위해 기존 평문 phone 조건도 OR 로 유지한다.
+    if (withdrawalLogRepository.existsByPhoneHmacInAndUser_IdNot(
+            phoneHmacService.lookupHmacs(phone), userId)
         || withdrawalLogRepository.existsByPhoneAndUser_IdNot(phone, userId)) {
-      pendingUserCleaner.deleteIfOrphan(userId);
+      deletePendingAfterRollback(userId);
       throw new CustomException(ErrorCode.ALREADY_REGISTERED_OTHER_SOCIAL);
     }
 
@@ -154,7 +181,15 @@ public class AuthService {
     if (request.getEmail() != null && !request.getEmail().isBlank()) {
       user.setEmail(request.getEmail());
     }
-    userRepository.save(user);
+    // users.phone_hmac UNIQUE — 같은 번호로 다른 소셜 계정이 동시에 가입하면 늦게 온 쪽이 여기서 막힌다.
+    try {
+      userRepository.saveAndFlush(user);
+    } catch (DataIntegrityViolationException e) {
+      if (UserPhoneHmacListener.isDuplicatePhone(e)) {
+        throw new CustomException(ErrorCode.PHONE_ALREADY_EXISTS);
+      }
+      throw e;
+    }
 
     LocalDateTime agreedAt = LocalDateTime.now();
     for (var item : request.getTermsAgreements()) {
@@ -171,21 +206,25 @@ public class AuthService {
               .build());
     }
 
-    if (referredBy != null) {
-      pointService.addPoints(referredBy, REFERRER_POINTS, PointType.EARN, "친구 초대 보상");
-    }
-
     user.setSignupCompleted(true);
     userRepository.save(user);
 
-    // 재가입자 어뷰징 방어: 신규 가입 보너스(포인트/쿠폰)와 추천 보너스 모두 미지급.
-    if (!isReturningUser) {
+    // 신규 가입 혜택(포인트·쿠폰)은 번호당 1회: 재가입자(같은 계정)와, 이 번호로 이미 혜택을 받은 적 있는 경우
+    // (번호를 바꾼 뒤 옛 번호로 새 계정 가입 등)는 미지급. 지급 이력(benefit_grants)은 UNIQUE 라 동시 요청도 1회만 커밋된다.
+    String phoneHmac = phoneHmacService.hmac(phone);
+    boolean giveSignupBenefit =
+        !isReturningUser
+            && !benefitGrantRepository.existsByPhoneHmacAndBenefitType(
+                phoneHmac, BenefitGrant.BenefitType.SIGNUP);
+    if (giveSignupBenefit) {
+      benefitGrantRepository.save(
+          new BenefitGrant(phoneHmac, BenefitGrant.BenefitType.SIGNUP, user.getId()));
       pointService.addPoints(user.getId(), NEW_USER_POINTS, PointType.EARN, "신규 가입 축하 포인트");
     }
 
     // 신규 가입자에게 활성 FEE_DISCOUNT 쿠폰 전체 발급 (idempotent). INVITE_ prefix는 초대 전용이므로 제외.
     for (Coupon coupon : couponRepository.findAll()) {
-      if (isReturningUser) break; // 재가입자는 신규 가입 쿠폰 미지급
+      if (!giveSignupBenefit) break; // 혜택 대상이 아니면 신규 가입 쿠폰 미지급
       if (!Boolean.TRUE.equals(coupon.getIsActive())) continue;
       if (coupon.getDiscountType() != DiscountType.FEE_DISCOUNT) continue;
       if (coupon.getCouponCode() != null && coupon.getCouponCode().startsWith("INVITE_")) continue;
@@ -198,21 +237,8 @@ public class AuthService {
               .build());
     }
 
-    // 초대받은 친구에게 초대 전용 쿠폰 발급
-    if (referredBy != null) {
-      couponRepository
-          .findByCouponCode(INVITEE_COUPON_CODE)
-          .filter(c -> Boolean.TRUE.equals(c.getIsActive()))
-          .filter(c -> !userCouponRepository.existsByUserIdAndCouponId(user.getId(), c.getId()))
-          .ifPresent(
-              c ->
-                  userCouponRepository.save(
-                      UserCoupon.builder()
-                          .user(user)
-                          .coupon(c)
-                          .validUntil(c.getValidUntil())
-                          .build()));
-    }
+    // 친구 초대 보상(추천인 포인트·초대받은 친구 쿠폰)은 가입 시점이 아니라 첫 결제 송금 완료 시
+    // ReferralRewardService 가 지급한다.
 
     String accessToken =
         jwtTokenProvider.createAccessToken(

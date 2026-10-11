@@ -60,12 +60,16 @@ public class PreSettlementService {
     return PreSettlementInfo.applied(PreSettlementType.HOLIDAY);
   }
 
-  /** 선정산 수수료 = floor((월세 + 관리비) × 1.0%). */
+  /** 선정산 수수료 = round((월세 + 관리비) × 1.0%) — 결제 준비와 같은 반올림. */
   public BigDecimal calculateFee(BigDecimal rentAmount, BigDecimal managementFee) {
     BigDecimal base =
         (rentAmount != null ? rentAmount : BigDecimal.ZERO)
             .add(managementFee != null ? managementFee : BigDecimal.ZERO);
-    return base.multiply(FEE_RATE).setScale(0, RoundingMode.DOWN);
+    return base.multiply(FEE_RATE).setScale(0, RoundingMode.HALF_UP);
+  }
+
+  public BigDecimal feeRate() {
+    return FEE_RATE;
   }
 
   public BigDecimal feeRatePercent() {

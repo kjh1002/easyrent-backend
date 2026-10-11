@@ -137,7 +137,6 @@ POST /api/v1/payments/fail
 
 # 포인트 / 쿠폰 / 알림
 GET   /api/v1/points
-POST  /api/v1/points/use
 GET   /api/v1/coupons
 GET   /api/v1/coupons/{id}
 POST  /api/v1/coupons/validate

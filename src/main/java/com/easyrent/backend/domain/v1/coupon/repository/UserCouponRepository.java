@@ -65,4 +65,13 @@ public interface UserCouponRepository extends JpaRepository<UserCoupon, Long> {
   long countByUserIdAndStatus(Long userId, UserCouponStatus status);
 
   void deleteByUser_Id(Long userId);
+
+  /** 유효기간 없는 쿠폰(신규 가입·초대)으로 바뀐 뒤에도 과거 발급분에 남은 개별 만료일 해제. */
+  @org.springframework.transaction.annotation.Transactional
+  @org.springframework.data.jpa.repository.Modifying
+  @org.springframework.data.jpa.repository.Query(
+      "UPDATE UserCoupon uc SET uc.validUntil = null "
+          + "WHERE uc.validUntil IS NOT NULL AND uc.coupon.couponCode IN :codes")
+  int clearValidUntilForCoupons(
+      @org.springframework.data.repository.query.Param("codes") java.util.Collection<String> codes);
 }

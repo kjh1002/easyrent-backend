@@ -1,6 +1,11 @@
 package com.easyrent.backend.domain.v1.user.service;
 
+import com.easyrent.backend.domain.v1.user.entity.BenefitGrant;
+import com.easyrent.backend.domain.v1.user.entity.BenefitGrant.BenefitType;
+import com.easyrent.backend.domain.v1.user.entity.User;
 import com.easyrent.backend.domain.v1.user.entity.WithdrawalLog;
+import com.easyrent.backend.domain.v1.user.repository.BenefitGrantRepository;
+import com.easyrent.backend.domain.v1.user.repository.UserRepository;
 import com.easyrent.backend.domain.v1.user.repository.WithdrawalLogRepository;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -27,6 +32,8 @@ public class PrivacyPurgeService {
 
   private final WithdrawalLogRepository withdrawalLogRepository;
   private final PhoneHmacService phoneHmacService;
+  private final UserRepository userRepository;
+  private final BenefitGrantRepository benefitGrantRepository;
 
   /**
    * phone_hmac 이 비어있는 행을 chunkSize 만큼 채운다. 처리한 행 수를 반환하며, 0 이면 남은 대상이 없다는 뜻이다. 트랜잭션을 청크 단위로 끊어 중간에
@@ -41,6 +48,60 @@ public class PrivacyPurgeService {
       wl.backfillPhoneHmac(phoneHmacService.hmac(wl.getPhone()));
     }
     return targets.size();
+  }
+
+  /**
+   * 보관기간(1년) 지난 재가입 방지 정보 파기: 탈퇴 로그의 phone_hmac, 혜택 지급 이력. 개인정보 처리방침의 "탈퇴일(지급일)로부터 1년" 고지와 일치해야 한다.
+   */
+  @Transactional
+  public int purgeRetentionExpired(LocalDateTime cutoff) {
+    return withdrawalLogRepository.purgePhoneHmacBefore(cutoff)
+        + benefitGrantRepository.deleteGrantedBefore(cutoff);
+  }
+
+  /**
+   * phone_hmac 이 비어 있는 미탈퇴 회원에 값을 채운다(컬럼 추가 전 가입자). id 커서로 청크 처리하며, 이미 같은 HMAC 을 가진 활성 회원이 있으면(과거
+   * 중복 데이터) 건너뛰고 경고만 남긴다. 다음 커서(마지막 id)를 반환, 대상이 없으면 -1.
+   */
+  @Transactional
+  public long backfillUserPhoneHmacChunk(long afterId, int chunkSize) {
+    List<User> targets =
+        userRepository
+            .findByIdGreaterThanAndDeletedFalseAndPhoneIsNotNullAndPhoneHmacIsNullOrderByIdAsc(
+                afterId, PageRequest.of(0, chunkSize));
+    for (User user : targets) {
+      String hmac = phoneHmacService.hmac(user.getPhone());
+      recordPastBenefits(user, hmac);
+      if (userRepository.existsByPhoneHmac(hmac)) {
+        log.warn("[PrivacyPurge] 활성 회원 휴대폰 중복 — phone_hmac 미설정 userId={}", user.getId());
+        userRepository.saveAndFlush(user);
+        continue;
+      }
+      user.setPhoneHmac(hmac);
+      userRepository.saveAndFlush(user);
+    }
+    return targets.isEmpty() ? -1 : targets.get(targets.size() - 1).getId();
+  }
+
+  /**
+   * phone_hmac 도입 이전 가입자의 혜택 수령 이력을 지급 이력(benefit_grants)에 옮긴다. 옮기지 않으면 번호를 바꾼 뒤 옛 번호로 다시 받을 수 있다.
+   *
+   * <p>전제: phone_hmac 과 "추천 보상은 친구 첫 송금 시 지급"은 같은 배포에 들어간다. 그 이전 배포는 가입 즉시 추천인에게 보상을 지급했으므로,
+   * backfill 대상(phone_hmac 없음 = 이번 배포 전 가입자)의 추천 관계는 이미 지급된 것으로 본다. 지급 시각은 실제 가입일(createdAt).
+   */
+  private void recordPastBenefits(User user, String hmac) {
+    if (Boolean.TRUE.equals(user.getSignupCompleted())
+        && !benefitGrantRepository.existsByPhoneHmacAndBenefitType(hmac, BenefitType.SIGNUP)) {
+      benefitGrantRepository.save(
+          new BenefitGrant(hmac, BenefitType.SIGNUP, user.getId(), user.getCreatedAt()));
+    }
+    if (user.getReferredBy() != null && user.getReferralRewardedAt() == null) {
+      user.setReferralRewardedAt(user.getCreatedAt()); // 이전 정책에서 가입 시 이미 지급 — 첫 송금 시 재지급 방지
+      if (!benefitGrantRepository.existsByPhoneHmacAndBenefitType(hmac, BenefitType.REFERRAL)) {
+        benefitGrantRepository.save(
+            new BenefitGrant(hmac, BenefitType.REFERRAL, user.getId(), user.getCreatedAt()));
+      }
+    }
   }
 
   /** cutoff 이전 탈퇴 로그의 phone/email/name 을 null 로 파기한다. phone_hmac 과 user_id 는 건드리지 않는다. */

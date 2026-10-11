@@ -70,6 +70,7 @@ public class TransferService {
   private final BigsTransferClient bigsTransferClient;
   private final EncryptionService encryptionService;
   private final SlackNotifier slackNotifier;
+  private final ReferralRewardService referralRewardService;
 
   @Value("${bigs.firm-bank-id:}")
   private String firmBankId;
@@ -361,6 +362,7 @@ public class TransferService {
             || contract.getStatus() == ContractStatus.SCHEDULED)) {
       payment.setTransferredAt(LocalDateTime.now());
       contract.setStatus(ContractStatus.PAID);
+      referralRewardService.grantOnFirstTransfer(payment);
     } else {
       // 어드민이 이미 수동 송금완료 처리했거나 상태가 어긋난 경우 — 증빙만 기록하고 전이는 건드리지 않는다.
       log.warn(

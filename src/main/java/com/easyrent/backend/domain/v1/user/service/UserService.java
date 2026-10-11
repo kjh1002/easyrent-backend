@@ -9,12 +9,14 @@ import com.easyrent.backend.domain.v1.user.dto.ReferralResponse;
 import com.easyrent.backend.domain.v1.user.dto.UserMeResponse;
 import com.easyrent.backend.domain.v1.user.dto.UserUpdateRequest;
 import com.easyrent.backend.domain.v1.user.entity.User;
+import com.easyrent.backend.domain.v1.user.entity.UserPhoneHmacListener;
 import com.easyrent.backend.domain.v1.user.repository.UserRepository;
 import com.easyrent.backend.domain.v1.user.repository.WithdrawalLogRepository;
 import com.easyrent.backend.global.exception.CustomException;
 import com.easyrent.backend.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -58,12 +60,33 @@ public class UserService {
       user.setEmail(request.getEmail());
     }
     if (request.getPhone() != null) {
-      user.setPhone(request.getPhone());
+      // 번호 변경은 SMS 인증 필수 + 다른 활성 회원의 번호 불가. 인증 없이 아무 번호나 저장할 수 있으면 원래 번호를 비워 두고
+      // 그 번호로 다른 계정을 만들 수 있다. (옛 번호의 가입 혜택 이력은 benefit_grants 에 남아 재수령도 막힌다)
+      smsService.validateVerifyToken(request.getVerifyToken());
+      String phone = request.getPhone().replaceAll("\\D", "");
+      if (!phone.equals(smsService.getPhoneFromVerifyToken(request.getVerifyToken()))) {
+        throw new CustomException(ErrorCode.INVALID_VERIFY_TOKEN);
+      }
+      Long me = user.getId();
+      if (userRepository
+          .findByPhoneAndDeletedFalse(phone)
+          .filter(other -> !other.getId().equals(me))
+          .isPresent()) {
+        throw new CustomException(ErrorCode.PHONE_ALREADY_EXISTS);
+      }
+      user.setPhone(phone);
     }
     if (request.getBirth() != null) {
       user.setBirthDate(request.getBirth());
     }
-    user = userRepository.save(user);
+    try {
+      user = userRepository.saveAndFlush(user); // users.phone_hmac UNIQUE — 동시 변경 경합
+    } catch (DataIntegrityViolationException e) {
+      if (UserPhoneHmacListener.isDuplicatePhone(e)) {
+        throw new CustomException(ErrorCode.PHONE_ALREADY_EXISTS);
+      }
+      throw e;
+    }
 
     return UserMeResponse.builder()
         .id(user.getId())
@@ -156,7 +179,10 @@ public class UserService {
             .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
 
     int referredCount = (int) userRepository.countByReferredBy(user.getId());
-    int earnedPoints = referredCount * REFERRER_POINTS;
+    // 보상은 친구의 첫 결제 송금 완료 시 지급되므로, 실제 지급된 친구 수 기준
+    int earnedPoints =
+        (int) userRepository.countByReferredByAndReferralRewardedAtIsNotNull(user.getId())
+            * REFERRER_POINTS;
 
     String referralLink = referralBaseUrl + "/invite/" + user.getReferralCode();
 

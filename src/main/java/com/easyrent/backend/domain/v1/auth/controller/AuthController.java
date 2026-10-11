@@ -167,7 +167,6 @@ public class AuthController implements AuthControllerApi {
     return ResponseEntity.ok(response);
   }
 
-
   /** 과거 host-only 로 발급된 동명 쿠키 만료(Domain 미지정 + Max-Age=0). 도메인 쿠키 전환기에만 의미. */
   private void expireHostOnlyCookie(HttpServletResponse response, String name, boolean isProd) {
     ResponseCookie expired =
@@ -181,12 +180,15 @@ public class AuthController implements AuthControllerApi {
     response.addHeader("Set-Cookie", expired.toString());
   }
 
-  /** easyrent.example.com 계열(www 포함)은 .easyrent.example.com 공유 쿠키, 그 외는 host-only(null). 비prod 는 도메인 없음. */
+  /**
+   * easyrent.example.com 계열(www 포함)은 .easyrent.example.com 공유 쿠키, 그 외는 host-only(null). 비prod 는 도메인 없음.
+   */
   private String refreshCookieDomain(String host, boolean isProd) {
     if (!isProd) {
       return null;
     }
-    if (host != null && (host.equals("easyrent.example.com") || host.endsWith(".easyrent.example.com"))) {
+    if (host != null
+        && (host.equals("easyrent.example.com") || host.endsWith(".easyrent.example.com"))) {
       return ".easyrent.example.com";
     }
     return null;

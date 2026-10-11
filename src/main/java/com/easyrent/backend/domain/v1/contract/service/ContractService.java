@@ -20,6 +20,7 @@ import com.easyrent.backend.domain.v1.notification.entity.Notification.Notificat
 import com.easyrent.backend.domain.v1.notification.service.NotificationService;
 import com.easyrent.backend.domain.v1.payment.entity.Payment;
 import com.easyrent.backend.domain.v1.payment.repository.PaymentRepository;
+import com.easyrent.backend.domain.v1.payment.service.PaymentService;
 import com.easyrent.backend.domain.v1.payment.service.PreSettlementService;
 import com.easyrent.backend.domain.v1.user.entity.User;
 import com.easyrent.backend.domain.v1.user.repository.UserRepository;
@@ -581,7 +582,7 @@ public class ContractService {
             .toList();
 
     return ContractPageResponse.builder()
-        .feeRate(1.95)
+        .feeRate(PaymentService.FEE_RATE.movePointRight(2).doubleValue())
         .contracts(contracts)
         .totalPages(contractPage.getTotalPages())
         .totalElements(contractPage.getTotalElements())

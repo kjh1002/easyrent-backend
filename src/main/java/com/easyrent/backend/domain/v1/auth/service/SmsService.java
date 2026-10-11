@@ -98,9 +98,11 @@ public class SmsService {
     return result;
   }
 
-  /** verifyToken(JWT) 유효성 검증 */
+  /** verifyToken(JWT) 유효성 검증 — 서명·만료에 더해 VERIFY 타입만 허용 (ACCESS 토큰으로 SMS 인증 우회 차단) */
   public void validateVerifyToken(String verifyToken) {
-    if (verifyToken == null || !jwtTokenProvider.validateToken(verifyToken)) {
+    if (verifyToken == null
+        || !jwtTokenProvider.validateToken(verifyToken)
+        || !jwtTokenProvider.isVerifyToken(verifyToken)) {
       throw new CustomException(ErrorCode.INVALID_VERIFY_TOKEN);
     }
   }

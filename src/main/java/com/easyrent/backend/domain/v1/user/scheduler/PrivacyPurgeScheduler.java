@@ -5,6 +5,8 @@ import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -35,6 +37,9 @@ public class PrivacyPurgeScheduler {
   /** WithdrawalService.RECOVERY_DAYS 와 동일하게 유지. */
   private static final int RECOVERY_DAYS = 30;
 
+  /** 재가입 방지 정보(탈퇴 로그 phone_hmac, 혜택 지급 이력) 보관기간. */
+  private static final int RETENTION_YEARS = 1;
+
   /** backfill 청크 크기. */
   private static final int BACKFILL_CHUNK_SIZE = 200;
 
@@ -57,11 +62,23 @@ public class PrivacyPurgeScheduler {
 
     LocalDateTime cutoff = LocalDateTime.now().minusDays(RECOVERY_DAYS);
     int logsAnonymized = privacyPurgeService.anonymizeExpired(cutoff);
+    int retentionPurged =
+        privacyPurgeService.purgeRetentionExpired(LocalDateTime.now().minusYears(RETENTION_YEARS));
 
     log.info(
-        "[PrivacyPurgeScheduler] 완료 phone_hmac backfill={}건 withdrawal_logs PII 익명화={}건",
+        "[PrivacyPurgeScheduler] 완료 phone_hmac backfill={}건 withdrawal_logs PII 익명화={}건 1년 경과 파기={}건",
         backfilled,
-        logsAnonymized);
+        logsAnonymized,
+        retentionPurged);
+  }
+
+  /** 기존 회원 users.phone_hmac 채우기 — 기동 시 1회 (UNIQUE 중복가입 방지가 과거 가입자에도 적용되도록). */
+  @EventListener(ApplicationReadyEvent.class)
+  public void backfillUserPhoneHmac() {
+    long cursor = 0;
+    for (int i = 0; i < BACKFILL_MAX_CHUNKS && cursor >= 0; i++) {
+      cursor = privacyPurgeService.backfillUserPhoneHmacChunk(cursor, BACKFILL_CHUNK_SIZE);
+    }
   }
 
   /**

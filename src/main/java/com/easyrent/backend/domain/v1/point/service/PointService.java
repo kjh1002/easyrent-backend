@@ -2,8 +2,6 @@ package com.easyrent.backend.domain.v1.point.service;
 
 import com.easyrent.backend.domain.v1.point.dto.PointListResponse;
 import com.easyrent.backend.domain.v1.point.dto.PointPageResponse;
-import com.easyrent.backend.domain.v1.point.dto.PointUseRequest;
-import com.easyrent.backend.domain.v1.point.dto.PointUseResponse;
 import com.easyrent.backend.domain.v1.point.entity.Point;
 import com.easyrent.backend.domain.v1.point.entity.Point.PointType;
 import com.easyrent.backend.domain.v1.point.repository.PointRepository;
@@ -24,8 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class PointService {
-
-  private static final int POINT_UNIT = 100;
 
   private final PointRepository pointRepository;
   private final UserRepository userRepository;
@@ -61,48 +57,6 @@ public class PointService {
         .totalPages(pointPage.getTotalPages())
         .totalElements(pointPage.getTotalElements())
         .currentPage(pointPage.getNumber())
-        .build();
-  }
-
-  @Transactional
-  public PointUseResponse usePoints(Long userId, PointUseRequest request) {
-    User user =
-        userRepository
-            .findByIdAndDeletedFalse(userId)
-            .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
-
-    if (user.getPointBalance() < request.getAmount()) {
-      throw new CustomException(
-          ErrorCode.INSUFFICIENT_POINTS,
-          java.util.Map.of(
-              "currentBalance", user.getPointBalance(),
-              "requestedAmount", request.getAmount()));
-    }
-
-    if (request.getAmount() % POINT_UNIT != 0) {
-      throw new CustomException(ErrorCode.INVALID_POINT_AMOUNT);
-    }
-
-    int newBalance = user.getPointBalance() - request.getAmount();
-    user.setPointBalance(newBalance);
-    userRepository.save(user);
-
-    Point point =
-        pointRepository.save(
-            Point.builder()
-                .user(user)
-                .amount(-request.getAmount())
-                .balance(newBalance)
-                .pointType(PointType.USE)
-                .description("결제 시 포인트 사용")
-                .relatedPaymentId(request.getPaymentId())
-                .build());
-
-    return PointUseResponse.builder()
-        .message("포인트가 사용되었습니다.")
-        .usedAmount(request.getAmount())
-        .newBalance(newBalance)
-        .pointId(point.getId())
         .build();
   }
 

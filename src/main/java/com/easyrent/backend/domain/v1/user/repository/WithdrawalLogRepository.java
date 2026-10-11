@@ -4,6 +4,7 @@ import com.easyrent.backend.domain.v1.user.entity.WithdrawalLog;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -12,10 +13,21 @@ import org.springframework.data.repository.query.Param;
 
 public interface WithdrawalLogRepository extends JpaRepository<WithdrawalLog, Long> {
 
+  /** 복구 대상: 같은 번호의 가장 최근 탈퇴 로그 1건 (탈퇴→복구→재탈퇴로 여러 건일 수 있다). */
+  default Optional<WithdrawalLog> findLatestByPhone(String phone) {
+    return findByPhoneAndUser_DeletedTrueOrderByCreatedAtDesc(phone, PageRequest.of(0, 1)).stream()
+        .findFirst();
+  }
+
+  List<WithdrawalLog> findByPhoneAndUser_DeletedTrueOrderByCreatedAtDesc(
+      String phone, Pageable pageable);
+
+  /** 탈퇴일로부터 1년 지난 phone_hmac 파기 — 재가입 제한 기간 종료 (개인정보 처리방침 고지). */
+  @Modifying
   @Query(
-      "SELECT wl FROM WithdrawalLog wl WHERE wl.phone = :phone "
-          + "AND wl.user.deleted = true ORDER BY wl.createdAt DESC")
-  Optional<WithdrawalLog> findLatestByPhone(@Param("phone") String phone);
+      "UPDATE WithdrawalLog wl SET wl.phoneHmac = null "
+          + "WHERE wl.createdAt < :cutoff AND wl.phoneHmac IS NOT NULL")
+  int purgePhoneHmacBefore(@Param("cutoff") LocalDateTime cutoff);
 
   Optional<WithdrawalLog> findFirstByUser_IdOrderByCreatedAtDesc(Long userId);
 
@@ -35,6 +47,9 @@ public interface WithdrawalLogRepository extends JpaRepository<WithdrawalLog, Lo
    * Cross-social 재가입 검출(HMAC 기반). 원본 phone 이 파기(null)되어도 phone_hmac 은 유지되므로 복구창이 지난 뒤에도 계속 동작한다.
    */
   boolean existsByPhoneHmacAndUser_IdNot(String phoneHmac, Long userId);
+
+  /** 현재 키·이전 키 HMAC 중 하나라도 일치 (키 분리 이전에 기록된 탈퇴 로그 대조용). */
+  boolean existsByPhoneHmacInAndUser_IdNot(java.util.Collection<String> phoneHmacs, Long userId);
 
   /** phone_hmac backfill 대상: 원본 phone 은 남아있는데 hmac 이 아직 없는 행. 청크 단위로 조회한다. */
   List<WithdrawalLog> findByPhoneIsNotNullAndPhoneHmacIsNull(Pageable pageable);

@@ -1,9 +1,9 @@
 package com.easyrent.backend.domain.v1.contract.dto.response;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
 import com.easyrent.backend.domain.v1.contract.entity.Contract;
 import com.easyrent.backend.domain.v1.contract.entity.Contract.ContractStatus;
 import com.easyrent.backend.domain.v1.contract.entity.Contract.PaymentType;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;

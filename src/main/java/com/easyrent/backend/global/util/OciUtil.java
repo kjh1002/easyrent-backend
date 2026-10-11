@@ -328,8 +328,8 @@ public class OciUtil {
   /**
    * 이 서비스가 쓰는 오브젝트 스토리지의 URL 인지 검증(호스트·버킷 고정).
    *
-   * <p>소유권 검사(objectName prefix)와 함께 사용 — 조작된 URL 로 타 호스트/타 버킷에 읽기 PAR 발급을
-   * 시도하는 것을 차단한다. oraclecloud.com 호스트 + 이 서비스의 버킷 표기가 있는 URL 만 통과한다.
+   * <p>소유권 검사(objectName prefix)와 함께 사용 — 조작된 URL 로 타 호스트/타 버킷에 읽기 PAR 발급을 시도하는 것을 차단한다.
+   * oraclecloud.com 호스트 + 이 서비스의 버킷 표기가 있는 URL 만 통과한다.
    */
   public boolean isOwnStorageUrl(String fileUrl) {
     if (fileUrl == null || fileUrl.isBlank()) {

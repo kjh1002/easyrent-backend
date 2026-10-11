@@ -47,9 +47,7 @@ public class PaymentController {
 
   private final PaymentService paymentService;
 
-  /**
-   * 결제 후 리다이렉트 기본 베이스(폴백). redirect 파라미터가 없거나 허용목록 밖일 때 이 값으로 돌려보낸다. 반드시 이지렌트 자체 도메인이어야 한다.
-   */
+  /** 결제 후 리다이렉트 기본 베이스(폴백). redirect 파라미터가 없거나 허용목록 밖일 때 이 값으로 돌려보낸다. 반드시 이지렌트 자체 도메인이어야 한다. */
   @Value("${app.redirect.default-base:https://easyrent.example.com/}")
   private String defaultRedirectBase;
 
@@ -141,8 +139,9 @@ public class PaymentController {
       @PathVariable Long contractId,
       @RequestParam(required = false) String redirect,
       @RequestParam(required = false) String code,
-      @RequestParam(required = false) String message) {
-    return buildFailRedirectResponse(contractId, redirect, code, message);
+      @RequestParam(required = false) String message,
+      @RequestParam(required = false) String orderId) {
+    return buildFailRedirectResponse(contractId, redirect, code, message, orderId);
   }
 
   @GetMapping("/fail-redirect/{contractId}")
@@ -150,12 +149,13 @@ public class PaymentController {
       @PathVariable Long contractId,
       @RequestParam(required = false) String redirect,
       @RequestParam(required = false) String code,
-      @RequestParam(required = false) String message) {
-    return buildFailRedirectResponse(contractId, redirect, code, message);
+      @RequestParam(required = false) String message,
+      @RequestParam(required = false) String orderId) {
+    return buildFailRedirectResponse(contractId, redirect, code, message, orderId);
   }
 
   private ResponseEntity<Void> buildFailRedirectResponse(
-      Long contractId, String redirect, String code, String message) {
+      Long contractId, String redirect, String code, String message, String orderId) {
     String base = resolveRedirectBase(redirect);
     String path = "pay/proceed/" + contractId + "/fail";
     StringBuilder location = new StringBuilder(base).append(path);
@@ -167,6 +167,15 @@ public class PaymentController {
         }
       } else if (message != null && !message.isBlank()) {
         location.append("?message=").append(URLEncoder.encode(message, StandardCharsets.UTF_8));
+      }
+      // 실패한 주문을 프론트가 정확히 지목하도록 orderId 전달 (없으면 프론트는 같은 계약의 최근 draft 사용)
+      // 프론트 URL 과 PG 가 같은 이름으로 함께 보내면 "A,A" 로 합쳐지므로 첫 값만 쓴다
+      String firstOrderId = orderId == null ? null : orderId.split(",")[0].trim();
+      if (firstOrderId != null && !firstOrderId.isBlank()) {
+        location
+            .append(location.indexOf("?") >= 0 ? "&" : "?")
+            .append("orderId=")
+            .append(URLEncoder.encode(firstOrderId, StandardCharsets.UTF_8));
       }
     } catch (Exception e) {
       // 인코딩 예외 시 쿼리 없이 리다이렉트

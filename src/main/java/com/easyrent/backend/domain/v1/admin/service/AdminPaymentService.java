@@ -7,6 +7,7 @@ import com.easyrent.backend.domain.v1.payment.entity.Payment;
 import com.easyrent.backend.domain.v1.payment.entity.Payment.PaymentMethod;
 import com.easyrent.backend.domain.v1.payment.entity.Payment.PaymentStatus;
 import com.easyrent.backend.domain.v1.payment.repository.PaymentRepository;
+import com.easyrent.backend.domain.v1.payment.service.ReferralRewardService;
 import com.easyrent.backend.domain.v1.payment.service.TransferService;
 import com.easyrent.backend.global.exception.CustomException;
 import com.easyrent.backend.global.exception.ErrorCode;
@@ -36,6 +37,7 @@ public class AdminPaymentService {
   private final AdminLogService adminLogService;
   private final OciUtil ociUtil;
   private final TransferService transferService;
+  private final ReferralRewardService referralRewardService;
 
   public Page<Payment> getPayments(
       PaymentStatus status,
@@ -161,6 +163,7 @@ public class AdminPaymentService {
     paymentRepository.save(payment);
 
     contract.setStatus(ContractStatus.PAID);
+    referralRewardService.grantOnFirstTransfer(payment);
 
     adminLogService.log(
         AdminLog.ActionType.PAYMENT_TRANSFER_COMPLETE,

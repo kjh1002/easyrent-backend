@@ -3,6 +3,7 @@ package com.easyrent.backend.domain.v1.payment.service;
 import com.easyrent.backend.domain.v1.contract.entity.Contract;
 import com.easyrent.backend.domain.v1.contract.entity.Contract.ContractStatus;
 import com.easyrent.backend.domain.v1.contract.repository.ContractRepository;
+import com.easyrent.backend.domain.v1.coupon.CouponInitializer;
 import com.easyrent.backend.domain.v1.coupon.entity.Coupon;
 import com.easyrent.backend.domain.v1.coupon.repository.CouponRepository;
 import com.easyrent.backend.domain.v1.coupon.service.CouponService;
@@ -43,12 +44,14 @@ import com.easyrent.backend.global.logging.SecurityAuditLogger;
 import com.easyrent.backend.global.service.EncryptionService;
 import com.easyrent.backend.global.util.MaskingUtil;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -65,11 +68,14 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class PaymentService {
 
-  private static final BigDecimal FEE_RATE = new BigDecimal("0.0195");
+  public static final BigDecimal FEE_RATE =
+      new BigDecimal("0.029"); // 기본 수수료율 2.9% (선정산은 +1.0% → 3.9%)
   private static final BigDecimal VAT_RATE = new BigDecimal("0.10"); // 수수료에 부과되는 부가세율
   private static final BigDecimal MIN_AMOUNT = new BigDecimal("100");
-  private static final int POINT_EARN_RATE = 100; // 수수료 100원당 1포인트 적립 (포인트는 수수료 한도 내에서만 사용/적립)
-  private static final int POINT_UNIT = 100;
+  private static final BigDecimal POINT_EARN_RATE =
+      new BigDecimal("0.01"); // 실제 결제한 수수료(부가세 포함)의 1%
+  private static final int MIN_POINT_BALANCE = 1000; // 보유 1,000P 이상일 때만 사용 가능
+  private static final String EARN_DESCRIPTION = "결제 적립";
   // 다날 — 사용자가 결제창을 닫았을 때 내려주는 코드. 결제 시도 자체로 보지 않고 PENDING row 를 제거한다.
   private static final String DANAL_USER_CANCEL_CODE = "9999";
 
@@ -128,7 +134,7 @@ public class PaymentService {
    * 취소 페어링 정합성 깨짐 알림 — 빅스 예약이체는 취소됐는데 다날 취소가 실패한 상태. 결제는 유지되지만 임대인 예약이체가 빠져 있으므로, 취소 재시도(빅스 쪽은 멱등)
    * 또는 수동 대응이 필요하다. 금액·계좌정보는 싣지 않는다.
    */
-  private void notifyCancelMismatch(Payment payment) {
+  public void notifyCancelMismatch(Payment payment) {
     try {
       slackNotifier.send(
           AlertLevel.CRITICAL,
@@ -186,39 +192,13 @@ public class PaymentService {
                 .orElseThrow(() -> new CustomException(ErrorCode.COUPON_NOT_FOUND))
             : null;
 
-    // 수수료율 결정 규칙:
-    //  - FEE_DISCOUNT 쿠폰이 적용된 경우: 기본 수수료율에서 쿠폰의 할인폭(%p) 만큼 차감
-    //  - 그 외: 기본 수수료율에 계약별 할인율(contract.discountRate, % 단위)을 비율 적용
+    // 수수료 산정 (수수료·혜택 정책 2026-10-04): 쿠폰 → 부가세 → 포인트 순, 수수료·부가세는 각각 원 단위 반올림.
+    //  - 적용 요율 = 기본 요율(일반 2.9% / 선정산 3.9%) − FEE_DISCOUNT 쿠폰 %p (0 미만은 0)
+    //  - 쿠폰이 없으면 계약별 할인율(contract.discountRate, %)을 일반 요율 2.9%에 비율 적용
+    //  - 선정산 판정: 결제일 다음 날 ~ 납부일 사이 영업일이 없으면 +1.0%p
     BigDecimal amountAfterCoupon = baseAmount.subtract(couponDiscount);
-    BigDecimal effectiveFeeRate;
-    if (coupon != null && coupon.getDiscountType() == Coupon.DiscountType.FEE_DISCOUNT) {
-      BigDecimal couponReduction =
-          coupon
-              .getDiscountValue()
-              .divide(BigDecimal.valueOf(100), 4, java.math.RoundingMode.HALF_UP);
-      effectiveFeeRate = FEE_RATE.subtract(couponReduction).max(BigDecimal.ZERO);
-    } else {
-      BigDecimal discountRate =
-          contract.getDiscountRate() != null ? contract.getDiscountRate() : BigDecimal.ZERO;
-      effectiveFeeRate =
-          FEE_RATE
-              .multiply(
-                  BigDecimal.ONE.subtract(
-                      discountRate.divide(
-                          BigDecimal.valueOf(100), 4, java.math.RoundingMode.HALF_UP)))
-              .max(BigDecimal.ZERO);
-    }
-    BigDecimal calculatedFee =
-        amountAfterCoupon.multiply(effectiveFeeRate).setScale(0, java.math.RoundingMode.DOWN);
-
-    // 선정산 수수료: 당일/주말·공휴일·연휴 결제(영업일 없이 송금)일 때 (월세+관리비)×1.0%.
     PreSettlementService.PreSettlementInfo preSettlement =
         preSettlementService.evaluate(LocalDate.now(), contract.getNextPaymentDate());
-    BigDecimal preSettlementFee =
-        preSettlement.applicable()
-            ? preSettlementService.calculateFee(
-                contract.getRentAmount(), contract.getManagementFee())
-            : BigDecimal.ZERO;
 
     // 당일 송금은 납부일 당일 23:30 마감 — 이후엔 당일 결제 불가.
     if (preSettlement.type() == PreSettlementService.PreSettlementType.SAME_DAY
@@ -226,39 +206,61 @@ public class PaymentService {
       throw new CustomException(ErrorCode.SAME_DAY_PAYMENT_CLOSED);
     }
 
-    // 부가세는 (산정 수수료 + 선정산 수수료)에 부과 (소수점 버림). 포인트 사용분과 무관.
-    BigDecimal vat =
-        calculatedFee
-            .add(preSettlementFee)
-            .multiply(VAT_RATE)
-            .setScale(0, java.math.RoundingMode.DOWN);
+    BigDecimal baseRate;
+    if (coupon != null && coupon.getDiscountType() == Coupon.DiscountType.FEE_DISCOUNT) {
+      if (CouponInitializer.SIGNUP_COUPON_CODE.equals(coupon.getCouponCode())
+          && paymentRepository.existsByUserIdAndStatus(userId, PaymentStatus.COMPLETED)) {
+        throw new CustomException(
+            ErrorCode.COUPON_NOT_APPLICABLE, Map.of("message", "신규 가입 쿠폰은 첫 결제에만 사용할 수 있어요."));
+      }
+      baseRate =
+          FEE_RATE.subtract(
+              coupon.getDiscountValue().divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP));
+    } else {
+      BigDecimal discountRate =
+          contract.getDiscountRate() != null ? contract.getDiscountRate() : BigDecimal.ZERO;
+      baseRate =
+          FEE_RATE.multiply(
+              BigDecimal.ONE.subtract(
+                  discountRate.divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP)));
+    }
+    FeeBreakdown fees =
+        FeeBreakdown.of(
+            amountAfterCoupon,
+            baseRate,
+            preSettlement.applicable() ? preSettlementService.feeRate() : BigDecimal.ZERO);
+    BigDecimal fee = fees.fee();
+    BigDecimal preSettlementFee = fees.preSettlementFee();
+    BigDecimal feeWithVat = fees.feeWithVat();
 
+    // 포인트: 보유 1,000P 이상일 때만, 부가세 포함 수수료 합계 한도 내에서 1P = 1원 차감.
     int usePoint = request.getUsePoint() != null ? request.getUsePoint() : 0;
+    if (usePoint < 0) {
+      throw new CustomException(ErrorCode.INVALID_POINT_AMOUNT);
+    }
     if (usePoint > 0) {
+      if (user.getPointBalance() < MIN_POINT_BALANCE) {
+        throw new CustomException(
+            ErrorCode.INSUFFICIENT_POINTS, Map.of("message", "포인트는 1,000P 이상 보유했을 때 사용할 수 있어요."));
+      }
       if (user.getPointBalance() < usePoint) {
         throw new CustomException(
             ErrorCode.INSUFFICIENT_POINTS,
-            java.util.Map.of(
+            Map.of(
                 "message",
                 String.format(
                     "보유 포인트가 부족합니다. (보유: %d원, 사용 요청: %d원)", user.getPointBalance(), usePoint)));
       }
-      if (usePoint % POINT_UNIT != 0) {
-        throw new CustomException(ErrorCode.INVALID_POINT_AMOUNT);
-      }
-      if (BigDecimal.valueOf(usePoint).compareTo(calculatedFee) > 0) {
+      if (BigDecimal.valueOf(usePoint).compareTo(feeWithVat) > 0) {
         throw new CustomException(
             ErrorCode.INVALID_POINT_AMOUNT,
-            java.util.Map.of(
+            Map.of(
                 "message",
-                String.format("포인트는 수수료(%d원) 한도 내에서만 사용할 수 있습니다.", calculatedFee.intValue())));
+                String.format("포인트는 수수료(부가세 포함 %d원) 한도 내에서만 사용할 수 있습니다.", feeWithVat.intValue())));
       }
     }
     BigDecimal pointDiscount = BigDecimal.valueOf(usePoint);
-
-    // 실제 부과 수수료 = 산정 수수료 - 포인트 사용분 (선정산 수수료는 포인트 대상 아님)
-    BigDecimal fee = calculatedFee.subtract(pointDiscount);
-    BigDecimal finalAmount = amountAfterCoupon.add(fee).add(preSettlementFee).add(vat);
+    BigDecimal finalAmount = amountAfterCoupon.add(feeWithVat).subtract(pointDiscount);
 
     if (finalAmount.compareTo(MIN_AMOUNT) < 0) {
       throw new CustomException(ErrorCode.INVALID_POINT_AMOUNT);
@@ -288,6 +290,7 @@ public class PaymentService {
             .preSettlement(preSettlement.applicable())
             .finalAmount(finalAmount)
             .build();
+    payment.setDueDate(contract.getNextPaymentDate());
 
     payment = paymentRepository.save(payment);
 
@@ -331,10 +334,9 @@ public class PaymentService {
           .build();
     }
 
-    // 결제창을 띄운 채 자정이 지나는 등, 결제 준비 시점과 승인 시점의 날짜가 다르면 승인 거절.
-    // (당일/선정산 판정이 준비 시점 기준이므로 날짜가 바뀌면 그대로 승인하면 안 됨)
-    if (payment.getCreatedAt() != null
-        && !payment.getCreatedAt().toLocalDate().isEqual(LocalDate.now())) {
+    // 자정이 지나 결제일이 바뀌어도 수수료가 같으면 그대로 승인한다 (정책: 수수료가 변동될 때만 재결제).
+    // 수수료가 바뀌는 경우 — 납부일 경과, 납부일 변경, 선정산 판정 변경 — 는 아래에서 거절한다.
+    if (payment.getDueDate() != null && payment.getDueDate().isBefore(LocalDate.now())) {
       throw new CustomException(ErrorCode.PAYMENT_DATE_CHANGED);
     }
 
@@ -344,6 +346,41 @@ public class PaymentService {
     if (approvalPreSettlement.type() == PreSettlementService.PreSettlementType.SAME_DAY
         && preSettlementService.isSameDayCutoffPassed(LocalTime.now())) {
       throw new CustomException(ErrorCode.SAME_DAY_PAYMENT_CLOSED);
+    }
+    // 준비 후 계약 납부일이 바뀌었거나 선정산 판정이 달라졌으면 준비 금액으로 승인하지 않는다 (재결제).
+    if ((payment.getDueDate() != null
+            && !payment.getDueDate().equals(payment.getContract().getNextPaymentDate()))
+        || approvalPreSettlement.applicable() != payment.isPreSettlement()) {
+      throw new CustomException(ErrorCode.PAYMENT_DATE_CHANGED);
+    }
+    // 준비 시점 검사는 다른 주문 승인으로 무효가 될 수 있으므로 PG 승인 전에 다시 확인한다.
+    //  - 신규 가입 쿠폰: 그사이 다른 결제가 완료됐으면 첫 결제가 아니다
+    //  - 포인트: 다른 주문에서 이미 써서 보유가 1,000P 미만이거나 사용분보다 적을 수 있다
+    //  - 쿠폰: 준비 후 비활성화·만료됐으면(자정 경과 등) 사용 불가
+    if (payment.getCoupon() != null) {
+      Coupon coupon = payment.getCoupon();
+      LocalDateTime approvalTime = LocalDateTime.now();
+      if (!Boolean.TRUE.equals(coupon.getIsActive())) {
+        throw new CustomException(ErrorCode.COUPON_NOT_APPLICABLE);
+      }
+      if ((coupon.getValidFrom() != null && approvalTime.isBefore(coupon.getValidFrom()))
+          || (coupon.getValidUntil() != null && approvalTime.isAfter(coupon.getValidUntil()))) {
+        throw new CustomException(ErrorCode.COUPON_EXPIRED);
+      }
+      couponService.assertUsable(payment.getUser().getId(), coupon.getId()); // 개별 발급분 만료·사용 여부
+    }
+    if (payment.getCoupon() != null
+        && CouponInitializer.SIGNUP_COUPON_CODE.equals(payment.getCoupon().getCouponCode())
+        && paymentRepository.existsByUserIdAndStatus(
+            payment.getUser().getId(), PaymentStatus.COMPLETED)) {
+      throw new CustomException(
+          ErrorCode.COUPON_NOT_APPLICABLE, Map.of("message", "신규 가입 쿠폰은 첫 결제에만 사용할 수 있어요."));
+    }
+    int reservedPoint =
+        payment.getPointDiscount() != null ? payment.getPointDiscount().intValue() : 0;
+    int balance = payment.getUser().getPointBalance();
+    if (reservedPoint > 0 && (balance < MIN_POINT_BALANCE || balance < reservedPoint)) {
+      throw new CustomException(ErrorCode.INSUFFICIENT_POINTS);
     }
 
     // (알림만 얹고 예외는 그대로 다시 던진다 — 기존 동작 불변.)
@@ -405,10 +442,9 @@ public class PaymentService {
       }
     }
 
-    // 부과 수수료 100원당 1포인트 적립 (포인트로 수수료를 모두 차감했다면 0)
-    int earnedPoints = payment.getFee() != null ? payment.getFee().intValue() / POINT_EARN_RATE : 0;
+    int earnedPoints = earnedPointsOf(payment);
     if (earnedPoints > 0) {
-      earnPoints(payment.getUser().getId(), earnedPoints, "결제 적립", payment.getId());
+      earnPoints(payment.getUser().getId(), earnedPoints, EARN_DESCRIPTION, payment.getId());
     }
 
     int usedPoint = payment.getPointDiscount().intValue();
@@ -478,6 +514,10 @@ public class PaymentService {
         || payment.getCancelledAt() != null) {
       throw new CustomException(ErrorCode.PAYMENT_NOT_CANCELABLE);
     }
+    // 정책: 선정산 건은 취소 불가, 일반정산 건은 납부일 전날 23:00까지만 취소 가능.
+    if (!isUserCancelable(payment, LocalDateTime.now())) {
+      throw new CustomException(ErrorCode.PAYMENT_NOT_CANCELABLE);
+    }
 
     // 1) 빅스 예약이체 취소 — 반드시 다날보다 먼저. 여기서 실패하면 예외 전파로 아무것도 취소되지 않는다.
     //    다날/빅스 둘 다 성공해야 진짜 취소다.
@@ -528,23 +568,8 @@ public class PaymentService {
     refund.setStatus(RefundStatus.COMPLETED);
     refund = refundRepository.save(refund);
 
-    // 4) 적립 포인트 회수 (결제 시 적립된 만큼 — 수수료 기준과 동일하게 계산)
-    int earnedAtPayment =
-        payment.getFee() != null ? payment.getFee().intValue() / POINT_EARN_RATE : 0;
-    if (earnedAtPayment > 0) {
-      revokeEarnedPoints(payment.getUser().getId(), earnedAtPayment, payment.getId());
-    }
-
-    // 5) 사용 포인트 복원
-    int usedPoint = payment.getPointDiscount().intValue();
-    if (usedPoint > 0) {
-      restoreUsedPoints(payment.getUser().getId(), usedPoint, payment.getId());
-    }
-
-    // 6) 쿠폰 복원 (USED → ISSUED)
-    if (payment.getCoupon() != null) {
-      couponService.revertConsumption(payment.getId());
-    }
+    // 4) 적립 포인트 회수 · 사용 포인트 복원 · 쿠폰 복원
+    revertBenefits(payment);
 
     // 취소·환불 통합 알림톡 (자발적 취소는 전액 환불)
     alimTalkService.sendPaymentCancelled(payment, refund.getRefundAmount());
@@ -649,18 +674,7 @@ public class PaymentService {
       refundId = refund.getId();
       refundAmount = refund.getRefundAmount();
 
-      int earnedAtPayment =
-          payment.getFee() != null ? payment.getFee().intValue() / POINT_EARN_RATE : 0;
-      if (earnedAtPayment > 0) {
-        revokeEarnedPoints(payment.getUser().getId(), earnedAtPayment, payment.getId());
-      }
-      int usedPoint = payment.getPointDiscount().intValue();
-      if (usedPoint > 0) {
-        restoreUsedPoints(payment.getUser().getId(), usedPoint, payment.getId());
-      }
-      if (payment.getCoupon() != null) {
-        couponService.revertConsumption(payment.getId());
-      }
+      revertBenefits(payment);
 
       // 캡처된 결제를 관리자 환불한 경우에만 취소·환불 통합 알림톡 발송 (캡처 전 건은 금액 이동이 없어 미발송)
       alimTalkService.sendPaymentCancelled(payment, refundAmount);
@@ -756,9 +770,16 @@ public class PaymentService {
         .installmentMonths(payment.getInstallmentMonths())
         .baseAmount(payment.getBaseAmount())
         .couponDiscount(payment.getCouponDiscount())
+        .couponName(payment.getCoupon() != null ? payment.getCoupon().getCouponName() : null)
         .pointDiscount(payment.getPointDiscount())
         .fee(payment.getFee())
         .preSettlementFee(payment.getPreSettlementFee())
+        .vat(vatOf(payment))
+        .cancelable(
+            payment.getStatus() == PaymentStatus.COMPLETED
+                && payment.getTransferredAt() == null
+                && payment.getCancelledAt() == null
+                && isUserCancelable(payment, LocalDateTime.now()))
         .finalAmount(payment.getFinalAmount())
         .status(payment.getStatus().name())
         .receiptUrl(payment.getReceiptUrl())
@@ -823,6 +844,92 @@ public class PaymentService {
     return nextDate;
   }
 
+  /**
+   * 수수료 분해. 총 수수료 = round(원금 × max(0, 기본 요율 + 선정산 요율)), 부가세 = round(총 수수료 × 10%). 화면 표시용으로 선정산분(원금
+   * × 선정산 요율, 반올림)을 떼고 나머지를 기본 수수료로 둔다 — 쿠폰은 기본 요율부터 차감된다.
+   */
+  record FeeBreakdown(BigDecimal fee, BigDecimal preSettlementFee, BigDecimal vat) {
+    static FeeBreakdown of(BigDecimal amount, BigDecimal baseRate, BigDecimal preSettlementRate) {
+      BigDecimal total =
+          amount
+              .multiply(baseRate.add(preSettlementRate).max(BigDecimal.ZERO))
+              .setScale(0, RoundingMode.HALF_UP);
+      BigDecimal pre =
+          amount.multiply(preSettlementRate).setScale(0, RoundingMode.HALF_UP).min(total);
+      return new FeeBreakdown(
+          total.subtract(pre), pre, total.multiply(VAT_RATE).setScale(0, RoundingMode.HALF_UP));
+    }
+
+    BigDecimal feeWithVat() {
+      return fee.add(preSettlementFee).add(vat);
+    }
+  }
+
+  static boolean isUserCancelable(Payment payment, LocalDateTime now) {
+    if (payment.isPreSettlement()) {
+      return false;
+    }
+    LocalDate dueDate =
+        payment.getDueDate() != null
+            ? payment.getDueDate()
+            : payment.getContract().getNextPaymentDate();
+    return dueDate == null || now.isBefore(dueDate.minusDays(1).atTime(23, 0));
+  }
+
+  /**
+   * 전액 취소·환불 시 결제로 생긴 혜택을 되돌린다 — 사용자 취소·관리자 강제취소·관리자 환불 승인 공통. 적립 회수는 산식 재계산이 아니라 실제 적립 기록 기준(적립
+   * 정책이 바뀐 과거 결제도 정확히 회수), 사용 포인트는 복원, 쿠폰은 USED → ISSUED.
+   */
+  public void revertBenefits(Payment payment) {
+    int earnedAtPayment =
+        pointRepository.sumAmountByPayment(payment.getId(), PointType.EARN, EARN_DESCRIPTION);
+    if (earnedAtPayment > 0) {
+      revokeEarnedPoints(payment.getUser().getId(), earnedAtPayment, payment.getId());
+    }
+    int usedPoint = payment.getPointDiscount() != null ? payment.getPointDiscount().intValue() : 0;
+    if (usedPoint > 0) {
+      restoreUsedPoints(payment.getUser().getId(), usedPoint, payment.getId());
+    }
+    if (payment.getCoupon() != null) {
+      couponService.revertConsumption(payment.getId());
+    }
+  }
+
+  /** 저장 금액에서 부가세 역산: 최종액 = 원금 + 수수료 + 선정산 + 부가세 − 포인트. 계산이 안 맞는 과거 결제는 null. */
+  static BigDecimal vatOf(Payment payment) {
+    if (payment.getFinalAmount() == null || payment.getBaseAmount() == null) {
+      return null;
+    }
+    BigDecimal vat =
+        payment
+            .getFinalAmount()
+            .subtract(payment.getBaseAmount())
+            .add(nz(payment.getCouponDiscount()))
+            .subtract(nz(payment.getFee()))
+            .subtract(nz(payment.getPreSettlementFee()))
+            .add(nz(payment.getPointDiscount()));
+    return vat.signum() < 0 ? null : vat;
+  }
+
+  private static BigDecimal nz(BigDecimal value) {
+    return value != null ? value : BigDecimal.ZERO;
+  }
+
+  /** 적립 포인트 = round((부가세 포함 수수료 − 사용 포인트) × 1%) = round((최종 결제액 − 원금) × 1%). */
+  static int earnedPointsOf(Payment payment) {
+    BigDecimal principal =
+        payment
+            .getBaseAmount()
+            .subtract(
+                payment.getCouponDiscount() != null
+                    ? payment.getCouponDiscount()
+                    : BigDecimal.ZERO);
+    BigDecimal paidFee = payment.getFinalAmount().subtract(principal);
+    return paidFee.signum() <= 0
+        ? 0
+        : paidFee.multiply(POINT_EARN_RATE).setScale(0, RoundingMode.HALF_UP).intValue();
+  }
+
   private void earnPoints(Long userId, int amount, String description, Long paymentId) {
     User user =
         userRepository
@@ -840,7 +947,6 @@ public class PaymentService {
             .pointType(PointType.EARN)
             .description(description)
             .relatedPaymentId(paymentId)
-            .expiredAt(LocalDateTime.now().plusYears(1))
             .build());
   }
 
@@ -881,7 +987,6 @@ public class PaymentService {
             .pointType(PointType.EARN)
             .description("결제 취소로 사용 포인트 복원")
             .relatedPaymentId(paymentId)
-            .expiredAt(LocalDateTime.now().plusYears(1))
             .build());
   }
 

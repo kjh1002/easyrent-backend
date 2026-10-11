@@ -105,6 +105,10 @@ public class Payment extends BaseTimeEntity {
   @Column(name = "cancelled_at")
   private LocalDateTime cancelledAt;
 
+  /** 결제 준비 시점의 납부(송금)일 — 결제 후 계약 날짜를 바꿔 취소 기한·선정산 판정을 우회하지 못하게 고정한다. */
+  @Column(name = "due_date")
+  private java.time.LocalDate dueDate;
+
   /**
    * 빅스페이먼츠 이체확인증 파일 URL. 계약서와 동일 패턴 — OCI 비공개 버킷의 object URL 을 평문으로 저장하고, 열람 시 단기 읽기 PAR 을 발급한다. 앱
    * 레벨 파일 암호화는 하지 않는다(계약서와 동일 등급, OCI 기본 암호화 의존). null = 아직 미첨부.

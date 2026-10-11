@@ -46,6 +46,17 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
   long countByReferredBy(Long referredBy);
 
+  long countByReferredByAndReferralRewardedAtIsNotNull(Long referredBy);
+
+  boolean existsByPhoneHmac(String phoneHmac);
+
+  List<User> findByIdGreaterThanAndDeletedFalseAndPhoneIsNotNullAndPhoneHmacIsNullOrderByIdAsc(
+      Long id, Pageable pageable);
+
+  @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+  @Query("SELECT u FROM User u WHERE u.id = :id")
+  Optional<User> findByIdForUpdate(@Param("id") Long id);
+
   java.util.Optional<User> findByReferralCodeAndDeletedFalse(String referralCode);
 
   @Query(

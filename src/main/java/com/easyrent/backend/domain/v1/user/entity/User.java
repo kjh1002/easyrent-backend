@@ -3,12 +3,14 @@ package com.easyrent.backend.domain.v1.user.entity;
 import com.easyrent.backend.global.common.BaseTimeEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import lombok.AccessLevel;
@@ -17,10 +19,13 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-// 휴대폰 유니크는 DB 제약 폐지, 앱 단(status=ACTIVE 한정)에서 enforce.
-// 자세한 설계 의도는 UserStatus enum docs 참고.
+// 휴대폰 원본(phone)에는 UNIQUE 를 두지 않는다(탈퇴자 row 가 번호를 보관). 대신 미탈퇴 회원만 값을 갖는
+// phone_hmac 에 UNIQUE 를 걸어 동시 가입 레이스까지 DB 에서 막는다 (UserPhoneHmacListener 가 자동 계산).
 @Entity
-@Table(name = "users")
+@EntityListeners(UserPhoneHmacListener.class)
+@Table(
+    name = "users",
+    uniqueConstraints = @UniqueConstraint(name = "uk_users_phone_hmac", columnNames = "phone_hmac"))
 @Getter
 @Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -41,6 +46,28 @@ public class User extends BaseTimeEntity {
 
   @Column(length = 20)
   private String phone;
+
+  /** 미탈퇴(deleted=false) 회원의 휴대폰 HMAC — 탈퇴 시 null. UNIQUE. */
+  @Column(name = "phone_hmac", length = 64)
+  private String phoneHmac;
+
+  /** 로드 시점의 phone/deleted — 리스너가 실제로 바뀐 경우에만 phone_hmac 을 다시 계산하도록. */
+  @jakarta.persistence.Transient private String loadedPhone;
+
+  @jakarta.persistence.Transient private Boolean loadedDeleted;
+
+  @jakarta.persistence.PostLoad
+  @jakarta.persistence.PostPersist
+  @jakarta.persistence.PostUpdate
+  void rememberPhoneState() {
+    this.loadedPhone = phone;
+    this.loadedDeleted = deleted;
+  }
+
+  boolean phoneStateChanged() {
+    return !java.util.Objects.equals(phone, loadedPhone)
+        || !java.util.Objects.equals(deleted, loadedDeleted);
+  }
 
   @Column(name = "birth")
   private LocalDate birthDate;
@@ -93,6 +120,10 @@ public class User extends BaseTimeEntity {
   /** 휴면 예정 안내 발송 시각. 중복 발송 방지 + 30일 통지 의무 추적용. */
   @Column(name = "dormancy_notice_sent_at")
   private LocalDateTime dormancyNoticeSentAt;
+
+  /** 이 회원(초대받은 친구)으로 인한 친구 초대 보상 지급 시각 — 1회 지급 표식 (ReferralRewardService). */
+  @Column(name = "referral_rewarded_at")
+  private LocalDateTime referralRewardedAt;
 
   @Column(length = 20)
   private String role = "USER";

@@ -2,6 +2,7 @@ package com.easyrent.backend.global.security;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.UnsupportedJwtException;
@@ -126,6 +127,15 @@ public class JwtTokenProvider {
   public Long getUserIdFromToken(String token) {
     Claims claims = parseToken(token);
     return Long.parseLong(claims.getSubject());
+  }
+
+  /** SMS 인증으로 발급된 VERIFY 토큰인지. ACCESS/REFRESH 토큰은 서명이 같아 type 으로만 구분된다. */
+  public boolean isVerifyToken(String token) {
+    try {
+      return "VERIFY".equals(parseToken(token).get("type", String.class));
+    } catch (JwtException | IllegalArgumentException e) {
+      return false;
+    }
   }
 
   public String getPhoneFromVerifyToken(String token) {

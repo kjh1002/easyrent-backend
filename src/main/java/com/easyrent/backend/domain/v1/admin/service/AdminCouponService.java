@@ -120,10 +120,8 @@ public class AdminCouponService {
         continue;
       }
 
-      LocalDateTime validUntil =
-          coupon.getValidUntil() != null
-              ? coupon.getValidUntil()
-              : LocalDateTime.now().plusYears(1);
+      // 카탈로그 유효기간을 그대로 따른다 (null = 기한 없음; 신규 가입·초대 쿠폰은 기한 없음)
+      LocalDateTime validUntil = coupon.getValidUntil();
 
       userCouponRepository.save(
           UserCoupon.builder().user(user).coupon(coupon).validUntil(validUntil).build());

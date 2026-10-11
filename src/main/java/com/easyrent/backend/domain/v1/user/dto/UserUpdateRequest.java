@@ -15,6 +15,7 @@ public class UserUpdateRequest {
   private String displayName; // 통장 표시 이름
   private String email;
   private String phone;
+  private String verifyToken; // 휴대폰 번호 변경 시 필수 (SMS 인증 결과)
   private LocalDate birth;
 
   @Builder

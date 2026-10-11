@@ -1,5 +1,6 @@
 package com.easyrent.backend.domain.v1.coupon.service;
 
+import com.easyrent.backend.domain.v1.coupon.CouponInitializer;
 import com.easyrent.backend.domain.v1.coupon.dto.CouponListResponse;
 import com.easyrent.backend.domain.v1.coupon.dto.CouponPageResponse;
 import com.easyrent.backend.domain.v1.coupon.dto.CouponValidateRequest;
@@ -10,14 +11,15 @@ import com.easyrent.backend.domain.v1.coupon.entity.UserCoupon.UserCouponStatus;
 import com.easyrent.backend.domain.v1.coupon.repository.CouponRepository;
 import com.easyrent.backend.domain.v1.coupon.repository.UserCouponRepository;
 import com.easyrent.backend.domain.v1.payment.entity.Payment;
+import com.easyrent.backend.domain.v1.payment.entity.Payment.PaymentStatus;
+import com.easyrent.backend.domain.v1.payment.repository.PaymentRepository;
 import com.easyrent.backend.domain.v1.payment.service.CouponDiscountService;
-import com.easyrent.backend.domain.v1.user.entity.User;
-import com.easyrent.backend.domain.v1.user.repository.UserRepository;
 import com.easyrent.backend.global.exception.CustomException;
 import com.easyrent.backend.global.exception.ErrorCode;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -28,12 +30,10 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class CouponService {
 
-  private static final String SIGNUP_COUPON_CODE = "SIGNUP_FEE_05";
-
   private final CouponRepository couponRepository;
   private final UserCouponRepository userCouponRepository;
-  private final UserRepository userRepository;
   private final CouponDiscountService couponDiscountService;
+  private final PaymentRepository paymentRepository;
 
   @Value("${easyrent.icon-base-url:https://easyrent.example.com/ad}")
   private String iconBaseUrl;
@@ -150,21 +150,11 @@ public class CouponService {
             .findByCouponCode(request.getCouponCode())
             .orElseThrow(() -> new CustomException(ErrorCode.COUPON_NOT_FOUND));
 
-    // 신규 가입 축하 쿠폰: 가입 시 미발급된 경우(과거 데이터/이슈) validate 시점에 보강 발급
-    if (SIGNUP_COUPON_CODE.equals(coupon.getCouponCode())
-        && coupon.getIsActive()
-        && !userCouponRepository.existsByUserIdAndCouponId(userId, coupon.getId())) {
-      userRepository
-          .findByIdAndDeletedFalse(userId)
-          .filter(User::getSignupCompleted)
-          .ifPresent(
-              user ->
-                  userCouponRepository.save(
-                      UserCoupon.builder()
-                          .user(user)
-                          .coupon(coupon)
-                          .validUntil(coupon.getValidUntil())
-                          .build()));
+    // 신규 가입 쿠폰은 첫 결제에만 — 결제 화면 자동 적용 단계에서 걸러야 사용자가 수동 해제하지 않아도 된다.
+    if (CouponInitializer.SIGNUP_COUPON_CODE.equals(coupon.getCouponCode())
+        && paymentRepository.existsByUserIdAndStatus(userId, PaymentStatus.COMPLETED)) {
+      throw new CustomException(
+          ErrorCode.COUPON_NOT_APPLICABLE, Map.of("message", "신규 가입 쿠폰은 첫 결제에만 사용할 수 있어요."));
     }
 
     try {
@@ -184,6 +174,19 @@ public class CouponService {
           .build();
     } catch (CustomException e) {
       throw e;
+    }
+  }
+
+  /** 승인(PG confirm) 전 확인: 발급받은 미사용 쿠폰이 있고 개별 만료일도 지나지 않았는지. */
+  @Transactional(readOnly = true)
+  public void assertUsable(Long userId, Long couponId) {
+    UserCoupon userCoupon =
+        userCouponRepository
+            .findFirstByUserIdAndCouponIdAndStatus(userId, couponId, UserCouponStatus.ISSUED)
+            .orElseThrow(() -> new CustomException(ErrorCode.COUPON_NOT_FOUND));
+    if (userCoupon.getValidUntil() != null
+        && LocalDateTime.now().isAfter(userCoupon.getValidUntil())) {
+      throw new CustomException(ErrorCode.COUPON_EXPIRED);
     }
   }
 

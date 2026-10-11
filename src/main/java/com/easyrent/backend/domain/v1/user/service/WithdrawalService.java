@@ -17,6 +17,7 @@ import com.easyrent.backend.domain.v1.user.dto.WithdrawalRequest;
 import com.easyrent.backend.domain.v1.user.dto.WithdrawalResponse;
 import com.easyrent.backend.domain.v1.user.dto.WithdrawalValidateResponse;
 import com.easyrent.backend.domain.v1.user.entity.User;
+import com.easyrent.backend.domain.v1.user.entity.UserPhoneHmacListener;
 import com.easyrent.backend.domain.v1.user.entity.WithdrawalLog;
 import com.easyrent.backend.domain.v1.user.repository.UserRepository;
 import com.easyrent.backend.domain.v1.user.repository.WithdrawalLogRepository;
@@ -29,6 +30,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -192,6 +194,16 @@ public class WithdrawalService {
           ErrorCode.RESTORE_PERIOD_EXPIRED, java.util.Map.of("deletedAt", deletedAt));
     }
 
+    // 탈퇴 기간에 다른 회원이 이 번호를 쓰게 됐으면 복구 불가 (활성 번호는 한 계정만 — users.phone_hmac UNIQUE)
+    Long restoringId = user.getId();
+    if (phone != null
+        && userRepository
+            .findByPhoneAndDeletedFalse(phone)
+            .filter(other -> !other.getId().equals(restoringId))
+            .isPresent()) {
+      throw new CustomException(ErrorCode.PHONE_ALREADY_EXISTS);
+    }
+
     user.setDeleted(false);
     user.setStatus(com.easyrent.backend.domain.v1.user.entity.UserStatus.ACTIVE);
     user.setDeletedAt(null);
@@ -199,7 +211,14 @@ public class WithdrawalService {
     user.setEmail(withdrawalLog.getEmail());
     user.setPhone(phone);
     user.setName(withdrawalLog.getName());
-    user = userRepository.save(user);
+    try {
+      user = userRepository.saveAndFlush(user);
+    } catch (DataIntegrityViolationException e) {
+      if (UserPhoneHmacListener.isDuplicatePhone(e)) {
+        throw new CustomException(ErrorCode.PHONE_ALREADY_EXISTS);
+      }
+      throw e;
+    }
 
     LocalDateTime restoredAt = LocalDateTime.now();
 

@@ -48,6 +48,10 @@ public class PaymentDetailResponse {
   @JsonProperty("coupon_discount")
   private BigDecimal couponDiscount;
 
+  /** 적용한 쿠폰 이름 — FEE_DISCOUNT 쿠폰은 수수료율에 반영돼 coupon_discount 가 0 이므로 이름으로 사용 내역을 보여준다. */
+  @JsonProperty("coupon_name")
+  private String couponName;
+
   @JsonProperty("point_discount")
   private BigDecimal pointDiscount;
 
@@ -55,6 +59,12 @@ public class PaymentDetailResponse {
 
   @JsonProperty("pre_settlement_fee")
   private BigDecimal preSettlementFee;
+
+  /** 수수료 부가세 (기본+선정산 수수료의 10%, 포인트 차감 전). */
+  private BigDecimal vat;
+
+  /** 사용자가 지금 취소할 수 있는지 — 선정산 불가, 일반정산은 납부일 전날 23:00까지 (PaymentService.isUserCancelable). */
+  private boolean cancelable;
 
   @JsonProperty("final_amount")
   private BigDecimal finalAmount;
@@ -130,9 +140,12 @@ public class PaymentDetailResponse {
       Integer installmentMonths,
       BigDecimal baseAmount,
       BigDecimal couponDiscount,
+      String couponName,
       BigDecimal pointDiscount,
       BigDecimal fee,
       BigDecimal preSettlementFee,
+      boolean cancelable,
+      BigDecimal vat,
       BigDecimal finalAmount,
       String status,
       String receiptUrl,
@@ -164,9 +177,12 @@ public class PaymentDetailResponse {
     this.installmentMonths = installmentMonths;
     this.baseAmount = baseAmount;
     this.couponDiscount = couponDiscount;
+    this.couponName = couponName;
     this.pointDiscount = pointDiscount;
     this.fee = fee;
     this.preSettlementFee = preSettlementFee;
+    this.cancelable = cancelable;
+    this.vat = vat;
     this.finalAmount = finalAmount;
     this.status = status;
     this.receiptUrl = receiptUrl;

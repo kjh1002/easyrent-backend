@@ -6,7 +6,6 @@ import com.easyrent.backend.domain.v1.point.repository.PointRepository;
 import com.easyrent.backend.domain.v1.user.entity.User;
 import com.easyrent.backend.domain.v1.user.repository.UserRepository;
 import jakarta.annotation.PostConstruct;
-import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.DependsOn;
@@ -41,7 +40,6 @@ public class PointInitializer {
                 .balance(1000)
                 .pointType(PointType.EARN)
                 .description("회원가입 축하 포인트")
-                .expiredAt(LocalDateTime.now().plusYears(1))
                 .build(),
             Point.builder()
                 .user(user)
@@ -49,7 +47,6 @@ public class PointInitializer {
                 .balance(2000)
                 .pointType(PointType.EARN)
                 .description("추천인 이벤트 적립")
-                .expiredAt(LocalDateTime.now().plusMonths(6))
                 .build()));
 
     // 유저의 포인트 잔액 업데이트 (User 엔티티에 updatePointBalance 메소드가 있다고 가정하거나, setter 사용)
