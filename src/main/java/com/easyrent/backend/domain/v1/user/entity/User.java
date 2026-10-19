@@ -144,17 +144,26 @@ public class User extends BaseTimeEntity {
   @Column(name = "notification_payment_change")
   private Boolean notificationPaymentChange = true;
 
+  // 쿠폰 만료·이벤트는 광고성 정보 — 광고성 수신 동의(notificationMarketing)가 있어야만 발송되며 기본 꺼짐
   @Column(name = "notification_coupon_expire")
-  private Boolean notificationCouponExpire = true;
+  private Boolean notificationCouponExpire = false;
 
   @Column(name = "notification_event")
-  private Boolean notificationEvent = true;
+  private Boolean notificationEvent = false;
 
   @Column(name = "notification_announcement")
   private Boolean notificationAnnouncement = true;
 
   @Column(name = "notification_marketing")
   private Boolean notificationMarketing = false;
+
+  /** 광고성 정보 수신 동의 시각. 철회 시 null. 정보통신망법 2년 주기 재확인 기준일. */
+  @Column(name = "marketing_agreed_at")
+  private LocalDateTime marketingAgreedAt;
+
+  /** 광고성 수신 동의 2년 재확인 안내 발송 시각 (중복 발송 방지). */
+  @Column(name = "marketing_reconfirm_notice_sent_at")
+  private LocalDateTime marketingReconfirmNoticeSentAt;
 
   @Column(name = "signup_completed", nullable = false)
   private Boolean signupCompleted = false;

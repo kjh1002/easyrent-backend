@@ -252,14 +252,17 @@ public class FcmService {
       case PAYMENT_COMPLETE -> user.getNotificationPaymentComplete();
       case PAYMENT_FAIL -> user.getNotificationPaymentFail();
       case PAYMENT_CHANGE -> user.getNotificationPaymentChange();
-      case COUPON_EXPIRE -> user.getNotificationCouponExpire();
-      case EVENT -> user.getNotificationEvent();
+        // 쿠폰 만료·이벤트는 광고성 정보 — 광고성 수신 동의가 있어야만 발송
+      case COUPON_EXPIRE -> user.getNotificationMarketing() && user.getNotificationCouponExpire();
+      case EVENT -> user.getNotificationMarketing() && user.getNotificationEvent();
       case ANNOUNCEMENT -> user.getNotificationAnnouncement();
       case MARKETING -> user.getNotificationMarketing();
         // 계약서 검수 알림은 거래/검수에 직접 영향 — 알림 토글과 무관하게 항상 발송.
       case CONTRACT_REVIEW -> true;
         // 휴면 안내는 정보통신망법 통지 의무 — 토글과 무관하게 발송.
       case DORMANCY -> true;
+        // 동의·철회 처리 결과 통지와 2년 재확인은 정보통신망법 통지 의무 — 토글과 무관하게 발송.
+      case MARKETING_CONSENT -> true;
     };
   }
 

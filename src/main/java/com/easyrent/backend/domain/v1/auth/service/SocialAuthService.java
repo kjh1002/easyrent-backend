@@ -333,10 +333,12 @@ public class SocialAuthService {
     existing.setNotificationPaymentComplete(true);
     existing.setNotificationPaymentFail(true);
     existing.setNotificationPaymentChange(true);
-    existing.setNotificationCouponExpire(true);
-    existing.setNotificationEvent(true);
+    existing.setNotificationCouponExpire(false);
+    existing.setNotificationEvent(false);
     existing.setNotificationAnnouncement(true);
     existing.setNotificationMarketing(false);
+    existing.setMarketingAgreedAt(null);
+    existing.setMarketingReconfirmNoticeSentAt(null);
     return userRepository.save(existing);
   }
 

@@ -332,7 +332,7 @@ public final class TermsContent {
 
   public static final String MARKETING =
       """
-      마케팅 정보 수신 동의 (선택)
+      광고성 정보 수신 동의 (선택)
 
       시행일자: 2026-05-11
 
@@ -374,7 +374,7 @@ public final class TermsContent {
 
       이용자는 언제든지 다음 방법으로 마케팅 정보 수신 동의를 철회할 수 있습니다.
 
-      1. 서비스 내 [마이  알림 설정] 에서 마케팅 정보 수신 항목 해제
+      1. 서비스 내 [마이 > 알림 설정] 에서 광고성 정보 수신 동의 항목 해제
       2. 수신한 광고성 정보 본문 내 수신거부(unsubscribe) 링크
       3. 고객센터(contact@node-corp.com)로 요청
 

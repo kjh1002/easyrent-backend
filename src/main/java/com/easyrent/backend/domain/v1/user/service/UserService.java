@@ -34,6 +34,7 @@ public class UserService {
   private final UserRepository userRepository;
   private final WithdrawalLogRepository withdrawalLogRepository;
   private final SmsService smsService;
+  private final MarketingConsentService marketingConsentService;
 
   public UserMeResponse getMe(Long userId) {
     User user =
@@ -151,8 +152,9 @@ public class UserService {
     if (request.getNotificationAnnouncement() != null) {
       user.setNotificationAnnouncement(request.getNotificationAnnouncement());
     }
-    if (request.getNotificationMarketing() != null) {
-      user.setNotificationMarketing(request.getNotificationMarketing());
+    if (request.getNotificationMarketing() != null
+        && !request.getNotificationMarketing().equals(user.getNotificationMarketing())) {
+      marketingConsentService.change(user, request.getNotificationMarketing());
     }
     userRepository.save(user);
 

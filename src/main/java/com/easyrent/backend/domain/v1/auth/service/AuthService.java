@@ -23,6 +23,7 @@ import com.easyrent.backend.domain.v1.user.entity.UserPhoneHmacListener;
 import com.easyrent.backend.domain.v1.user.repository.BenefitGrantRepository;
 import com.easyrent.backend.domain.v1.user.repository.UserRepository;
 import com.easyrent.backend.domain.v1.user.repository.WithdrawalLogRepository;
+import com.easyrent.backend.domain.v1.user.service.MarketingConsentService;
 import com.easyrent.backend.global.exception.CustomException;
 import com.easyrent.backend.global.exception.ErrorCode;
 import com.easyrent.backend.global.security.JwtTokenProvider;
@@ -204,6 +205,9 @@ public class AuthService {
               .agreedAt(agreedAt)
               .agree(item.getAgreed())
               .build());
+      if (MarketingConsentService.TERMS_CODE.equals(item.getCode())) {
+        MarketingConsentService.apply(user, Boolean.TRUE.equals(item.getAgreed()), agreedAt);
+      }
     }
 
     user.setSignupCompleted(true);

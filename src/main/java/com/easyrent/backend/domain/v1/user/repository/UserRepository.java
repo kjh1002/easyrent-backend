@@ -110,4 +110,13 @@ public interface UserRepository extends JpaRepository<User, Long> {
           + "AND (u.dormancyNoticeSentAt IS NULL "
           + "     OR u.dormancyNoticeSentAt < COALESCE(u.lastLoginAt, u.createdAt))")
   List<User> findDormancyNoticeCandidates(@Param("threshold") java.time.LocalDateTime threshold);
+
+  /** 광고성 수신 동의 2년 재확인 대상: 동의 중이고 동의일이 threshold 이전이며, 마지막 안내도 threshold 이전(또는 없음). */
+  @Query(
+      "SELECT u FROM User u WHERE u.deleted = false AND u.notificationMarketing = true "
+          + "AND u.marketingAgreedAt < :threshold "
+          + "AND (u.marketingReconfirmNoticeSentAt IS NULL "
+          + "     OR u.marketingReconfirmNoticeSentAt < :threshold)")
+  List<User> findMarketingReconfirmCandidates(
+      @Param("threshold") java.time.LocalDateTime threshold);
 }

@@ -54,7 +54,7 @@ public class TermsAgreementInitializer {
             TermsAgreement.builder()
                 .code("MARKETING")
                 .category("OPTIONAL")
-                .title("마케팅 정보 수신 동의")
+                .title("광고성 정보 수신 동의")
                 .isRequired(false)
                 .version("1.0")
                 .isActive(true)
