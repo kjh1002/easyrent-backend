@@ -421,9 +421,15 @@ public class TransferService {
     return truncate(holder, ACCOUNT_HOLDER_MAX);
   }
 
-  /** 임대인 통장 적요 — 세입자 이름이 찍히는 게 가장 알아보기 쉽다. 이름이 없으면 서비스명. */
+  /** 임대인 통장 적요 — 사용자가 정한 통장 표시 이름, 없으면 실명, 그것도 없으면 서비스명. */
   private static String receiverContent(Payment payment) {
-    String name = payment.getUser() != null ? payment.getUser().getName() : null;
+    var user = payment.getUser();
+    String name =
+        user == null
+            ? null
+            : (user.getDisplayName() != null && !user.getDisplayName().isBlank()
+                ? user.getDisplayName()
+                : user.getName());
     if (name == null || name.isBlank()) {
       return MERCHANT_NAME;
     }

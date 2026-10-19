@@ -120,6 +120,10 @@ class TransferServicePairingTest {
     when(contract.getManagementFee()).thenReturn(new BigDecimal("50000"));
     when(contract.getLandlordDepositorName()).thenReturn("홍길동");
     when(contract.getNextPaymentDate()).thenReturn(LocalDate.of(2026, 9, 15));
+    var tenant = mock(com.easyrent.backend.domain.v1.user.entity.User.class);
+    when(tenant.getName()).thenReturn("김세입");
+    when(tenant.getDisplayName()).thenReturn("세입이월세");
+    when(payment.getUser()).thenReturn(tenant);
 
     BigsTransferRegisterResponse response = new BigsTransferRegisterResponse();
     BigsResult ok = new BigsResult();
@@ -146,6 +150,8 @@ class TransferServicePairingTest {
     assertThat(sent.getTransfers().get(0).getBankCode()).isEqualTo("088");
     assertThat(sent.getTransfers().get(0).getAccountNumber()).isEqualTo("110123456789");
     assertThat(sent.getTransfers().get(0).getClientNote()).isEqualTo(ORDER_ID);
+    // 통장 적요는 사용자가 정한 표시 이름 우선
+    assertThat(sent.getTransfers().get(0).getReceiverContent()).isEqualTo("세입이월세");
 
     assertThat(saved.getBigsRequestId()).isEqualTo(REQUEST_ID);
     assertThat(saved.getReservedTransferAt()).isEqualTo(LocalDate.of(2026, 9, 15).atTime(9, 0));
