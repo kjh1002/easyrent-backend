@@ -18,6 +18,7 @@ import com.easyrent.backend.domain.v1.auth.service.SocialAuthService;
 import com.easyrent.backend.global.exception.CustomException;
 import com.easyrent.backend.global.exception.ErrorCode;
 import com.easyrent.backend.global.security.UserPrincipal;
+import com.easyrent.backend.global.util.CookieDomainUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -180,18 +181,9 @@ public class AuthController implements AuthControllerApi {
     response.addHeader("Set-Cookie", expired.toString());
   }
 
-  /**
-   * easyrent.example.com 계열(www 포함)은 .easyrent.example.com 공유 쿠키, 그 외는 host-only(null). 비prod 는 도메인 없음.
-   */
+  /** 이지렌트 계열은 공유 쿠키, 그 외(화이트라벨)는 host-only(null). 규칙은 공용 유틸에 단일 정의. */
   private String refreshCookieDomain(String host, boolean isProd) {
-    if (!isProd) {
-      return null;
-    }
-    if (host != null
-        && (host.equals("easyrent.example.com") || host.endsWith(".easyrent.example.com"))) {
-      return ".easyrent.example.com";
-    }
-    return null;
+    return CookieDomainUtil.domainForHost(host, isProd);
   }
 
   @Override

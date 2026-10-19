@@ -3,6 +3,7 @@ package com.easyrent.backend.domain.v1.auth.controller;
 import com.easyrent.backend.domain.v1.auth.dto.response.AuthResponse;
 import com.easyrent.backend.domain.v1.auth.service.SocialAuthService;
 import com.easyrent.backend.global.exception.CustomException;
+import com.easyrent.backend.global.util.CookieDomainUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -195,13 +196,8 @@ public class OAuthCallbackController {
     response.addHeader("Set-Cookie", refreshCookie.toString());
   }
 
-  /** easyrent.example.com 계열(www 포함)은 공유 쿠키, 그 외는 host-only(null). */
+  /** 이지렌트 계열은 공유 쿠키, 그 외(화이트라벨)는 host-only(null). 규칙은 공용 유틸에 단일 정의. */
   private String cookieDomainForHost(String host, boolean isProd) {
-    if (!isProd) return null;
-    if (host != null
-        && (host.equals("easyrent.example.com") || host.endsWith(".easyrent.example.com"))) {
-      return ".easyrent.example.com";
-    }
-    return null; // host-only — 화이트라벨 도메인에만 쿠키 박힘
+    return CookieDomainUtil.domainForHost(host, isProd);
   }
 }
