@@ -277,6 +277,10 @@ public class AuthService {
     if (!jwtTokenProvider.validateToken(refreshToken)) {
       throw new CustomException(ErrorCode.INVALID_REFRESH_TOKEN);
     }
+    // 같은 키로 서명된 ACCESS/VERIFY 토큰으로 재발급을 우회할 수 없게 타입을 확인한다.
+    if (!"REFRESH".equals(jwtTokenProvider.getClaims(refreshToken).get("type", String.class))) {
+      throw new CustomException(ErrorCode.INVALID_REFRESH_TOKEN);
+    }
     Long userId = jwtTokenProvider.getUserIdFromToken(refreshToken);
     User user =
         userRepository

@@ -60,6 +60,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             SecurityContextHolder.getContext().setAuthentication(authentication);
           }
         } else {
+          // 사용자 토큰도 ACCESS 타입만 인증으로 인정 — REFRESH/VERIFY 토큰을 Bearer 로 내도 통과 불가.
+          if (!"ACCESS".equals(claims.get("type", String.class))) {
+            throw new IllegalArgumentException("Access token required");
+          }
           Long userId = Long.parseLong(claims.getSubject());
           var userDetails = userDetailsService.loadUserById(userId);
           var authentication =
