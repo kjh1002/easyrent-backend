@@ -23,6 +23,10 @@ public class PointInitializer {
   @PostConstruct
   @Transactional
   public void init() {
+    // [포인트 종료 2026-10] 테스트 시드 중단
+    if (true) {
+      return;
+    }
     if (pointRepository.count() > 0) {
       return;
     }

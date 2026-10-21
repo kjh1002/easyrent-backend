@@ -23,10 +23,15 @@ import com.easyrent.backend.domain.v1.user.service.PhoneHmacService;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 @Tag("unit")
+// [혜택 종료 2026-10] 친구 초대 보상 지급이 중단되어(TransferService·AdminPaymentService 호출 제거) 서비스 자체는 더 이상 실행되지
+// 않는다.
+// 복구 시 다시 켠다.
+@Disabled("친구 초대 보상 종료(2026-10) — 서비스 미호출")
 class ReferralRewardServiceTest {
 
   private final UserRepository users = mock(UserRepository.class);

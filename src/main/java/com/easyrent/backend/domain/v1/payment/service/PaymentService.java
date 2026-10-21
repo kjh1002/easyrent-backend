@@ -72,8 +72,8 @@ public class PaymentService {
       new BigDecimal("0.029"); // 기본 수수료율 2.9% (선정산은 +1.0% → 3.9%)
   private static final BigDecimal VAT_RATE = new BigDecimal("0.10"); // 수수료에 부과되는 부가세율
   private static final BigDecimal MIN_AMOUNT = new BigDecimal("100");
-  private static final BigDecimal POINT_EARN_RATE =
-      new BigDecimal("0.01"); // 실제 결제한 수수료(부가세 포함)의 1%
+  // [포인트 종료 2026-10] 적립률 0 — 신규 결제는 적립하지 않는다. 기존 결제의 환불 회수·복원 경로는 그대로 둔다.
+  private static final BigDecimal POINT_EARN_RATE = BigDecimal.ZERO; // 종료 전: 0.01 (수수료의 1%)
   private static final int MIN_POINT_BALANCE = 1000; // 보유 1,000P 이상일 때만 사용 가능
   private static final String EARN_DESCRIPTION = "결제 적립";
   // 다날 — 사용자가 결제창을 닫았을 때 내려주는 코드. 결제 시도 자체로 보지 않고 PENDING row 를 제거한다.
@@ -233,11 +233,12 @@ public class PaymentService {
     BigDecimal preSettlementFee = fees.preSettlementFee();
     BigDecimal feeWithVat = fees.feeWithVat();
 
-    // 포인트: 보유 1,000P 이상일 때만, 부가세 포함 수수료 합계 한도 내에서 1P = 1원 차감.
-    int usePoint = request.getUsePoint() != null ? request.getUsePoint() : 0;
-    if (usePoint < 0) {
-      throw new CustomException(ErrorCode.INVALID_POINT_AMOUNT);
-    }
+    // [포인트 종료 2026-10] 포인트 사용 중단 — 옛 클라이언트가 usePoint 를 보내도 0 으로 처리한다. 종료 전 검증 로직은 아래 주석.
+    int usePoint = 0;
+    // int usePoint = request.getUsePoint() != null ? request.getUsePoint() : 0;
+    // if (usePoint < 0) {
+    //   throw new CustomException(ErrorCode.INVALID_POINT_AMOUNT);
+    // }
     if (usePoint > 0) {
       if (user.getPointBalance() < MIN_POINT_BALANCE) {
         throw new CustomException(

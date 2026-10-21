@@ -18,6 +18,11 @@ public class TermsAgreementInitializer {
   @PostConstruct
   @Transactional
   public void init() {
+    // [포인트 종료 2026-10] 포인트 운영 정책을 목록에서 내린다. 동의 이력(terms_users) 보존을 위해 삭제하지 않는다.
+    termsAgreementRepository
+        .findByCodeAndIsActiveTrue("POINT_POLICY")
+        .ifPresent(t -> t.update(null, null, null, null, null, false, null));
+
     if (termsAgreementRepository.count() > 0) {
       return; // 이미 데이터 있으면 아무 것도 안 함
     }
@@ -84,7 +89,7 @@ public class TermsAgreementInitializer {
                 .title("포인트 운영 정책")
                 .isRequired(false)
                 .version("1.0")
-                .isActive(true)
+                .isActive(false) // [포인트 종료 2026-10]
                 .content(TermsContent.POINT_POLICY)
                 .build(),
             TermsAgreement.builder()

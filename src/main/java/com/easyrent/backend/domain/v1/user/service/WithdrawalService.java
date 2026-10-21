@@ -87,9 +87,10 @@ public class WithdrawalService {
       blockReasons.add(String.format("처리 중인 환불이 %d건 있습니다. 완료 후 탈퇴 가능합니다.", pendingRefunds.size()));
     }
 
-    if (user.getPointBalance() > 0) {
-      warnings.add(String.format("보유 포인트 %,d원이 소멸됩니다.", user.getPointBalance()));
-    }
+    // [포인트 종료 2026-10] 포인트 안내 중단
+    // if (user.getPointBalance() > 0) {
+    //   warnings.add(String.format("보유 포인트 %,d원이 소멸됩니다.", user.getPointBalance()));
+    // }
 
     long couponCount =
         userCouponRepository.countByUserIdAndStatus(
