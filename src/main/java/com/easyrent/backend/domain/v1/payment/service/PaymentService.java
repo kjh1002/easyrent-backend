@@ -264,7 +264,8 @@ public class PaymentService {
     BigDecimal finalAmount = amountAfterCoupon.add(feeWithVat).subtract(pointDiscount);
 
     if (finalAmount.compareTo(MIN_AMOUNT) < 0) {
-      throw new CustomException(ErrorCode.INVALID_POINT_AMOUNT);
+      // 포인트와 무관한 최저 결제 금액 미달 — 포인트 종료(2026-10) 후 잘못된 안내가 되지 않도록 코드 교체
+      throw new CustomException(ErrorCode.MIN_ORDER_AMOUNT_NOT_MET);
     }
 
     String orderId =
