@@ -1,8 +1,6 @@
 package com.easyrent.backend.domain.v1.home;
 
-import com.easyrent.backend.domain.v1.home.entity.BenefitEvent;
 import com.easyrent.backend.domain.v1.home.repository.BenefitEventRepository;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
@@ -21,28 +19,36 @@ public class BenefitEventInitializer implements CommandLineRunner {
 
   @Override
   public void run(String... args) {
-    if (benefitEventRepository.count() > 0) {
-      return;
-    }
-    benefitEventRepository.saveAll(
-        List.of(
-            BenefitEvent.builder()
-                .iconUrl("party")
-                .title("친구 초대 이벤트")
-                .description("친구 첫 결제 시 2,000P + 친구는 1% 할인")
-                .badge("상시 진행")
-                .link("/benefit/invite")
-                .displayOrder(1)
-                .isActive(true)
-                .build(),
-            BenefitEvent.builder()
-                .iconUrl("ticket")
-                .title("첫 결제 수수료 0원")
-                .description("신규 가입 시 첫 결제 수수료 2.9% 할인 쿠폰")
-                .badge("상시 진행")
-                .link("/benefit/coupon")
-                .displayOrder(2)
-                .isActive(true)
-                .build()));
+    // [혜택 종료 2026-10] 친구 초대 이벤트·신규 가입 첫 결제 쿠폰이 종료되어 시드를 넣지 않고, 기존 행은 비활성화한다.
+    // 아래 주석은 종료 전 시드 원문(복구용).
+    benefitEventRepository.deactivateAll();
   }
+
+  //   @Override
+  //   public void run(String... args) {
+  //     if (benefitEventRepository.count() > 0) {
+  //       return;
+  //     }
+  //     benefitEventRepository.saveAll(
+  //         List.of(
+  //             BenefitEvent.builder()
+  //                 .iconUrl("party")
+  //                 .title("친구 초대 이벤트")
+  //                 .description("친구 첫 결제 시 2,000P + 친구는 1% 할인")
+  //                 .badge("상시 진행")
+  //                 .link("/benefit/invite")
+  //                 .displayOrder(1)
+  //                 .isActive(true)
+  //                 .build(),
+  //             BenefitEvent.builder()
+  //                 .iconUrl("ticket")
+  //                 .title("첫 결제 수수료 0원")
+  //                 .description("신규 가입 시 첫 결제 수수료 2.9% 할인 쿠폰")
+  //                 .badge("상시 진행")
+  //                 .link("/benefit/coupon")
+  //                 .displayOrder(2)
+  //                 .isActive(true)
+  //                 .build()));
+  //   }
+  // }
 }

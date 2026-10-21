@@ -55,10 +55,13 @@ public class CouponInitializer {
               coupon.setValidUntil(null);
               couponRepository.save(coupon);
             });
+    // [혜택 종료 2026-10] 신규 가입 첫 결제 쿠폰·친구 초대 쿠폰 비활성화. 이미 발급된 분도 목록·결제에서 제외된다(coupon.isActive 검사).
+    deactivate(SIGNUP_COUPON_CODE);
+    deactivate("INVITE_FEE_10");
     userCouponRepository.clearValidUntilForCoupons(List.of("INVITE_FEE_10", SIGNUP_COUPON_CODE));
-    if (couponRepository.findByCouponCode(SIGNUP_COUPON_CODE).isEmpty()) {
-      couponRepository.save(signupCoupon());
-    }
+    // if (couponRepository.findByCouponCode(SIGNUP_COUPON_CODE).isEmpty()) {
+    //   couponRepository.save(signupCoupon());
+    // }
     issueAllFeeCouponsToAllUsers();
   }
 

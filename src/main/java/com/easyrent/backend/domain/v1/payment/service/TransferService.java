@@ -362,7 +362,8 @@ public class TransferService {
             || contract.getStatus() == ContractStatus.SCHEDULED)) {
       payment.setTransferredAt(LocalDateTime.now());
       contract.setStatus(ContractStatus.PAID);
-      referralRewardService.grantOnFirstTransfer(payment);
+      // [혜택 종료 2026-10] 친구 초대 보상 지급 중단
+      // referralRewardService.grantOnFirstTransfer(payment);
     } else {
       // 어드민이 이미 수동 송금완료 처리했거나 상태가 어긋난 경우 — 증빙만 기록하고 전이는 건드리지 않는다.
       log.warn(

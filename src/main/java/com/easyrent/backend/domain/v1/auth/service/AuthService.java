@@ -6,18 +6,13 @@ import com.easyrent.backend.domain.v1.auth.dto.response.AuthResponse;
 import com.easyrent.backend.domain.v1.auth.dto.response.AuthUserResponse;
 import com.easyrent.backend.domain.v1.auth.dto.response.FindAccountResponse;
 import com.easyrent.backend.domain.v1.auth.dto.response.RefreshResponse;
-import com.easyrent.backend.domain.v1.coupon.entity.Coupon;
-import com.easyrent.backend.domain.v1.coupon.entity.Coupon.DiscountType;
-import com.easyrent.backend.domain.v1.coupon.entity.UserCoupon;
 import com.easyrent.backend.domain.v1.coupon.repository.CouponRepository;
 import com.easyrent.backend.domain.v1.coupon.repository.UserCouponRepository;
-import com.easyrent.backend.domain.v1.point.entity.Point.PointType;
 import com.easyrent.backend.domain.v1.point.service.PointService;
 import com.easyrent.backend.domain.v1.terms.entity.TermsAgreement;
 import com.easyrent.backend.domain.v1.terms.entity.TermsUser;
 import com.easyrent.backend.domain.v1.terms.repository.TermsAgreementRepository;
 import com.easyrent.backend.domain.v1.terms.repository.TermsUserRepository;
-import com.easyrent.backend.domain.v1.user.entity.BenefitGrant;
 import com.easyrent.backend.domain.v1.user.entity.User;
 import com.easyrent.backend.domain.v1.user.entity.UserPhoneHmacListener;
 import com.easyrent.backend.domain.v1.user.repository.BenefitGrantRepository;
@@ -41,13 +36,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** 인증 비즈니스 로직 - 회원가입(SMS 인증 필수), 로그인, 토큰 갱신, 로그아웃, 아이디 찾기, 추천인 포인트 지급 */
+/** 인증 비즈니스 로직 - 회원가입(SMS 인증 필수), 로그인, 토큰 갱신, 로그아웃, 아이디 찾기. (신규 가입·친구 초대 혜택은 2026-10 종료) */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthService {
 
-  private static final int NEW_USER_POINTS = 1000; // 신규 가입 지급 포인트
+  //   private static final int NEW_USER_POINTS = 1000; // 신규 가입 지급 포인트
   private static final int MIN_SIGNUP_AGE = 19; // 가입 가능 최소 만 나이
 
   private final UserRepository userRepository;
@@ -213,36 +208,39 @@ public class AuthService {
     user.setSignupCompleted(true);
     userRepository.save(user);
 
-    // 신규 가입 혜택(포인트·쿠폰)은 번호당 1회: 재가입자(같은 계정)와, 이 번호로 이미 혜택을 받은 적 있는 경우
-    // (번호를 바꾼 뒤 옛 번호로 새 계정 가입 등)는 미지급. 지급 이력(benefit_grants)은 UNIQUE 라 동시 요청도 1회만 커밋된다.
-    String phoneHmac = phoneHmacService.hmac(phone);
-    boolean giveSignupBenefit =
-        !isReturningUser
-            && !benefitGrantRepository.existsByPhoneHmacAndBenefitType(
-                phoneHmac, BenefitGrant.BenefitType.SIGNUP);
-    if (giveSignupBenefit) {
-      benefitGrantRepository.save(
-          new BenefitGrant(phoneHmac, BenefitGrant.BenefitType.SIGNUP, user.getId()));
-      pointService.addPoints(user.getId(), NEW_USER_POINTS, PointType.EARN, "신규 가입 축하 포인트");
-    }
-
-    // 신규 가입자에게 활성 FEE_DISCOUNT 쿠폰 전체 발급 (idempotent). INVITE_ prefix는 초대 전용이므로 제외.
-    for (Coupon coupon : couponRepository.findAll()) {
-      if (!giveSignupBenefit) break; // 혜택 대상이 아니면 신규 가입 쿠폰 미지급
-      if (!Boolean.TRUE.equals(coupon.getIsActive())) continue;
-      if (coupon.getDiscountType() != DiscountType.FEE_DISCOUNT) continue;
-      if (coupon.getCouponCode() != null && coupon.getCouponCode().startsWith("INVITE_")) continue;
-      if (userCouponRepository.existsByUserIdAndCouponId(user.getId(), coupon.getId())) continue;
-      userCouponRepository.save(
-          UserCoupon.builder()
-              .user(user)
-              .coupon(coupon)
-              .validUntil(coupon.getValidUntil())
-              .build());
-    }
-
-    // 친구 초대 보상(추천인 포인트·초대받은 친구 쿠폰)은 가입 시점이 아니라 첫 결제 송금 완료 시
-    // ReferralRewardService 가 지급한다.
+    // [혜택 종료 2026-10] 신규 가입 혜택(가입 포인트·첫 결제 쿠폰) 지급 중단. 복구 가능성 때문에 삭제 대신 주석으로 보존.
+    //     // 신규 가입 혜택(포인트·쿠폰)은 번호당 1회: 재가입자(같은 계정)와, 이 번호로 이미 혜택을 받은 적 있는 경우
+    //     // (번호를 바꾼 뒤 옛 번호로 새 계정 가입 등)는 미지급. 지급 이력(benefit_grants)은 UNIQUE 라 동시 요청도 1회만 커밋된다.
+    //     String phoneHmac = phoneHmacService.hmac(phone);
+    //     boolean giveSignupBenefit =
+    //         !isReturningUser
+    //             && !benefitGrantRepository.existsByPhoneHmacAndBenefitType(
+    //                 phoneHmac, BenefitGrant.BenefitType.SIGNUP);
+    //     if (giveSignupBenefit) {
+    //       benefitGrantRepository.save(
+    //           new BenefitGrant(phoneHmac, BenefitGrant.BenefitType.SIGNUP, user.getId()));
+    //       pointService.addPoints(user.getId(), NEW_USER_POINTS, PointType.EARN, "신규 가입 축하 포인트");
+    //     }
+    //
+    //     // 신규 가입자에게 활성 FEE_DISCOUNT 쿠폰 전체 발급 (idempotent). INVITE_ prefix는 초대 전용이므로 제외.
+    //     for (Coupon coupon : couponRepository.findAll()) {
+    //       if (!giveSignupBenefit) break; // 혜택 대상이 아니면 신규 가입 쿠폰 미지급
+    //       if (!Boolean.TRUE.equals(coupon.getIsActive())) continue;
+    //       if (coupon.getDiscountType() != DiscountType.FEE_DISCOUNT) continue;
+    //       if (coupon.getCouponCode() != null && coupon.getCouponCode().startsWith("INVITE_"))
+    // continue;
+    //       if (userCouponRepository.existsByUserIdAndCouponId(user.getId(), coupon.getId()))
+    // continue;
+    //       userCouponRepository.save(
+    //           UserCoupon.builder()
+    //               .user(user)
+    //               .coupon(coupon)
+    //               .validUntil(coupon.getValidUntil())
+    //               .build());
+    //     }
+    //
+    // [혜택 종료 2026-10] 친구 초대 보상도 중단 — ReferralRewardService.grantOnFirstTransfer 호출을 끊었다.
+    // 추천인 코드 파싱(referredBy)은 프론트가 더 이상 코드를 보내지 않아 no-op 이며, 경고 응답 호환을 위해 남겨 둔다.
 
     String accessToken =
         jwtTokenProvider.createAccessToken(

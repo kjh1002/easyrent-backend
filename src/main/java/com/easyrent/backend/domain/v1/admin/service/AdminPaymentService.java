@@ -163,7 +163,8 @@ public class AdminPaymentService {
     paymentRepository.save(payment);
 
     contract.setStatus(ContractStatus.PAID);
-    referralRewardService.grantOnFirstTransfer(payment);
+    // [혜택 종료 2026-10] 친구 초대 보상 지급 중단
+    // referralRewardService.grantOnFirstTransfer(payment);
 
     adminLogService.log(
         AdminLog.ActionType.PAYMENT_TRANSFER_COMPLETE,
