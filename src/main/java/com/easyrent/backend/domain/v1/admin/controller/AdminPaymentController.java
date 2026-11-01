@@ -75,7 +75,7 @@ public class AdminPaymentController {
   @Operation(
       summary = "빅스페이먼츠 복수이체 양식 데이터 (수기 이체용, 최대 10건)",
       description =
-          "TRANSFERRING 상태 계약의 미송금 결제들에 대해 복수이체 양식 행(은행코드·계좌·예금주·금액·가맹점명·적요·비고)을 반환한다. "
+          "송금 대기(SCHEDULED)·송금 중(TRANSFERRING) 계약의 미송금 결제들에 대해 복수이체 양식 행(은행코드·계좌·예금주·금액·가맹점명·적요·비고)을 반환한다. "
               + "계좌번호 평문이 포함되므로 결제별로 AdminLog(PII_ACCESS) 에 기록된다.")
   public ResponseEntity<Map<String, Object>> transferSheet(
       @RequestBody @Valid AdminTransferSheetRequest request,

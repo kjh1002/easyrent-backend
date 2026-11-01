@@ -94,8 +94,8 @@ public interface ContractRepository extends JpaRepository<Contract, Long> {
   List<Contract> findByStatusAndNextPaymentDateBeforeAndDeletedFalse(
       ContractStatus status, LocalDate date);
 
-  /** 특정 상태이며 nextPaymentDate 가 주어진 날짜와 같은 계약 조회 (SCHEDULED → PAID 전이용). */
-  List<Contract> findByStatusAndNextPaymentDateAndDeletedFalse(
+  /** 특정 상태이며 nextPaymentDate 가 주어진 날짜 이하인 계약 조회 (SCHEDULED → TRANSFERRING 전이용). */
+  List<Contract> findByStatusAndNextPaymentDateLessThanEqualAndDeletedFalse(
       ContractStatus status, LocalDate date);
 
   /**

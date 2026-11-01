@@ -179,7 +179,7 @@ class TransferServicePairingTest {
   }
 
   @Test
-  @DisplayName("복수이체 양식은 송금 중(TRANSFERRING) 미송금 결제만, 최대 10건")
+  @DisplayName("복수이체 양식은 송금 대기·송금 중 미송금 결제만, 최대 10건")
   void buildManualTransferItems_guards() {
     assertThatThrownBy(
             () ->
@@ -191,7 +191,7 @@ class TransferServicePairingTest {
 
     when(paymentRepository.findAllById(List.of(1L))).thenReturn(List.of(payment));
     when(payment.getStatus()).thenReturn(Payment.PaymentStatus.COMPLETED);
-    when(contract.getStatus()).thenReturn(Contract.ContractStatus.SCHEDULED);
+    when(contract.getStatus()).thenReturn(Contract.ContractStatus.REGISTERED);
     assertThatThrownBy(() -> transferService.buildManualTransferItems(List.of(1L)))
         .isInstanceOf(CustomException.class)
         .extracting("errorCode")

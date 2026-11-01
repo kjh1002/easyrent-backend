@@ -511,7 +511,7 @@ public class ContractService {
   @Transactional
   public int markDuePaymentsAsTransferring(LocalDate today) {
     List<Contract> due =
-        contractRepository.findByStatusAndNextPaymentDateAndDeletedFalse(
+        contractRepository.findByStatusAndNextPaymentDateLessThanEqualAndDeletedFalse(
             ContractStatus.SCHEDULED, today);
     for (Contract c : due) {
       c.setStatus(ContractStatus.TRANSFERRING);

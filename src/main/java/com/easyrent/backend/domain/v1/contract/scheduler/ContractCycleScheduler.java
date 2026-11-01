@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
  *   <li>PAID + nextPaymentDate &lt; today → REGISTERED + 다음 사이클 nextPaymentDate. RECURRING/ONE_TIME
  *       모두 동일 적용.
  *   <li>REGISTERED/REVIEW_PENDING + nextPaymentDate &lt; today → nextPaymentDate 다음 사이클로 갱신. 상태 유지.
- *   <li>SCHEDULED + nextPaymentDate == today → TRANSFERRING. TRANSFERRING → PAID 는 {@code
+ *   <li>SCHEDULED + nextPaymentDate &lt;= today → TRANSFERRING. TRANSFERRING → PAID 는 {@code
  *       AdminPaymentService.completeTransfer} 가 담당.
  * </ol>
  *

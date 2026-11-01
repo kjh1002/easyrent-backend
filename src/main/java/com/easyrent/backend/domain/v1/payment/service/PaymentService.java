@@ -413,7 +413,10 @@ public class PaymentService {
     // nextPaymentDate 는 변경하지 않는다. 사이클 전이 스케줄러(ContractCycleScheduler)가
     // PAID → REGISTERED 복귀 시점에 다음 사이클 결제일로 갱신한다.
     Contract contract = payment.getContract();
-    contract.setStatus(ContractStatus.SCHEDULED);
+    boolean dueToday =
+        contract.getNextPaymentDate() != null
+            && !contract.getNextPaymentDate().isAfter(LocalDate.now());
+    contract.setStatus(dueToday ? ContractStatus.TRANSFERRING : ContractStatus.SCHEDULED);
     contractRepository.save(contract);
 
     // 빅스 지급대행이 켜져 있으면 다날 승인과 쌍으로 임대인 예약이체(송금일 09:00)를 등록한다.
