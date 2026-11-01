@@ -60,7 +60,7 @@ public class AdminPaymentController {
   @Operation(
       summary = "송금 완료 처리 (+ 선택 이체확인증/결제코드)",
       description =
-          "TRANSFERRING 상태 계약의 활성 사이클을 송금 완료로 마킹하고 계약을 PAID 로 전이한다. "
+          "송금 대기(SCHEDULED)·송금 중(TRANSFERRING) 계약의 활성 사이클을 송금 완료로 마킹하고 계약을 PAID 로 전이한다. "
               + "body 는 선택 — transferReceiptUrl/bigsPaymentCode 가 있으면 증빙으로 함께 저장한다(둘 다 null 이면 기존 동작).")
   public ResponseEntity<Map<String, Object>> completeTransfer(
       @PathVariable Long id,

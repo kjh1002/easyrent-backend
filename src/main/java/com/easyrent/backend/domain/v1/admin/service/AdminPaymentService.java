@@ -153,7 +153,8 @@ public class AdminPaymentService {
     if (payment.getStatus() != PaymentStatus.COMPLETED
         || payment.getTransferredAt() != null
         || payment.getCancelledAt() != null
-        || contract.getStatus() != ContractStatus.TRANSFERRING) {
+        || (contract.getStatus() != ContractStatus.SCHEDULED
+            && contract.getStatus() != ContractStatus.TRANSFERRING)) {
       throw new CustomException(ErrorCode.PAYMENT_NOT_TRANSFERABLE);
     }
 

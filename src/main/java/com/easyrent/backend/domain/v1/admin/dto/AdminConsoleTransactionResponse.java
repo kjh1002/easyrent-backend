@@ -97,7 +97,8 @@ public class AdminConsoleTransactionResponse {
             && p.getTransferredAt() == null
             && p.getCancelledAt() == null
             && c != null
-            && c.getStatus() == ContractStatus.TRANSFERRING;
+            && (c.getStatus() == ContractStatus.SCHEDULED
+                || c.getStatus() == ContractStatus.TRANSFERRING);
     return AdminConsoleTransactionResponse.builder()
         .id("T" + String.format("%010d", p.getId()))
         .memberCode(p.getUser() != null ? p.getUser().getMemberCode() : null)
