@@ -43,6 +43,7 @@ import com.easyrent.backend.global.exception.ErrorCode;
 import com.easyrent.backend.global.logging.SecurityAuditLogger;
 import com.easyrent.backend.global.service.EncryptionService;
 import com.easyrent.backend.global.util.MaskingUtil;
+import com.easyrent.backend.global.util.TokenHashUtil;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -161,17 +162,7 @@ public class PaymentService {
             .findByIdAndUserIdAndDeletedFalse(request.getContractId(), userId)
             .orElseThrow(() -> new CustomException(ErrorCode.CONTRACT_NOT_FOUND));
 
-    if (contract.getStatus() == ContractStatus.DRAFT) {
-      throw new CustomException(ErrorCode.CONTRACT_NOT_VERIFIED);
-    }
-
-    // 이미 결제가 진행 중(SCHEDULED: 송금 대기, TRANSFERRING: 송금 중)인 계약의 중복 결제 차단.
-    // 프론트 가드는 URL 직접 진입으로 우회될 수 있으므로 서버에서 최종 차단한다.
-    // (PAID 는 사이클 완료 상태라 다음 회차 결제를 위해 허용)
-    if (contract.getStatus() == ContractStatus.SCHEDULED
-        || contract.getStatus() == ContractStatus.TRANSFERRING) {
-      throw new CustomException(ErrorCode.PAYMENT_ALREADY_IN_PROGRESS);
-    }
+    assertPayable(contract);
 
     // 월세 + 관리비 합산
     BigDecimal baseAmount =
@@ -293,6 +284,7 @@ public class PaymentService {
             .finalAmount(finalAmount)
             .build();
     payment.setDueDate(contract.getNextPaymentDate());
+    payment.setPayoutFingerprint(payoutFingerprint(contract));
 
     payment = paymentRepository.save(payment);
 
@@ -354,6 +346,11 @@ public class PaymentService {
             && !payment.getDueDate().equals(payment.getContract().getNextPaymentDate()))
         || approvalPreSettlement.applicable() != payment.isPreSettlement()) {
       throw new CustomException(ErrorCode.PAYMENT_DATE_CHANGED);
+    }
+    assertPayable(payment.getContract());
+    if (payment.getPayoutFingerprint() == null
+        || !payment.getPayoutFingerprint().equals(payoutFingerprint(payment.getContract()))) {
+      throw new CustomException(ErrorCode.PAYMENT_CONTRACT_CHANGED);
     }
     // 준비 시점 검사는 다른 주문 승인으로 무효가 될 수 있으므로 PG 승인 전에 다시 확인한다.
     //  - 신규 가입 쿠폰: 그사이 다른 결제가 완료됐으면 첫 결제가 아니다
@@ -1037,5 +1034,33 @@ public class PaymentService {
     } catch (Exception e) {
       log.warn("[PAYMENT] status_transition 로깅 실패: {}", e.getMessage());
     }
+  }
+
+  static void assertPayable(Contract contract) {
+    switch (contract.getStatus()) {
+      case REGISTERED, PAID -> {}
+      case SCHEDULED, TRANSFERRING ->
+          throw new CustomException(ErrorCode.PAYMENT_ALREADY_IN_PROGRESS);
+      case DRAFT, REVIEW_PENDING -> throw new CustomException(ErrorCode.CONTRACT_NOT_VERIFIED);
+      default -> throw new CustomException(ErrorCode.CONTRACT_NOT_PAYABLE);
+    }
+  }
+
+  private static BigDecimal contractTotal(Contract contract) {
+    BigDecimal rent = contract.getRentAmount() != null ? contract.getRentAmount() : BigDecimal.ZERO;
+    BigDecimal management =
+        contract.getManagementFee() != null ? contract.getManagementFee() : BigDecimal.ZERO;
+    return rent.add(management);
+  }
+
+  private static String payoutFingerprint(Contract contract) {
+    return TokenHashUtil.sha256Hex(
+        String.join(
+            "|",
+            String.valueOf(contract.getLandlordBankName()),
+            String.valueOf(contract.getLandlordAccountNumber()),
+            String.valueOf(contract.getLandlordDepositorName()),
+            String.valueOf(contract.getLandlordName()),
+            contractTotal(contract).stripTrailingZeros().toPlainString()));
   }
 }

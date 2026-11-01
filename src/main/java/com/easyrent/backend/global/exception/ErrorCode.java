@@ -62,6 +62,10 @@ public enum ErrorCode {
   INVALID_INPUT(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "요청 값이 올바르지 않습니다."),
   CANNOT_MODIFY_EXPIRED_CONTRACT(
       HttpStatus.BAD_REQUEST, "CANNOT_MODIFY_EXPIRED_CONTRACT", "만료된 계약은 수정할 수 없습니다."),
+  CONTRACT_PAYOUT_LOCKED(
+      HttpStatus.BAD_REQUEST,
+      "CONTRACT_PAYOUT_LOCKED",
+      "결제가 진행 중인 계약은 임대인 정보와 금액을 수정할 수 없습니다. 송금 완료 후 다시 시도해주세요."),
   PENDING_PAYMENT_EXISTS(
       HttpStatus.BAD_REQUEST, "PENDING_PAYMENT_EXISTS", "처리 중인 결제가 있어 계약을 해지할 수 없습니다."),
   CONTRACT_NOT_DELETABLE(
@@ -70,6 +74,8 @@ public enum ErrorCode {
       "현재 상태에서는 계약을 삭제·취소할 수 없습니다. 등록 완료 전(DRAFT/REGISTERED)이거나 납부일 대기(SCHEDULED) 상태에서만 가능합니다."),
   CONTRACT_NOT_VERIFIED(
       HttpStatus.BAD_REQUEST, "CONTRACT_NOT_VERIFIED", "검수가 완료되지 않은 계약은 결제할 수 없습니다."),
+  CONTRACT_NOT_PAYABLE(
+      HttpStatus.BAD_REQUEST, "CONTRACT_NOT_PAYABLE", "반려되었거나 해지된 계약은 결제할 수 없습니다."),
   INVALID_FILE_TYPE(
       HttpStatus.BAD_REQUEST, "INVALID_FILE_TYPE", "JPG, PNG, WEBP, HEIC, PDF 파일만 업로드 가능합니다."),
   FILE_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE", "파일 크기는 20MB 이하여야 합니다."),
@@ -80,6 +86,10 @@ public enum ErrorCode {
   AMOUNT_MISMATCH(HttpStatus.BAD_REQUEST, "AMOUNT_MISMATCH", "결제 금액이 일치하지 않습니다."),
   PAYMENT_DATE_CHANGED(
       HttpStatus.BAD_REQUEST, "PAYMENT_DATE_CHANGED", "결제일이 변경되었습니다. 처음부터 다시 시도해주세요."),
+  PAYMENT_CONTRACT_CHANGED(
+      HttpStatus.BAD_REQUEST,
+      "PAYMENT_CONTRACT_CHANGED",
+      "결제 준비 후 임대인 정보 또는 금액이 변경되었습니다. 처음부터 다시 시도해주세요."),
   SAME_DAY_PAYMENT_CLOSED(
       HttpStatus.BAD_REQUEST, "SAME_DAY_PAYMENT_CLOSED", "당일 송금 마감 시간(23:30)이 지나 결제할 수 없습니다."),
   PAYMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "PAYMENT_NOT_FOUND", "결제를 찾을 수 없습니다."),

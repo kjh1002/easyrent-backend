@@ -56,6 +56,8 @@ public class TransferService {
   /** 예금주명 최대 길이(빅스 제약 30자). */
   private static final int ACCOUNT_HOLDER_MAX = 30;
 
+  private static final int MANUAL_SHEET_MAX = 10;
+
   /**
    * 예약 이체 실행 시각 — 송금일 당일 09:00. 사용자 취소 기한(D-1 23:00) 이후이며, 빅스 배치(30분 주기)가 이 시각 이후 첫 배치에서 실행한다. 당일
    * 선정산처럼 등록 시점에 이미 지난 시각이면 다음 배치에서 즉시 실행된다.
@@ -88,8 +90,8 @@ public class TransferService {
   /**
    * 결제 1건에 대한 임대인 이체를 빅스에 등록한다. 등록은 저장 단계일 뿐이며 실제 이체 결과는 웹훅으로 확정된다.
    *
-   * <p>이체 금액 = 계약의 월세 + 관리비. 세입자 결제금액(finalAmount)이 아니다 — 쿠폰/포인트 할인과 수수료는 이지렌트 몫이고 임대인은 계약 금액 전액을
-   * 받는다.
+   * <p>이체 금액 = 결제 준비 시 고정한 baseAmount(계약의 월세 + 관리비). 세입자 결제금액(finalAmount)이 아니다 — 쿠폰/포인트 할인과 수수료는
+   * 이지렌트 몫이고 임대인은 계약 금액 전액을 받는다.
    */
   @Transactional
   public Map<String, Object> registerForPayment(Long paymentId) {
@@ -217,6 +219,59 @@ public class TransferService {
 
   /** 공통 등록 경로 — 검증 + 빅스 호출(reservedAt null 이면 즉시 이체, 아니면 예약 이체) + 추적 row 저장. */
   private TransferRequest register(Payment payment, Contract contract, LocalDateTime reservedAt) {
+    BigsTransferItem item = buildItem(payment, contract, reservedAt);
+
+    BigsTransferRegisterRequest request =
+        BigsTransferRegisterRequest.builder()
+            .firmBankId(firmBankId)
+            .userId(bigsUserId)
+            .transfers(List.of(item))
+            .build();
+
+    BigsTransferRegisterResponse response =
+        reservedAt != null
+            ? bigsTransferClient.registerReservedTransfers(request)
+            : bigsTransferClient.registerTransfers(request);
+
+    return transferRequestRepository.save(
+        TransferRequest.builder()
+            .payment(payment)
+            .bigsRequestId(response.getPayload().getRequestId())
+            .clientNote(payment.getOrderId())
+            .amount(item.getAmount())
+            .bankCode(item.getBankCode())
+            .reservedTransferAt(reservedAt)
+            .build());
+  }
+
+  @Transactional(readOnly = true)
+  public List<BigsTransferItem> buildManualTransferItems(List<Long> paymentIds) {
+    if (paymentIds == null || paymentIds.isEmpty() || paymentIds.size() > MANUAL_SHEET_MAX) {
+      throw new CustomException(ErrorCode.INVALID_INPUT);
+    }
+    List<Long> ids = paymentIds.stream().distinct().toList();
+    Map<Long, Payment> payments = new HashMap<>();
+    paymentRepository.findAllById(ids).forEach(p -> payments.put(p.getId(), p));
+    return ids.stream()
+        .map(
+            id -> {
+              Payment payment = payments.get(id);
+              if (payment == null) {
+                throw new CustomException(ErrorCode.PAYMENT_NOT_FOUND);
+              }
+              Contract contract = payment.getContract();
+              if (payment.getStatus() != PaymentStatus.COMPLETED
+                  || payment.getTransferredAt() != null
+                  || payment.getCancelledAt() != null
+                  || contract.getStatus() != ContractStatus.TRANSFERRING) {
+                throw new CustomException(ErrorCode.PAYMENT_NOT_TRANSFERABLE);
+              }
+              return buildItem(payment, contract, null);
+            })
+        .toList();
+  }
+
+  private BigsTransferItem buildItem(Payment payment, Contract contract, LocalDateTime reservedAt) {
     String bankCode =
         ReceiverBankCode.findCode(contract.getLandlordBankName())
             .orElseThrow(
@@ -238,46 +293,22 @@ public class TransferService {
       throw new CustomException(ErrorCode.TRANSFER_REGISTER_FAILED);
     }
 
-    BigDecimal amount = transferAmount(contract);
-    if (amount.signum() <= 0) {
+    BigDecimal amount = payment.getBaseAmount();
+    if (amount == null || amount.signum() <= 0 || amount.compareTo(transferAmount(contract)) != 0) {
       log.warn("이체 등록 불가 — 금액 오류: paymentId={}, amount={}", payment.getId(), amount);
       throw new CustomException(ErrorCode.TRANSFER_REGISTER_FAILED);
     }
 
-    BigsTransferItem item =
-        BigsTransferItem.builder()
-            .amount(amount)
-            .bankCode(bankCode)
-            .accountNumber(accountNumber)
-            .accountHolder(accountHolder(contract))
-            .merchantName(MERCHANT_NAME)
-            .receiverContent(receiverContent(payment))
-            .clientNote(payment.getOrderId())
-            .reservedTransferAt(
-                reservedAt != null ? BIGS_RESERVED_AT_FORMAT.format(reservedAt) : null)
-            .build();
-
-    BigsTransferRegisterRequest request =
-        BigsTransferRegisterRequest.builder()
-            .firmBankId(firmBankId)
-            .userId(bigsUserId)
-            .transfers(List.of(item))
-            .build();
-
-    BigsTransferRegisterResponse response =
-        reservedAt != null
-            ? bigsTransferClient.registerReservedTransfers(request)
-            : bigsTransferClient.registerTransfers(request);
-
-    return transferRequestRepository.save(
-        TransferRequest.builder()
-            .payment(payment)
-            .bigsRequestId(response.getPayload().getRequestId())
-            .clientNote(payment.getOrderId())
-            .amount(amount)
-            .bankCode(bankCode)
-            .reservedTransferAt(reservedAt)
-            .build());
+    return BigsTransferItem.builder()
+        .amount(amount)
+        .bankCode(bankCode)
+        .accountNumber(accountNumber)
+        .accountHolder(accountHolder(contract))
+        .merchantName(MERCHANT_NAME)
+        .receiverContent(receiverContent(payment))
+        .clientNote(payment.getOrderId())
+        .reservedTransferAt(reservedAt != null ? BIGS_RESERVED_AT_FORMAT.format(reservedAt) : null)
+        .build();
   }
 
   /**

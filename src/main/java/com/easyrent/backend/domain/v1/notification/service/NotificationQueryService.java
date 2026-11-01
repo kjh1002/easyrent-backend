@@ -21,13 +21,16 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class NotificationQueryService {
 
+  public static final int RETENTION_DAYS = 7;
+
   private final NotificationRepository notificationRepository;
 
   public NotificationPageResponse getNotifications(
       Long userId, Boolean isRead, int page, int size) {
     Pageable pageable = PageRequest.of(page, size);
+    LocalDateTime since = LocalDateTime.now().minusDays(RETENTION_DAYS);
     Page<Notification> notificationPage =
-        notificationRepository.findByUserIdAndIsRead(userId, isRead, pageable);
+        notificationRepository.findByUserIdAndIsRead(userId, isRead, since, pageable);
 
     List<NotificationListResponse> notifications =
         notificationPage.getContent().stream()
@@ -45,7 +48,8 @@ public class NotificationQueryService {
                         .build())
             .toList();
 
-    long unreadCount = notificationRepository.countByUserIdAndIsReadFalse(userId);
+    long unreadCount =
+        notificationRepository.countByUserIdAndIsReadFalseAndSentAtGreaterThanEqual(userId, since);
 
     return NotificationPageResponse.builder()
         .notifications(notifications)

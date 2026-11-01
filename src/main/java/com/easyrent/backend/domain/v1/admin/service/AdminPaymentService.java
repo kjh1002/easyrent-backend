@@ -3,6 +3,7 @@ package com.easyrent.backend.domain.v1.admin.service;
 import com.easyrent.backend.domain.v1.admin.entity.AdminLog;
 import com.easyrent.backend.domain.v1.contract.entity.Contract;
 import com.easyrent.backend.domain.v1.contract.entity.Contract.ContractStatus;
+import com.easyrent.backend.domain.v1.payment.dto.bigs.BigsTransferItem;
 import com.easyrent.backend.domain.v1.payment.entity.Payment;
 import com.easyrent.backend.domain.v1.payment.entity.Payment.PaymentMethod;
 import com.easyrent.backend.domain.v1.payment.entity.Payment.PaymentStatus;
@@ -195,6 +196,24 @@ public class AdminPaymentService {
    * 빅스페이먼츠 이체 등록(지급대행 API). 기존 수동 플로우(빅스 콘솔 이체 → transfer-complete)를 대체하는 자동 경로 — 등록만 하고 송금완료 전이는
    * 결과 웹훅이 수행한다. 상태 가드/중복 방지는 TransferService 가 담당한다.
    */
+  @Transactional
+  public Map<String, Object> buildTransferSheet(
+      List<Long> paymentIds, String adminName, String ipAddress, String userAgent) {
+    List<BigsTransferItem> items = transferService.buildManualTransferItems(paymentIds);
+    paymentIds.stream()
+        .distinct()
+        .forEach(
+            id ->
+                adminLogService.logPiiAccess(
+                    AdminLog.PiiTargetType.LANDLORD_ACCOUNT,
+                    "T" + String.format("%010d", id),
+                    List.of("landlordAccountNumber", "transferSheet"),
+                    adminName,
+                    ipAddress,
+                    userAgent));
+    return Map.of("items", items);
+  }
+
   @Transactional
   public Map<String, Object> registerTransfer(Long paymentId) {
     Map<String, Object> result = transferService.registerForPayment(paymentId);

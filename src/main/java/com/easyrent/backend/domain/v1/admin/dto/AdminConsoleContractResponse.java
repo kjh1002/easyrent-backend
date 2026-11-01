@@ -58,6 +58,10 @@ public class AdminConsoleContractResponse {
 
   private String fileName;
 
+  private String businessFileName;
+
+  private String extensionFileName;
+
   /**
    * 검수 단계 enum 명 그대로 노출 (PENDING/AUTO_PASSED/AUTO_FAILED/MANUAL_APPROVED/MANUAL_REJECTED). 프론트가 이
    * 값으로 "AI 승인"(AUTO_PASSED)·"수동 검수 필요"(AUTO_FAILED) 등을 파생한다.
@@ -136,6 +140,8 @@ public class AdminConsoleContractResponse {
         // 승인/대기 건의 관리자 코멘트는 "검수 메모"로 별도 노출.
         .reviewComment("rejected".equals(mapped) ? null : blankToNull(c.getReviewComment()))
         .fileName(buildFileName(c))
+        .businessFileName(fileNameOf(c.getBusinessFileUrl()))
+        .extensionFileName(fileNameOf(c.getExtensionFileUrl()))
         .reviewStage(c.getReviewStage() != null ? c.getReviewStage().name() : null)
         .landlordBankName(c.getLandlordBankName())
         .landlordDepositorName(c.getLandlordDepositorName())
@@ -210,16 +216,20 @@ public class AdminConsoleContractResponse {
 
   /** 파일명: contract_file_url 의 마지막 path segment → 없으면 "{landlord}_{tenant}.pdf". */
   private static String buildFileName(Contract c) {
-    String url = c.getContractFileUrl();
-    if (url != null && !url.isBlank()) {
-      int slash = url.lastIndexOf('/');
-      String tail = slash >= 0 ? url.substring(slash + 1) : url;
-      int q = tail.indexOf('?');
-      if (q >= 0) tail = tail.substring(0, q);
-      if (!tail.isBlank()) return tail;
-    }
+    String name = fileNameOf(c.getContractFileUrl());
+    if (name != null) return name;
     String tenant = c.getTenantName() != null ? c.getTenantName() : "임차인";
     return "임대차계약서_" + tenant + ".pdf";
+  }
+
+  private static String fileNameOf(String url) {
+    if (url == null || url.isBlank()) return null;
+    int q = url.indexOf('?');
+    String path =
+        java.net.URLDecoder.decode(
+            q >= 0 ? url.substring(0, q) : url, java.nio.charset.StandardCharsets.UTF_8);
+    String tail = path.substring(path.lastIndexOf('/') + 1);
+    return tail.isBlank() ? null : tail;
   }
 
   private static String formatDateTime(LocalDateTime t) {

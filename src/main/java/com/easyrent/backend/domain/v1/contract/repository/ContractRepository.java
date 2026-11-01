@@ -4,6 +4,7 @@ import com.easyrent.backend.domain.v1.contract.entity.Contract;
 import com.easyrent.backend.domain.v1.contract.entity.Contract.ContractStatus;
 import com.easyrent.backend.domain.v1.contract.entity.Contract.PaymentType;
 import com.easyrent.backend.domain.v1.contract.entity.Contract.ReviewStage;
+import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collection;
@@ -12,6 +13,7 @@ import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -31,6 +33,10 @@ public interface ContractRepository extends JpaRepository<Contract, Long> {
   Optional<Contract> findByIdAndUserIdAndDeletedFalse(Long id, Long userId);
 
   Optional<Contract> findByIdAndDeletedFalse(Long id);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("SELECT c FROM Contract c WHERE c.id = :id AND c.deleted = false")
+  Optional<Contract> findByIdForUpdate(@Param("id") Long id);
 
   @Query(
       "SELECT c FROM Contract c WHERE c.deleted = false "

@@ -235,8 +235,8 @@ public class AnalysisJobWorker implements org.springframework.context.SmartLifec
                   jobFailReason = "계약서 내용을 자동으로 읽지 못했어요. 관리자가 직접 확인할게요.";
                 }
               } else {
-                // 연장/사업자 등은 대조 없이 기존 흐름(유효성만)
-                contractService.markActiveAfterAnalysis(payload.contractId(), jobEnqueuedAt);
+                contractService.markDocumentVerified(
+                    payload.contractId(), payload.fileType(), jobEnqueuedAt);
               }
             } else {
               // Gemini 보류 → 관리자 수동 검수 큐로 이관

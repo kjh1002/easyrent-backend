@@ -2,12 +2,15 @@ package com.easyrent.backend.domain.v1.admin.controller;
 
 import com.easyrent.backend.domain.v1.admin.dto.AdminReceiptAttachRequest;
 import com.easyrent.backend.domain.v1.admin.dto.AdminTransferCompleteRequest;
+import com.easyrent.backend.domain.v1.admin.dto.AdminTransferSheetRequest;
 import com.easyrent.backend.domain.v1.admin.service.AdminPaymentService;
 import com.easyrent.backend.domain.v1.payment.entity.Payment.PaymentMethod;
 import com.easyrent.backend.domain.v1.payment.entity.Payment.PaymentStatus;
+import com.easyrent.backend.global.security.AdminPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.Map;
@@ -15,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -65,6 +69,24 @@ public class AdminPaymentController {
     String bigsCode = request != null ? request.getBigsPaymentCode() : null;
     Map<String, Object> response = adminPaymentService.completeTransfer(id, receiptUrl, bigsCode);
     return ResponseEntity.ok(response);
+  }
+
+  @PostMapping("/transfer-sheet")
+  @Operation(
+      summary = "빅스페이먼츠 복수이체 양식 데이터 (수기 이체용, 최대 10건)",
+      description =
+          "TRANSFERRING 상태 계약의 미송금 결제들에 대해 복수이체 양식 행(은행코드·계좌·예금주·금액·가맹점명·적요·비고)을 반환한다. "
+              + "계좌번호 평문이 포함되므로 결제별로 AdminLog(PII_ACCESS) 에 기록된다.")
+  public ResponseEntity<Map<String, Object>> transferSheet(
+      @RequestBody @Valid AdminTransferSheetRequest request,
+      @AuthenticationPrincipal AdminPrincipal principal,
+      HttpServletRequest httpRequest) {
+    return ResponseEntity.ok(
+        adminPaymentService.buildTransferSheet(
+            request.paymentIds(),
+            principal != null ? principal.getUsername() : null,
+            AdminAuditController.resolveClientIp(httpRequest),
+            httpRequest.getHeader("User-Agent")));
   }
 
   @PostMapping("/{id}/transfer/register")

@@ -33,6 +33,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -128,8 +129,9 @@ public class AdminConsoleController {
   @Operation(
       summary = "계약서 파일 미리보기용 단기 서명 URL 발급 (+ 열람 감사 로그)",
       description = "다운로드는 폐지. 만료형 OCI 읽기 PAR 을 발급하고 누가 열람했는지 AdminLog 에 기록한다.")
-  public Map<String, Object> contractFileUrl(@PathVariable String id) {
-    return adminFigmaService.getContractFileUrl(id);
+  public Map<String, Object> contractFileUrl(
+      @PathVariable String id, @RequestParam(defaultValue = "lease") String type) {
+    return adminFigmaService.getContractFileUrl(id, type);
   }
 
   @PostMapping("/contracts/{id}/approve")

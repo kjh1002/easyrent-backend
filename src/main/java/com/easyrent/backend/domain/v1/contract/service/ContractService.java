@@ -149,40 +149,46 @@ public class ContractService {
     alimTalkService.sendLandlordAccountRegistered(user, contract.getLandlordName(), accountInfo);
   }
 
-  /**
-   * 비동기 분석 워커가 Gemini 자동 검수 통과 시 호출. reviewStage=PENDING 인 계약을 REGISTERED / AUTO_PASSED 로 전이(status
-   * 는 DRAFT/REVIEW_PENDING 무관). 다른 단계(이미 사람/AI 검수 처리됨 등)는 멱등 no-op. jobEnqueuedAt 이
-   * contract.lastAnalysisRequestedAt 이전이면 사용자가 이미 새 분석을 요청한 stale job 으로 간주해 무시.
-   */
   @Transactional
-  public void markActiveAfterAnalysis(Long contractId, Instant jobEnqueuedAt) {
+  public void markDocumentVerified(Long contractId, String fileType, Instant jobEnqueuedAt) {
     if (contractId == null) {
       return;
     }
     contractRepository
-        .findByIdAndDeletedFalse(contractId)
-        .ifPresent(
-            c -> {
-              if (isStaleAnalysis(c, jobEnqueuedAt)) {
-                return;
-              }
-              // reviewStage==PENDING 이 "AI 미완료 + 수동조치 전"을 유일하게 식별한다.
-              // 프론트가 제출 시 status 를 REVIEW_PENDING 으로 먼저 바꿔도 워커가 전이를 끝낼 수 있도록
-              // status(DRAFT/REVIEW_PENDING) 는 가드에서 제외하고 reviewStage 만 본다.
-              if (c.getReviewStage() == ReviewStage.PENDING) {
-                c.setStatus(ContractStatus.REGISTERED);
-                c.setReviewStage(ReviewStage.AUTO_PASSED);
-                // AI 자동 승인도 "검수 처리" 이므로 처리 시각을 남긴다(관리자 콘솔 처리일 표시용).
-                c.setReviewedAt(LocalDateTime.now());
-                // E1. 임대인 계좌 등록 확정 알림톡
-                sendLandlordAccountAlimTalk(c, c.getUser());
-              }
-            });
+        .findByIdForUpdate(contractId)
+        .ifPresent(c -> recordDocumentVerified(c, fileType, jobEnqueuedAt));
+  }
+
+  private void recordDocumentVerified(Contract c, String fileType, Instant jobEnqueuedAt) {
+    if (isStaleAnalysis(c, jobEnqueuedAt) || c.getReviewStage() != ReviewStage.PENDING) {
+      return;
+    }
+    switch (fileType) {
+      case "lease" -> c.setLeaseVerified(true);
+      case "business" -> c.setBusinessVerified(true);
+      case "extension" -> c.setExtensionVerified(true);
+      default -> {
+        return;
+      }
+    }
+    if (!allDocumentsVerified(c)) {
+      return;
+    }
+    c.setStatus(ContractStatus.REGISTERED);
+    c.setReviewStage(ReviewStage.AUTO_PASSED);
+    c.setReviewedAt(LocalDateTime.now());
+    sendLandlordAccountAlimTalk(c, c.getUser());
+  }
+
+  static boolean allDocumentsVerified(Contract c) {
+    return c.isLeaseVerified()
+        && (!Boolean.TRUE.equals(c.getIsCorporate()) || c.isBusinessVerified())
+        && (!Boolean.TRUE.equals(c.getIsExtended()) || c.isExtensionVerified());
   }
 
   /**
    * 비동기 분석 워커가 Gemini 자동 검수 실패 시 호출. status=REVIEW_PENDING 로 바꿔 관리자 수동 검수 큐로 진입시킨다. 사용자에게는 "검수 중"
-   * 알림 발송. stale job 가드는 markActiveAfterAnalysis 와 동일.
+   * 알림 발송.
    */
   @Transactional
   public void markPendingManualReview(Long contractId, String aiFailReason, Instant jobEnqueuedAt) {
@@ -190,7 +196,7 @@ public class ContractService {
       return;
     }
     contractRepository
-        .findByIdAndDeletedFalse(contractId)
+        .findByIdForUpdate(contractId)
         .ifPresent(
             c -> {
               if (isStaleAnalysis(c, jobEnqueuedAt)) {
@@ -220,7 +226,7 @@ public class ContractService {
   /**
    * 사용자 입력값 ↔ AI가 계약서에서 추출한 값을 대조해 자동 검수를 판정한다. 임대인명·월세금액·계좌번호·주소가 모두 일치하고 월세가 고액(150만원↑)이 아니면
    * AUTO_PASSED, 하나라도 불일치하거나 고액 월세면 AUTO_FAILED → 관리자 수동 검수 큐로 보낸다. reviewStage=PENDING 인 계약만
-   * 처리(멱등). stale job 가드는 markActiveAfterAnalysis 와 동일.
+   * 처리(멱등).
    *
    * @return AUTO_FAILED 사유(수동검수 사유). AUTO_PASSED 되거나 처리 대상이 아니면 null.
    */
@@ -230,7 +236,7 @@ public class ContractService {
     if (contractId == null || ai == null) {
       return null;
     }
-    Contract c = contractRepository.findByIdAndDeletedFalse(contractId).orElse(null);
+    Contract c = contractRepository.findByIdForUpdate(contractId).orElse(null);
     // reviewStage==PENDING 만으로 멱등성을 보장(프론트가 status 를 먼저 REVIEW_PENDING 으로 바꿔도 동작).
     if (c == null || c.getReviewStage() != ReviewStage.PENDING) {
       return null;
@@ -252,12 +258,7 @@ public class ContractService {
     boolean highRent = ai.monthlyRent() >= HIGH_RENT_MANUAL_REVIEW_THRESHOLD;
 
     if (mismatches.isEmpty() && !highRent) {
-      c.setStatus(ContractStatus.REGISTERED);
-      c.setReviewStage(ReviewStage.AUTO_PASSED);
-      // AI 자동 승인도 "검수 처리" 이므로 처리 시각을 남긴다(관리자 콘솔 처리일 표시용).
-      c.setReviewedAt(LocalDateTime.now());
-      // E1. 임대인 계좌 등록 확정 알림톡
-      sendLandlordAccountAlimTalk(c, c.getUser());
+      recordDocumentVerified(c, "lease", jobEnqueuedAt);
       return null;
     }
 
@@ -304,6 +305,10 @@ public class ContractService {
   private static boolean nameMatches(String stored, String ai) {
     String a = norm(stored);
     return !a.isEmpty() && a.equals(norm(ai));
+  }
+
+  private static boolean sameAmount(BigDecimal a, BigDecimal b) {
+    return a == null ? b == null : b != null && a.compareTo(b) == 0;
   }
 
   /** 금액 일치: 정수 동일. */
@@ -424,6 +429,9 @@ public class ContractService {
       contract.setCancelledAt(null); // 반려 건 재승인 시 취소 시각 제거
     }
     contract.setReviewStage(ReviewStage.MANUAL_APPROVED);
+    contract.setLeaseVerified(true);
+    contract.setBusinessVerified(true);
+    contract.setExtensionVerified(true);
     contract.setReviewedAt(LocalDateTime.now());
     contract.setReviewedBy(adminId);
     contract.setReviewComment(comment);
@@ -626,7 +634,10 @@ public class ContractService {
     validateFileUrlOwnership(request.getExtensionFileUrl(), userId);
     validateFileUrlOwnership(request.getBusinessFileUrl(), userId);
 
-    if (contract.getStatus() == ContractStatus.CANCELLED) {
+    boolean resubmitting =
+        contract.getStatus() == ContractStatus.CANCELLED
+            && contract.getReviewStage() == ReviewStage.MANUAL_REJECTED;
+    if (contract.getStatus() == ContractStatus.CANCELLED && !resubmitting) {
       throw new CustomException(ErrorCode.CANNOT_MODIFY_EXPIRED_CONTRACT);
     }
 
@@ -636,6 +647,9 @@ public class ContractService {
     String oldBankName = contract.getLandlordBankName();
     String oldLandlordName = contract.getLandlordName();
     String oldDepositorName = contract.getLandlordDepositorName();
+    ContractStatus oldStatus = contract.getStatus();
+    BigDecimal oldRentAmount = contract.getRentAmount();
+    BigDecimal oldManagementFee = contract.getManagementFee();
 
     if (request.getTenantName() != null) {
       contract.setTenantName(request.getTenantName());
@@ -714,8 +728,10 @@ public class ContractService {
     }
 
     boolean needsReVerification = false;
+    boolean leaseFileChanged =
+        isFileChanged(request.getContractFileUrl(), contract.getContractFileUrl());
 
-    if (isFileChanged(request.getContractFileUrl(), contract.getContractFileUrl())) {
+    if (leaseFileChanged) {
       int nextVersion =
           contractFileVersionRepository.findMaxVersionNumberByContractId(contractId).orElse(0) + 1;
       contractFileVersionRepository.save(
@@ -725,16 +741,19 @@ public class ContractService {
               .versionNumber(nextVersion)
               .build());
       contract.setContractFileUrl(request.getContractFileUrl());
+      contract.setLeaseVerified(false);
       needsReVerification = true;
     }
 
     if (isFileChanged(request.getExtensionFileUrl(), contract.getExtensionFileUrl())) {
       contract.setExtensionFileUrl(request.getExtensionFileUrl());
+      contract.setExtensionVerified(false);
       needsReVerification = true;
     }
 
     if (isFileChanged(request.getBusinessFileUrl(), contract.getBusinessFileUrl())) {
       contract.setBusinessFileUrl(request.getBusinessFileUrl());
+      contract.setBusinessVerified(false);
       needsReVerification = true;
     }
 
@@ -749,7 +768,7 @@ public class ContractService {
     }
 
     // 클라이언트가 지정할 수 있는 상태는 '직접 검수 요청'(REVIEW_PENDING) 뿐이다.
-    // REGISTERED 같은 검수 통과 상태는 분석 워커(reviewAgainstDocument/markActiveAfterAnalysis)만
+    // REGISTERED 같은 검수 통과 상태는 분석 워커(reviewAgainstDocument)만
     // 설정한다. 클라이언트가 REGISTERED 를 보내면 방금 나온 AI 검수 결과(reviewStage)와 불일치가
     // 생기고(검수 미완료인데 등록 완료로 보임) 검수를 우회할 수 있으므로 무시한다.
     if (request.getStatus() == ContractStatus.REVIEW_PENDING) {
@@ -765,6 +784,41 @@ public class ContractService {
             || !java.util.Objects.equals(oldBankName, contract.getLandlordBankName())
             || !java.util.Objects.equals(oldLandlordName, contract.getLandlordName())
             || !java.util.Objects.equals(oldDepositorName, contract.getLandlordDepositorName());
+    boolean payoutChanged =
+        landlordAccountChanged
+            || !sameAmount(oldRentAmount, contract.getRentAmount())
+            || !sameAmount(oldManagementFee, contract.getManagementFee());
+
+    if (payoutChanged) {
+      if (oldStatus == ContractStatus.SCHEDULED || oldStatus == ContractStatus.TRANSFERRING) {
+        throw new CustomException(ErrorCode.CONTRACT_PAYOUT_LOCKED);
+      }
+      if (!leaseFileChanged && !resubmitting) {
+        String reason = "계약서 재제출 없이 임대인 정보 또는 금액 변경 — 재검수";
+        boolean alreadyNotified = contract.getStatus() == ContractStatus.REVIEW_PENDING;
+        contract.setStatus(ContractStatus.REVIEW_PENDING);
+        contract.setReviewStage(ReviewStage.AUTO_FAILED);
+        contract.setAiFailReason(reason);
+        if (!alreadyNotified) {
+          notifyReviewRequested(contract, "임대인 정보·금액 변경", reason);
+        }
+      }
+    }
+
+    if (resubmitting) {
+      String reason = "반려 후 재제출 — 관리자 재검수";
+      boolean alreadyNotified = contract.getStatus() == ContractStatus.REVIEW_PENDING;
+      contract.setStatus(ContractStatus.REVIEW_PENDING);
+      contract.setReviewStage(ReviewStage.AUTO_FAILED);
+      contract.setAiFailReason(reason);
+      contract.setCancelledAt(null);
+      contract.setLeaseVerified(false);
+      contract.setBusinessVerified(false);
+      contract.setExtensionVerified(false);
+      if (!alreadyNotified) {
+        notifyReviewRequested(contract, "반려 후 재제출", reason);
+      }
+    }
 
     contract = contractRepository.save(contract);
 

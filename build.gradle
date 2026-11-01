@@ -127,7 +127,6 @@ jacocoTestCoverageVerification {
 }
 
 // 인프라(DB/Redis/시크릿) 없이 도는 테스트만 골라 실행한다.
-// 전체 test 는 @SpringBootTest 가 실제 DB 를 요구해서 CI 에서 돌릴 수 없다.
 // 새 순수 테스트에는 @Tag("unit") 을 붙이면 여기에 포함된다.
 tasks.register('unitTest', Test) {
     description = 'Spring 컨텍스트가 필요 없는 단위 테스트만 실행'
@@ -142,10 +141,6 @@ tasks.register('unitTest', Test) {
 tasks.named('test') {
     useJUnitPlatform()
     finalizedBy jacocoTestReport
-    // enabled = false  // 성능 측정을 위해 일시 활성화 (측정 끝나면 복원)
-
-    // perf 프로필 properties는 git 추적 밖(../_test/)에서 로드 — 시크릿 구조 노출 방지
-    systemProperty 'spring.config.additional-location', "file:${rootDir}/../_test/"
 }
 
 tasks.withType(JavaCompile) {

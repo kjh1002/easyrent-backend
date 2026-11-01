@@ -53,6 +53,7 @@ class TransferServicePairingTest {
   private TransferRequestRepository transferRequestRepository;
   private BigsTransferClient bigsTransferClient;
   private EncryptionService encryptionService;
+  private PaymentRepository paymentRepository;
   private TransferService transferService;
 
   private Payment payment;
@@ -63,9 +64,10 @@ class TransferServicePairingTest {
     transferRequestRepository = mock(TransferRequestRepository.class);
     bigsTransferClient = mock(BigsTransferClient.class);
     encryptionService = mock(EncryptionService.class);
+    paymentRepository = mock(PaymentRepository.class);
     transferService =
         new TransferService(
-            mock(PaymentRepository.class),
+            paymentRepository,
             transferRequestRepository,
             bigsTransferClient,
             encryptionService,
@@ -118,6 +120,7 @@ class TransferServicePairingTest {
     when(encryptionService.decrypt("enc")).thenReturn("110-1234-56789");
     when(contract.getRentAmount()).thenReturn(new BigDecimal("500000"));
     when(contract.getManagementFee()).thenReturn(new BigDecimal("50000"));
+    when(payment.getBaseAmount()).thenReturn(new BigDecimal("550000"));
     when(contract.getLandlordDepositorName()).thenReturn("홍길동");
     when(contract.getNextPaymentDate()).thenReturn(LocalDate.of(2026, 9, 15));
     var tenant = mock(com.easyrent.backend.domain.v1.user.entity.User.class);
@@ -155,6 +158,61 @@ class TransferServicePairingTest {
 
     assertThat(saved.getBigsRequestId()).isEqualTo(REQUEST_ID);
     assertThat(saved.getReservedTransferAt()).isEqualTo(LocalDate.of(2026, 9, 15).atTime(9, 0));
+  }
+
+  @Test
+  @DisplayName("결제 후 계약 월세를 부풀리면 결제 금액(baseAmount)과 달라 이체 등록 거부")
+  void registerReservedForPayment_rejectsInflatedContractAmount() {
+    when(contract.getLandlordBankName()).thenReturn("신한은행");
+    when(contract.getLandlordAccountNumber()).thenReturn("enc");
+    when(encryptionService.decrypt("enc")).thenReturn("110-1234-56789");
+    when(contract.getRentAmount()).thenReturn(new BigDecimal("50000000"));
+    when(contract.getManagementFee()).thenReturn(BigDecimal.ZERO);
+    when(contract.getNextPaymentDate()).thenReturn(LocalDate.of(2026, 9, 15));
+    when(payment.getBaseAmount()).thenReturn(new BigDecimal("100000"));
+
+    assertThatThrownBy(() -> transferService.registerReservedForPayment(payment))
+        .isInstanceOf(CustomException.class)
+        .extracting("errorCode")
+        .isEqualTo(ErrorCode.TRANSFER_REGISTER_FAILED);
+    verify(bigsTransferClient, never()).registerReservedTransfers(any());
+  }
+
+  @Test
+  @DisplayName("복수이체 양식은 송금 중(TRANSFERRING) 미송금 결제만, 최대 10건")
+  void buildManualTransferItems_guards() {
+    assertThatThrownBy(
+            () ->
+                transferService.buildManualTransferItems(
+                    List.of(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 10L, 11L)))
+        .isInstanceOf(CustomException.class)
+        .extracting("errorCode")
+        .isEqualTo(ErrorCode.INVALID_INPUT);
+
+    when(paymentRepository.findAllById(List.of(1L))).thenReturn(List.of(payment));
+    when(payment.getStatus()).thenReturn(Payment.PaymentStatus.COMPLETED);
+    when(contract.getStatus()).thenReturn(Contract.ContractStatus.SCHEDULED);
+    assertThatThrownBy(() -> transferService.buildManualTransferItems(List.of(1L)))
+        .isInstanceOf(CustomException.class)
+        .extracting("errorCode")
+        .isEqualTo(ErrorCode.PAYMENT_NOT_TRANSFERABLE);
+
+    when(contract.getStatus()).thenReturn(Contract.ContractStatus.TRANSFERRING);
+    when(contract.getLandlordBankName()).thenReturn("신한은행");
+    when(contract.getLandlordAccountNumber()).thenReturn("enc");
+    when(encryptionService.decrypt("enc")).thenReturn("110-1234-56789");
+    when(contract.getRentAmount()).thenReturn(new BigDecimal("500000"));
+    when(contract.getManagementFee()).thenReturn(new BigDecimal("50000"));
+    when(payment.getBaseAmount()).thenReturn(new BigDecimal("550000"));
+    when(contract.getLandlordDepositorName()).thenReturn("홍길동");
+
+    var items = transferService.buildManualTransferItems(List.of(1L, 1L));
+    assertThat(items).hasSize(1);
+    assertThat(items.get(0).getBankCode()).isEqualTo("088");
+    assertThat(items.get(0).getAccountNumber()).isEqualTo("110123456789");
+    assertThat(items.get(0).getAccountHolder()).isEqualTo("홍길동");
+    assertThat(items.get(0).getAmount()).isEqualByComparingTo("550000");
+    assertThat(items.get(0).getClientNote()).isEqualTo(ORDER_ID);
   }
 
   @Test

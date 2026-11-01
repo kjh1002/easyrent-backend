@@ -174,6 +174,15 @@ public class Contract extends BaseTimeEntity {
   @Column(length = 2048, name = "business_file_url")
   private String businessFileUrl;
 
+  @Column(nullable = false, name = "lease_verified")
+  private boolean leaseVerified = false;
+
+  @Column(nullable = false, name = "business_verified")
+  private boolean businessVerified = false;
+
+  @Column(nullable = false, name = "extension_verified")
+  private boolean extensionVerified = false;
+
   @Column(name = "cancelled_at")
   private LocalDateTime cancelledAt;
 

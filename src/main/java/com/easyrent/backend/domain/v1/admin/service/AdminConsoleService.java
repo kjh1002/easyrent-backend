@@ -122,7 +122,7 @@ public class AdminConsoleService {
    * @return {url, available, expiresInSeconds} — 파일 미연결/발급 실패 시 available=false
    */
   @Transactional
-  public Map<String, Object> getContractFileUrl(String figmaContractId) {
+  public Map<String, Object> getContractFileUrl(String figmaContractId, String type) {
     Long contractId = parseFigmaId(figmaContractId);
     Contract contract =
         contractRepository
@@ -130,9 +130,14 @@ public class AdminConsoleService {
             .orElseThrow(() -> new CustomException(ErrorCode.RESOURCE_NOT_FOUND));
 
     // 미리보기 URL 은 단기(5분) 만료 — PII 보호. 영구/장기 URL 노출 금지.
-    String url =
-        ociUtil.createContractReadUrl(
-            contract.getContractFileUrl(), CONTRACT_FILE_URL_EXPIRY_SECONDS);
+    String fileUrl =
+        switch (type) {
+          case "lease" -> contract.getContractFileUrl();
+          case "business" -> contract.getBusinessFileUrl();
+          case "extension" -> contract.getExtensionFileUrl();
+          default -> throw new CustomException(ErrorCode.INVALID_INPUT);
+        };
+    String url = ociUtil.createContractReadUrl(fileUrl, CONTRACT_FILE_URL_EXPIRY_SECONDS);
 
     // 열람 감사 로그 — 누가/언제/어떤 계약서를 열람했는지 추적.
     adminLogService.log(
@@ -140,7 +145,7 @@ public class AdminConsoleService {
         "CONTRACT",
         contractId,
         "계약서 파일 열람: " + contract.getPropertyAddress(),
-        Map.of("contractId", contractId));
+        Map.of("contractId", contractId, "fileType", type));
 
     Map<String, Object> result = new HashMap<>();
     result.put("url", url);
