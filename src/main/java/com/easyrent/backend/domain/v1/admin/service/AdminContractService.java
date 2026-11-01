@@ -130,6 +130,10 @@ public class AdminContractService {
         contractRepository
             .findByIdAndDeletedFalse(contractId)
             .orElseThrow(() -> new CustomException(ErrorCode.CONTRACT_NOT_FOUND));
+    if (contract.getStatus() == ContractStatus.SCHEDULED
+        || contract.getStatus() == ContractStatus.TRANSFERRING) {
+      throw new CustomException(ErrorCode.CONTRACT_DELETE_PAYMENT_IN_PROGRESS);
+    }
 
     LocalDateTime now = LocalDateTime.now();
     contract.setStatus(ContractStatus.CANCELLED);

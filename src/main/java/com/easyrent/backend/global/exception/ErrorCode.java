@@ -66,6 +66,10 @@ public enum ErrorCode {
       HttpStatus.BAD_REQUEST,
       "CONTRACT_PAYOUT_LOCKED",
       "결제가 진행 중인 계약은 임대인 정보와 금액을 수정할 수 없습니다. 송금 완료 후 다시 시도해주세요."),
+  CONTRACT_DELETE_PAYMENT_IN_PROGRESS(
+      HttpStatus.BAD_REQUEST,
+      "CONTRACT_DELETE_PAYMENT_IN_PROGRESS",
+      "결제가 진행 중인 계약은 삭제할 수 없습니다. 거래 내역에서 결제를 먼저 취소해주세요."),
   PENDING_PAYMENT_EXISTS(
       HttpStatus.BAD_REQUEST, "PENDING_PAYMENT_EXISTS", "처리 중인 결제가 있어 계약을 해지할 수 없습니다."),
   CONTRACT_NOT_DELETABLE(

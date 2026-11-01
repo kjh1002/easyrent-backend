@@ -52,6 +52,7 @@ public class AdminConsoleService {
   @Transactional(readOnly = true)
   public List<AdminConsoleContractResponse> listContracts() {
     return contractRepository.findAll().stream()
+        .filter(c -> !Boolean.TRUE.equals(c.getDeleted()))
         .map(
             c ->
                 AdminConsoleContractResponse.from(c, adminContractService.maskedLandlordAccount(c)))

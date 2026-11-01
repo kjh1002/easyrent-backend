@@ -107,6 +107,9 @@ public class AdminLog extends BaseTimeEntity {
     public static final String CONTRACT = "CONTRACT";
     public static final String LANDLORD_ACCOUNT = "LANDLORD_ACCOUNT";
     public static final String TENANT_INFO = "TENANT_INFO";
+    public static final String MEMBER_EXPORT = "MEMBER_EXPORT";
+    public static final String CONTRACT_EXPORT = "CONTRACT_EXPORT";
+    public static final String TRANSACTION_EXPORT = "TRANSACTION_EXPORT";
 
     private PiiTargetType() {}
   }
