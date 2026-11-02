@@ -75,7 +75,7 @@ public interface ContractRepository extends JpaRepository<Contract, Long> {
   long countByCreatedAtMonth(@Param("year") int year, @Param("month") int month);
 
   /**
-   * 다음 결제일이 특정 날짜인 SCHEDULED 계약 조회 (PaymentNotificationScheduler용).
+   * 다음 결제일이 특정 날짜인 특정 상태 계약 조회 (PaymentReminderScheduler용).
    *
    * <p>JOIN FETCH로 user를 한 번에 로드하여 N+1을 방지한다. 날짜 필터링도 DB에서 수행해 앱 메모리로 끌어올리지 않는다.
    *

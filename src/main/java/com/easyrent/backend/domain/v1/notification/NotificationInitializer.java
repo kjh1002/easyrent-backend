@@ -70,9 +70,6 @@ public class NotificationInitializer {
    * <p>변수 스키마는 호출부가 채워주는 키와 일치해야 한다.
    *
    * <ul>
-   *   <li>PAYMENT_3DAYS_BEFORE / PAYMENT_1DAY_BEFORE — {@link
-   *       com.easyrent.backend.domain.v1.notification.scheduler.PaymentNotificationScheduler}
-   *       address / amount / paymentDate 전달
    *   <li>COUPON_EXPIRE_1DAY — {@link
    *       com.easyrent.backend.domain.v1.notification.scheduler.CouponNotificationScheduler}
    *       couponName / expireDate 전달
@@ -82,43 +79,6 @@ public class NotificationInitializer {
    */
   private List<NotificationTemplate> canonicalSeeds() {
     return List.of(
-        NotificationTemplate.builder()
-            .templateCode("PAYMENT_3DAYS_BEFORE")
-            .templateName("월세 결제 3일 전 알림")
-            .notificationType(NotificationType.PAYMENT_UPCOMING)
-            .title("월세 결제일이 3일 남았어요")
-            .message("{address} {amount}원 결제일이 {paymentDate} 입니다. 미리 카드를 확인해주세요.")
-            .availableVariables(
-                "{\"address\": \"주소\", \"amount\": \"결제 금액\", \"paymentDate\": \"결제일\"}")
-            .isActive(true)
-            .description("결제일 3일 전에 발송")
-            .scheduleCron("0 0 9 * * *")
-            .build(),
-        NotificationTemplate.builder()
-            .templateCode("PAYMENT_1DAY_BEFORE")
-            .templateName("월세 결제 1일 전 알림")
-            .notificationType(NotificationType.PAYMENT_UPCOMING)
-            .title("내일이 월세 결제일이에요")
-            .message("{address} {amount}원이 내일({paymentDate}) 결제됩니다. 카드 잔액을 확인해주세요.")
-            .availableVariables(
-                "{\"address\": \"주소\", \"amount\": \"결제 금액\", \"paymentDate\": \"결제일\"}")
-            .isActive(true)
-            .description("결제일 1일 전에 발송 (매일 오전 9시)")
-            .scheduleCron("0 0 9 * * *")
-            .build(),
-        NotificationTemplate.builder()
-            .templateCode("PAYMENT_3DAYS_BEFORE_ONE_TIME")
-            .templateName("일회성 결제 3일 전 확인 알림")
-            .notificationType(NotificationType.PAYMENT_UPCOMING)
-            .title("월세 납부일이 다가와요")
-            .message(
-                "{address} 월세 납부일이 {paymentDate} 입니다. 작성하신 송금 정보(임대인 계좌·금액 {amount}원)를 다시 한 번 확인해주세요.")
-            .availableVariables(
-                "{\"address\": \"주소\", \"amount\": \"결제 금액\", \"paymentDate\": \"결제일\"}")
-            .isActive(true)
-            .description("일회성 결제 계약 3일 전 — 자동이체가 아니므로 사용자가 직접 송금 정보를 확인하도록 안내")
-            .scheduleCron("0 0 9 * * *")
-            .build(),
         NotificationTemplate.builder()
             .templateCode("COUPON_EXPIRE_1DAY")
             .templateName("쿠폰 만료 1일 전 알림")

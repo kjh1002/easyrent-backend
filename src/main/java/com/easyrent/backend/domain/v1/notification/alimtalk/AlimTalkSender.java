@@ -56,6 +56,9 @@ public class AlimTalkSender {
   @Value("${solapi.alimtalk.template.remind-due:}")
   private String tplRemindDue;
 
+  @Value("${solapi.alimtalk.template.due-paid:}")
+  private String tplDuePaid;
+
   @Value("${solapi.alimtalk.template.payment-complete:}")
   private String tplPaymentComplete;
 
@@ -78,6 +81,7 @@ public class AlimTalkSender {
     templateIds.put(AlimTalkType.PAYMENT_REMIND_D3, tplRemindD3);
     templateIds.put(AlimTalkType.PAYMENT_REMIND_RECOMMENDED, tplRemindRecommended);
     templateIds.put(AlimTalkType.PAYMENT_REMIND_DUE, tplRemindDue);
+    templateIds.put(AlimTalkType.PAYMENT_DUE_PAID, tplDuePaid);
     templateIds.put(AlimTalkType.PAYMENT_COMPLETE, tplPaymentComplete);
     templateIds.put(AlimTalkType.PAYMENT_FAIL, tplPaymentFail);
     templateIds.put(AlimTalkType.TRANSFER_COMPLETE, tplTransferComplete);

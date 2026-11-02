@@ -19,7 +19,7 @@ import org.springframework.util.StringUtils;
  *
  * <p><b>트랜잭션 커밋 이후 비동기</b>로 발송한다 — 알림톡 네트워크 지연이 거래 트랜잭션을 늘리지 않고, 롤백 시 발송이 누출되지 않는다.
  *
- * <p>수신 휴대폰이 없는 사용자(재가입 직후 등)는 발송을 건너뛴다. A1·A2·B1·B2 는 사용자 알림 설정을 따르고, A3(납부일 당일)·C1·D1·D2·E1 은
+ * <p>수신 휴대폰이 없는 사용자(재가입 직후 등)는 발송을 건너뛴다. A1·A2·B1·B2 는 사용자 알림 설정을 따르고, A3·A4(납부일 당일)·C1·D1·D2·E1 은
  * 거래·보안 필수 안내로 설정과 무관하게 발송한다.
  */
 @Slf4j
@@ -63,6 +63,16 @@ public class AlimTalkService {
     vars.put("#{납부일}", date(contract.getNextPaymentDate()));
 
     enqueue(user, AlimTalkType.PAYMENT_REMIND_DUE, vars);
+  }
+
+  /** A4. 납부일 당일 송금 예정 안내 (결제 완료 + 납부일 당일). 필수 안내 — 알림 설정과 무관하게 발송. */
+  public void sendDuePaid(Contract contract) {
+    User user = contract.getUser();
+    Map<String, String> vars = new LinkedHashMap<>();
+    vars.put("#{고객명}", nvl(user.getName()));
+    vars.put("#{납부일}", date(contract.getNextPaymentDate()));
+
+    enqueue(user, AlimTalkType.PAYMENT_DUE_PAID, vars);
   }
 
   /** B1. 결제 완료. */

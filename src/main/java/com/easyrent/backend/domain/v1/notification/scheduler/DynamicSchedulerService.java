@@ -25,7 +25,6 @@ public class DynamicSchedulerService {
 
   private final TaskScheduler taskScheduler;
   private final NotificationTemplateRepository templateRepository;
-  private final PaymentNotificationScheduler paymentScheduler;
   private final CouponNotificationScheduler couponScheduler;
 
   /** 현재 실행 중인 스케줄 작업들 (템플릿 코드 -> ScheduledFuture) */
@@ -124,8 +123,6 @@ public class DynamicSchedulerService {
    */
   private Runnable getTaskForTemplate(String templateCode) {
     return switch (templateCode) {
-      case "PAYMENT_3DAYS_BEFORE" -> paymentScheduler::sendPayment3DaysNotification;
-      case "PAYMENT_1DAY_BEFORE" -> paymentScheduler::sendPayment1DayNotification;
       case "COUPON_EXPIRE_1DAY" -> couponScheduler::sendCouponExpireNotification;
       default -> null;
     };
