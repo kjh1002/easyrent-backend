@@ -1,6 +1,9 @@
 package com.easyrent.backend.domain.v1.admin.controller;
 
 import com.easyrent.backend.domain.v1.admin.dto.BroadcastNotificationRequest;
+import com.easyrent.backend.domain.v1.admin.dto.MarketingSmsRequest;
+import com.easyrent.backend.domain.v1.admin.dto.MarketingSmsResponse;
+import com.easyrent.backend.domain.v1.admin.service.AdminMarketingSmsService;
 import com.easyrent.backend.domain.v1.admin.service.AdminNotificationService;
 import com.easyrent.backend.global.common.MessageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -22,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminNotificationController {
 
   private final AdminNotificationService adminNotificationService;
+  private final AdminMarketingSmsService adminMarketingSmsService;
 
   /**
    * 알림 일괄 전송
@@ -38,5 +42,21 @@ public class AdminNotificationController {
     adminNotificationService.broadcastNotification(request);
 
     return ResponseEntity.ok(MessageResponse.builder().message("알림이 성공적으로 전송되었습니다").build());
+  }
+
+  /**
+   * 광고 문자(LMS) 일괄 발송. 광고성 수신 동의자에게만 보내며, "(광고)" 표기와 무료 수신거부 번호는 서버가 붙인다.
+   *
+   * @param request 발송 요청
+   * @return 발송 요청 대상 수
+   */
+  @PostMapping("/marketing-sms")
+  @PreAuthorize("hasRole('ADMIN')")
+  @Operation(
+      summary = "광고 문자 발송",
+      description = "광고성 수신 동의자에게 LMS 를 비동기로 발송합니다. 21시~익일 8시에는 거부됩니다.")
+  public ResponseEntity<MarketingSmsResponse> sendMarketingSms(
+      @Valid @RequestBody MarketingSmsRequest request) {
+    return ResponseEntity.ok(adminMarketingSmsService.send(request));
   }
 }

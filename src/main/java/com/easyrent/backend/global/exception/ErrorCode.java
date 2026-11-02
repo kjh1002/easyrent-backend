@@ -60,6 +60,14 @@ public enum ErrorCode {
       "CONTRACT_REJECT_PAYMENT_IN_PROGRESS",
       "결제가 진행된 계약은 검수 반려로 취소할 수 없습니다. 결제 취소 또는 계약 강제 해지를 이용하세요."),
   INVALID_INPUT(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "요청 값이 올바르지 않습니다."),
+  MARKETING_SMS_QUIET_HOURS(
+      HttpStatus.BAD_REQUEST,
+      "MARKETING_SMS_QUIET_HOURS",
+      "오후 9시부터 다음 날 오전 8시까지는 광고 문자를 보낼 수 없습니다."),
+  MARKETING_SMS_NOT_CONFIGURED(
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      "MARKETING_SMS_NOT_CONFIGURED",
+      "광고 문자 발신번호 또는 무료 수신거부 번호가 설정되지 않았습니다."),
   CANNOT_MODIFY_EXPIRED_CONTRACT(
       HttpStatus.BAD_REQUEST, "CANNOT_MODIFY_EXPIRED_CONTRACT", "만료된 계약은 수정할 수 없습니다."),
   CONTRACT_PAYOUT_LOCKED(
