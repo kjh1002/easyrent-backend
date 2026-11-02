@@ -29,7 +29,6 @@
 ## B. Backend 파일 시크릿 (base64로 Secrets → 배포 시 파일로 복원)
 | ENV(base64) | 복원 경로 | 신규? |
 |-----|------|------|
-| `FIREBASE_SA_JSON_B64` | `src/main/resources/firebase-service-account.json` | 🆕 새 FCM 프로젝트 권장 |
 | `OCI_PRIVATE_KEY_PEM_B64` | `src/main/resources/oci/private-key.pem` | 🆕 새 계정 API 키 |
 
 ## C. Frontend 빌드 시크릿 (Frontend 레포 Actions Secrets, VITE_*)

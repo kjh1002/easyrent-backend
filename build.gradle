@@ -79,8 +79,6 @@ dependencies {
     // Solapi SMS
     implementation 'com.solapi:sdk:1.0.3'
 
-    // Firebase Admin SDK
-    implementation 'com.google.firebase:firebase-admin:9.2.0'
 
     // Bucket4j - Gemini API 호출 레이트리미터 (RPM + TPM 듀얼 버킷)
     implementation 'com.bucket4j:bucket4j-core:8.10.1'

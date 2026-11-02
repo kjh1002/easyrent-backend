@@ -31,7 +31,7 @@ public class CouponNotificationScheduler {
    * 쿠폰 만료 1일 전 알림.
    *
    * <p>해당 쿠폰을 실제로 발급받은(UserCoupon ISSUED) 사용자에게만 전송한다. JOIN FETCH로 user/coupon을 한 번의 쿼리로 로드하여 N+1을
-   * 방지하고, 모든 알림을 배치로 모아 단일 트랜잭션 + 단일 FCM sendEach 호출로 처리한다.
+   * 방지하고, 모든 알림을 배치로 모아 단일 트랜잭션으로 저장한다.
    */
   public void sendCouponExpireNotification() {
     LocalDateTime tomorrow = LocalDateTime.now().plusDays(1);

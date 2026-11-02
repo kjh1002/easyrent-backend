@@ -26,10 +26,9 @@ jobs:
       - name: Prepare file secrets (노드 전송용 — jar 에 넣지 않음)
         run: |
           mkdir -p secrets
-          echo "${{ secrets.FIREBASE_SA_JSON_B64 }}" | base64 -d > secrets/firebase-service-account.json
           echo "${{ secrets.OCI_PRIVATE_KEY_PEM_B64 }}" | base64 -d > secrets/oci-private-key.pem
           chmod 600 secrets/*
-          for f in secrets/firebase-service-account.json secrets/oci-private-key.pem; do
+          for f in secrets/oci-private-key.pem; do
             if [ ! -s "$f" ]; then echo "비밀키 파일이 비어 있습니다: $f" >&2; exit 1; fi
           done
 
@@ -187,7 +186,7 @@ jobs:
             ssh $NODE "mkdir -p ~/easyrent-spring/logs ~/easyrent-spring/layers ~/easyrent-spring/secrets && chmod 700 ~/easyrent-spring/secrets"
 
             # 0) 비밀키 — jar 이 아니라 노드 파일로 두고 컨테이너에 read-only 마운트한다.
-            scp secrets/firebase-service-account.json secrets/oci-private-key.pem $NODE:~/easyrent-spring/secrets/
+            scp secrets/oci-private-key.pem $NODE:~/easyrent-spring/secrets/
             ssh $NODE "chmod 600 ~/easyrent-spring/secrets/*"
 
             # 1) 라이브러리 레이어 — 지문이 다를 때만 전송한다(의존성이 안 바뀐 평소 배포에선 생략).
@@ -286,5 +285,5 @@ jobs:
         if: always()
         run: |
           rm -rf ~/.ssh/*.key ~/.ssh/known_hosts spring.env secrets
-          # 추출된 레이어/아카이브에도 번들된 시크릿(firebase json, oci pem)이 들어있다.
+          # 추출된 레이어/아카이브에도 번들된 시크릿(oci pem)이 들어있다.
           rm -rf layers app.jar deps.tar app-layer.tgz

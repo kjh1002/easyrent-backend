@@ -1,13 +1,11 @@
 package com.easyrent.backend.domain.v1.user.repository;
 
 import com.easyrent.backend.domain.v1.user.entity.User;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -78,16 +76,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
       "SELECT COUNT(u) FROM User u WHERE u.deleted = false AND "
           + "YEAR(u.createdAt) = :year AND MONTH(u.createdAt) = :month")
   long countByCreatedAtMonth(@Param("year") int year, @Param("month") int month);
-
-  /**
-   * FCM 무효 토큰 일괄 정리. UNREGISTERED/INVALID_ARGUMENT 응답을 받은 사용자의 device_token을 NULL로 세팅한다.
-   *
-   * @param ids 정리할 사용자 ID 컬렉션
-   * @return 영향받은 행 수
-   */
-  @Modifying(clearAutomatically = true)
-  @Query("UPDATE User u SET u.deviceToken = NULL WHERE u.id IN :ids")
-  int clearDeviceTokens(@Param("ids") Collection<Long> ids);
 
   /**
    * 휴면 전환 대상: 활성 사용자 중 lastLoginAt 이 threshold 이전(=오래 미접속). null lastLoginAt 은 createdAt 으로 대체해 비교

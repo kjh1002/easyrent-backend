@@ -69,7 +69,7 @@ public class NotificationController {
     return ResponseEntity.ok(response);
   }
 
-  @Operation(summary = "테스트 알림 전송", description = "즉시 알림 생성 및 FCM 푸시 전송 (테스트용)")
+  @Operation(summary = "테스트 알림 전송", description = "즉시 알림함 알림 생성 (테스트용)")
   @ApiResponse(responseCode = "200", description = "성공")
   @PostMapping("/test/send")
   public ResponseEntity<MessageResponse> sendTestNotification(

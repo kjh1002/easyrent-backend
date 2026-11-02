@@ -8,35 +8,18 @@ import com.easyrent.backend.domain.v1.payment.entity.Payment;
 import com.easyrent.backend.domain.v1.user.entity.User;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.hibernate.Hibernate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/**
- * 알림 생성 및 FCM 푸시 전송 서비스.
- *
- * <p>DB 저장은 트랜잭션 안에서 동기로, FCM 푸시는 트랜잭션 커밋 이후 비동기로 분리. 이렇게 하면:
- *
- * <ul>
- *   <li>FCM 네트워크 지연이 DB 트랜잭션 보유 시간을 늘리지 않음
- *   <li>스케줄러/요청 스레드가 FCM 응답을 기다리지 않고 즉시 반환
- *   <li>트랜잭션 롤백 시 FCM이 발사되지 않아 "DB는 실패했는데 푸시는 갔다"는 불일치를 방지
- * </ul>
- *
- * <p>다수 수신자에게 한 번에 보낼 때는 createAndSendBatchNotifications를 사용하면 단일 트랜잭션 + 단일 FCM sendEach 배치 호출로
- * 처리되어 처리 시간이 대폭 단축된다.
- */
+/** 앱 내 알림함 알림 생성 서비스. (FCM 푸시는 제거 — 외부 발송은 알림톡·문자로 한다) */
 @Service
 @RequiredArgsConstructor
 public class NotificationService {
 
   private final NotificationRepository notificationRepository;
-  private final NotificationAsyncSender notificationAsyncSender;
 
   /**
-   * 알림 생성 및 FCM 푸시 전송 (단건)
+   * 알림 생성 (단건)
    *
    * @param user 수신 사용자
    * @param type 알림 타입
@@ -54,45 +37,19 @@ public class NotificationService {
       String message,
       Long relatedId,
       String relatedType) {
-    // FCM 푸시는 커밋 후 비동기 스레드에서 user 의 deviceToken·알림설정 필드에 접근한다. user 가 lazy 프록시면
-    // 세션이 닫힌 뒤 LazyInitializationException 이 나므로 트랜잭션 안에서 미리 초기화한다.
-    Hibernate.initialize(user);
-
-    Notification notification =
-        notificationRepository.save(
-            Notification.builder()
-                .user(user)
-                .notificationType(type)
-                .title(title)
-                .message(message)
-                .relatedId(relatedId)
-                .relatedType(relatedType)
-                .build());
-
-    // 트랜잭션 커밋 이후에만 FCM 발사 — 롤백 시 푸시 누출 방지
-    if (TransactionSynchronizationManager.isSynchronizationActive()) {
-      TransactionSynchronizationManager.registerSynchronization(
-          new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-              notificationAsyncSender.sendPushAsync(user, notification);
-            }
-          });
-    } else {
-      // 트랜잭션 컨텍스트가 없는 경우 (테스트 등) 즉시 비동기 전송
-      notificationAsyncSender.sendPushAsync(user, notification);
-    }
-
-    return notification;
+    return notificationRepository.save(
+        Notification.builder()
+            .user(user)
+            .notificationType(type)
+            .title(title)
+            .message(message)
+            .relatedId(relatedId)
+            .relatedType(relatedType)
+            .build());
   }
 
   /**
-   * 배치 알림 생성 및 FCM 푸시 전송.
-   *
-   * <p>모든 Notification을 동일 트랜잭션에서 saveAll로 INSERT하고, 커밋 이후 단일 sendEach 배치로 FCM에 푸시한다.
-   *
-   * <p>호출자(스케줄러 등)는 사전에 알림 설정/토큰 유무를 신경 쓰지 않아도 된다 — FCM 단계에서 다시 필터링된다. 다만 호출자가
-   * notificationCouponExpire 같은 도메인 토글로 미리 거를 수 있다면 DB INSERT도 절약되므로 가급적 선거름을 권장한다.
+   * 배치 알림 생성. 모든 Notification을 동일 트랜잭션에서 saveAll로 INSERT한다.
    *
    * @param requests 발송 요청 목록
    * @return 저장된 Notification 목록 (빈 리스트 가능)
@@ -118,21 +75,7 @@ public class NotificationService {
                         .build())
             .toList();
 
-    List<Notification> saved = notificationRepository.saveAll(entities);
-
-    if (TransactionSynchronizationManager.isSynchronizationActive()) {
-      TransactionSynchronizationManager.registerSynchronization(
-          new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-              notificationAsyncSender.sendBatchPushAsync(saved);
-            }
-          });
-    } else {
-      notificationAsyncSender.sendBatchPushAsync(saved);
-    }
-
-    return saved;
+    return notificationRepository.saveAll(entities);
   }
 
   /**

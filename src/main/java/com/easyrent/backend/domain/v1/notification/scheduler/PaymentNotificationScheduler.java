@@ -36,7 +36,7 @@ import org.springframework.stereotype.Component;
  * <ul>
  *   <li>날짜 필터링은 DB(JPQL)에서 수행 — 모든 ACTIVE 계약을 앱에 끌어올리지 않음
  *   <li>JOIN FETCH로 user를 즉시 로드 — N+1 제거
- *   <li>모든 알림을 배치로 모아 단일 트랜잭션 + 단일 FCM sendEach 호출로 처리
+ *   <li>모든 알림을 배치로 모아 단일 트랜잭션으로 저장
  *   <li>PaymentType 분기는 dispatch 루프 안에서 templateChooser 함수로 처리 — DB 쿼리는 한 번만
  * </ul>
  */
