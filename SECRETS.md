@@ -16,7 +16,8 @@
 | `ENCRYPTION_SALT` | 암호화 salt(32 hex) | 🆕 새로 |
 | `GEMINI_API_KEY` | Google Gemini API 키 | 전용 키 사용 중 |
 | `SOLAPI_API_KEY` / `SOLAPI_API_SECRET` / `SOLAPI_SENDER_NUMBER` | SMS(솔라피) | ♻️ 재사용 가능(발신번호 동일 시) |
-| `SOLAPI_ALIMTALK_ENABLED` / `SOLAPI_ALIMTALK_PF_ID` / `SOLAPI_ALIMTALK_TPL_*` | 카카오 알림톡(솔라피) — pf-id·템플릿 8종(REMIND_D3/D1/DUE, PAYMENT_COMPLETE/FAIL/CANCELLED, TRANSFER_COMPLETE, LANDLORD_ACCOUNT) | 🆕 easyrent 카카오 채널 별도 발급(미설정 시 발송 안 함) |
+| `SOLAPI_MARKETING_SENDER_NUMBER` / `SOLAPI_MARKETING_OPT_OUT_NUMBER` | 광고 문자(솔라피) — 광고 발신번호·080 무료수신거부 번호 | 🆕 새로 (미설정 시 광고 문자 API 500) |
+| `SOLAPI_ALIMTALK_ENABLED` / `SOLAPI_ALIMTALK_PF_ID` / `SOLAPI_ALIMTALK_TPL_*` | 카카오 알림톡(솔라피) — pf-id·템플릿 9종(REMIND_D3/D1/DUE, DUE_PAID, PAYMENT_COMPLETE/FAIL/CANCELLED, TRANSFER_COMPLETE, LANDLORD_ACCOUNT) | 🆕 easyrent 카카오 채널 별도 발급(미설정 시 발송 안 함) |
 | `APICK_API_KEY` | Apick(계좌실명조회 등) | ♻️ 재사용 가능 |
 | `IAMPORT_IMP_CODE` / `IAMPORT_API_KEY` / `IAMPORT_API_SECRET` | 포트원(PG) | ❓ easyrent 가맹 별도면 신규 |
 | `DANAL_MERCHANT_ID` / `DANAL_API_SECRET_KEY` | 다날 가맹점 ID + 서버 API 시크릿키 | ❓ 동일 가맹 재사용 or 신규 |
