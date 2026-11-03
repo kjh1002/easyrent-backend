@@ -50,6 +50,16 @@ public class AdminNotificationController {
    * @param request 발송 요청
    * @return 발송 요청 대상 수
    */
+  @PostMapping("/marketing-sms/preview")
+  @PreAuthorize("hasRole('ADMIN')")
+  @Operation(
+      summary = "광고 문자 발송 미리보기",
+      description = "실제 발송 없이 대상 수와 (광고)·수신거부 문구가 붙은 최종 본문을 돌려줍니다.")
+  public ResponseEntity<MarketingSmsResponse> previewMarketingSms(
+      @Valid @RequestBody MarketingSmsRequest request) {
+    return ResponseEntity.ok(adminMarketingSmsService.preview(request));
+  }
+
   @PostMapping("/marketing-sms")
   @PreAuthorize("hasRole('ADMIN')")
   @Operation(

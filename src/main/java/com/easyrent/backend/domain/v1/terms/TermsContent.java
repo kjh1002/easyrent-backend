@@ -193,8 +193,7 @@ public final class TermsContent {
       회사는 원활한 서비스 제공을 위해 다음과 같이 개인정보 처리 업무를 위탁할 수 있습니다.
 
       - 수탁자: (주)다날 / 위탁업무: 카드결제 처리
-      - 수탁자: 주식회사 누리고(Solapi) / 위탁업무: 본인확인 SMS 발송
-      - 수탁자: Google LLC(Firebase Cloud Messaging) / 위탁업무: 푸시 알림(FCM 등) 발송
+      - 수탁자: 주식회사 누리고(Solapi) / 위탁업무: 본인확인 SMS, 카카오 알림톡, 광고성 정보(문자) 발송
       - 수탁자: Oracle Cloud Infrastructure / 위탁업무: 클라우드 인프라·데이터 저장
       - 수탁자: Google LLC(Gemini API) / 위탁업무: 임대차 계약서 등 문서 분석 보조
 

@@ -29,6 +29,14 @@ public class AdminMarketingSmsService {
   private final MarketingSmsSender marketingSmsSender;
   private final AdminLogService adminLogService;
 
+  public MarketingSmsResponse preview(MarketingSmsRequest request) {
+    if (!marketingSmsSender.isConfigured()) {
+      throw new CustomException(ErrorCode.MARKETING_SMS_NOT_CONFIGURED);
+    }
+    return new MarketingSmsResponse(
+        targetPhones(request).size(), marketingSmsSender.buildText(request.getMessage()));
+  }
+
   public MarketingSmsResponse send(MarketingSmsRequest request) {
     if (isQuietHours(LocalTime.now(KST))) {
       throw new CustomException(ErrorCode.MARKETING_SMS_QUIET_HOURS);
@@ -37,11 +45,7 @@ public class AdminMarketingSmsService {
       throw new CustomException(ErrorCode.MARKETING_SMS_NOT_CONFIGURED);
     }
 
-    List<Long> ids = request.getTargetUserIds();
-    List<String> phones =
-        ids == null
-            ? userRepository.findMarketingSmsPhones()
-            : ids.isEmpty() ? List.of() : userRepository.findMarketingSmsPhonesByIdIn(ids);
+    List<String> phones = targetPhones(request);
     String text = marketingSmsSender.buildText(request.getMessage());
 
     // 광고 전송 이력 — 언제 무엇을 몇 명에게 보냈는지 (수신번호는 남기지 않음).
@@ -55,7 +59,18 @@ public class AdminMarketingSmsService {
     if (!phones.isEmpty()) {
       marketingSmsSender.sendAll(phones, request.getSubject(), text);
     }
-    return new MarketingSmsResponse(phones.size());
+    return new MarketingSmsResponse(phones.size(), text);
+  }
+
+  private List<String> targetPhones(MarketingSmsRequest request) {
+    List<String> codes = request.getTargetMemberCodes();
+    boolean hasCodes = codes != null && !codes.isEmpty();
+    if (request.isSendToAll() == hasCodes) {
+      throw new CustomException(ErrorCode.INVALID_INPUT);
+    }
+    return request.isSendToAll()
+        ? userRepository.findMarketingSmsPhones()
+        : userRepository.findMarketingSmsPhonesByMemberCodeIn(codes);
   }
 
   static boolean isQuietHours(LocalTime t) {

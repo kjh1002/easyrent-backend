@@ -35,6 +35,7 @@ public class AdminConsoleMemberResponse {
   private String birthDate; // "1990년 3월 22일"
   private String loginType; // email | naver | kakao
   private String withdrawalDate; // "yyyy-MM-dd HH:mm:ss"
+  private boolean marketingAgreed;
 
   public static AdminConsoleMemberResponse from(User u) {
     return AdminConsoleMemberResponse.builder()
@@ -47,6 +48,7 @@ public class AdminConsoleMemberResponse {
         .birthDate(formatBirth(u.getBirthDate()))
         .loginType(u.getProvider() != null ? u.getProvider().toLowerCase() : null)
         .withdrawalDate(formatDateTime(u.getDeletedAt()))
+        .marketingAgreed(Boolean.TRUE.equals(u.getNotificationMarketing()))
         .build();
   }
 

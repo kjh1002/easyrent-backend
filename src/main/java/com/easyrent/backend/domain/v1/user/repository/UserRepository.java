@@ -115,10 +115,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
           + "AND u.notificationMarketing = true AND u.phone IS NOT NULL AND u.phone <> ''")
   List<String> findMarketingSmsPhones();
 
-  /** {@link #findMarketingSmsPhones()} 와 같은 조건에 대상 회원 ID 를 추가로 제한. */
+  /** {@link #findMarketingSmsPhones()} 와 같은 조건에 대상 회원 코드를 추가로 제한. */
   @Query(
-      "SELECT DISTINCT u.phone FROM User u WHERE u.id IN :ids AND u.deleted = false "
+      "SELECT DISTINCT u.phone FROM User u WHERE u.memberCode IN :codes AND u.deleted = false "
           + "AND u.status = com.easyrent.backend.domain.v1.user.entity.UserStatus.ACTIVE "
           + "AND u.notificationMarketing = true AND u.phone IS NOT NULL AND u.phone <> ''")
-  List<String> findMarketingSmsPhonesByIdIn(@Param("ids") java.util.Collection<Long> ids);
+  List<String> findMarketingSmsPhonesByMemberCodeIn(
+      @Param("codes") java.util.Collection<String> codes);
 }

@@ -19,6 +19,9 @@ public class MarketingSmsRequest {
   @Size(max = 950, message = "본문은 950자 이하여야 합니다")
   private String message;
 
-  /** 대상 사용자 ID 목록 (null 이면 광고성 수신 동의자 전체). 동의하지 않은 사용자는 목록에 있어도 제외된다. */
-  private List<Long> targetUserIds;
+  /** true 면 광고성 수신 동의자 전체에게 보낸다. 실수로 전원 발송되지 않도록 명시해야만 전체 발송한다. */
+  private boolean sendToAll;
+
+  /** 대상 회원 코드 목록 (sendToAll=false 일 때 필수). 동의하지 않은 회원은 목록에 있어도 제외된다. */
+  private List<String> targetMemberCodes;
 }
