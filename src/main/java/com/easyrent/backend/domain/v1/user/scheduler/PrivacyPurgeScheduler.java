@@ -1,6 +1,7 @@
 package com.easyrent.backend.domain.v1.user.scheduler;
 
 import com.easyrent.backend.domain.v1.user.service.PrivacyPurgeService;
+import com.easyrent.backend.global.scheduling.ClusterJobLock;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,6 +35,8 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "privacy.purge.enabled", havingValue = "true", matchIfMissing = true)
 public class PrivacyPurgeScheduler {
 
+  private final ClusterJobLock clusterJobLock;
+
   /** WithdrawalService.RECOVERY_DAYS 와 동일하게 유지. */
   private static final int RECOVERY_DAYS = 30;
 
@@ -50,6 +53,9 @@ public class PrivacyPurgeScheduler {
 
   @Scheduled(cron = "${privacy.purge.cron:0 30 4 * * *}")
   public void purgeDaily() {
+    if (!clusterJobLock.acquire("privacy-purge")) {
+      return;
+    }
     log.info("[PrivacyPurgeScheduler] 시작");
 
     int backfilled = backfillPhoneHmac();

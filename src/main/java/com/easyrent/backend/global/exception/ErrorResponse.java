@@ -1,5 +1,6 @@
 package com.easyrent.backend.global.exception;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import lombok.Builder;
@@ -12,7 +13,10 @@ public class ErrorResponse {
 
   private final String error;
   private final String message;
+
+  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss.SSSXXX", timezone = "Asia/Seoul")
   private final Instant timestamp;
+
   private final Integer retryAfter;
   private final Object blockReasons;
   private final Object expected;

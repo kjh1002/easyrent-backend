@@ -4,6 +4,7 @@ import com.easyrent.backend.domain.v1.contract.entity.Contract;
 import com.easyrent.backend.domain.v1.contract.repository.ContractRepository;
 import com.easyrent.backend.domain.v1.user.entity.BankAccount;
 import com.easyrent.backend.domain.v1.user.repository.BankAccountRepository;
+import com.easyrent.backend.global.scheduling.ClusterJobLock;
 import com.easyrent.backend.global.service.EncryptionService;
 import java.util.List;
 import java.util.function.BiFunction;
@@ -44,16 +45,19 @@ public class KeyRotationBatch {
   private final ContractRepository contractRepository;
   private final EncryptionService encryptionService;
   private final TransactionTemplate transactionTemplate;
+  private final ClusterJobLock clusterJobLock;
 
   public KeyRotationBatch(
       BankAccountRepository bankAccountRepository,
       ContractRepository contractRepository,
       EncryptionService encryptionService,
-      PlatformTransactionManager transactionManager) {
+      PlatformTransactionManager transactionManager,
+      ClusterJobLock clusterJobLock) {
     this.bankAccountRepository = bankAccountRepository;
     this.contractRepository = contractRepository;
     this.encryptionService = encryptionService;
     this.transactionTemplate = new TransactionTemplate(transactionManager);
+    this.clusterJobLock = clusterJobLock;
   }
 
   /** 로테이션 결과 요약. 수동 실행/모니터링용. */
@@ -76,6 +80,9 @@ public class KeyRotationBatch {
   /** 매일 03:30 (기본값). 대상이 없으면 조용히 종료하므로 상시 활성화해도 안전하다. */
   @Scheduled(cron = "${encryption.key-rotation.cron:0 30 3 * * *}")
   public void scheduledRotate() {
+    if (!clusterJobLock.acquire("key-rotation")) {
+      return;
+    }
     rotate();
   }
 

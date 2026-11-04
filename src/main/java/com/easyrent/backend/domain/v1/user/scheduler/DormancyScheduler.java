@@ -1,6 +1,7 @@
 package com.easyrent.backend.domain.v1.user.scheduler;
 
 import com.easyrent.backend.domain.v1.user.service.DormancyService;
+import com.easyrent.backend.global.scheduling.ClusterJobLock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -21,10 +22,15 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class DormancyScheduler {
 
+  private final ClusterJobLock clusterJobLock;
+
   private final DormancyService dormancyService;
 
   @Scheduled(cron = "0 0 4 * * *")
   public void runDaily() {
+    if (!clusterJobLock.acquire("dormancy")) {
+      return;
+    }
     log.info("[DormancyScheduler] 시작");
     int notified = dormancyService.sendDormancyNotices();
     int converted = dormancyService.convertToDormant();

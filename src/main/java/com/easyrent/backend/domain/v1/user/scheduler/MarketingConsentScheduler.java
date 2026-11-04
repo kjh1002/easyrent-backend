@@ -1,6 +1,7 @@
 package com.easyrent.backend.domain.v1.user.scheduler;
 
 import com.easyrent.backend.domain.v1.user.service.MarketingConsentService;
+import com.easyrent.backend.global.scheduling.ClusterJobLock;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -10,10 +11,15 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class MarketingConsentScheduler {
 
+  private final ClusterJobLock clusterJobLock;
+
   private final MarketingConsentService marketingConsentService;
 
   @Scheduled(cron = "0 0 10 * * *")
   public void runDaily() {
+    if (!clusterJobLock.acquire("marketing-consent")) {
+      return;
+    }
     marketingConsentService.sendReconfirmNotices();
   }
 }

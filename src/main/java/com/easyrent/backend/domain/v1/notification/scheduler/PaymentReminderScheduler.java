@@ -4,6 +4,7 @@ import com.easyrent.backend.domain.v1.contract.entity.Contract;
 import com.easyrent.backend.domain.v1.contract.entity.Contract.ContractStatus;
 import com.easyrent.backend.domain.v1.contract.repository.ContractRepository;
 import com.easyrent.backend.domain.v1.notification.alimtalk.AlimTalkService;
+import com.easyrent.backend.global.scheduling.ClusterJobLock;
 import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,6 +34,8 @@ import org.springframework.stereotype.Component;
 @Slf4j
 public class PaymentReminderScheduler {
 
+  private final ClusterJobLock clusterJobLock;
+
   /** A1(D-3) 발송 여부. 미결제 전원 대상이라 발송량·비용이 커 기본 비활성. */
   private static final boolean SEND_D3 = false;
 
@@ -47,6 +50,9 @@ public class PaymentReminderScheduler {
 
   @Scheduled(cron = "0 0 9 * * *")
   public void sendPaymentReminders() {
+    if (!clusterJobLock.acquire("payment-reminder")) {
+      return;
+    }
     LocalDate today = LocalDate.now();
     int dueCount = 0;
     int recommendedCount = 0;

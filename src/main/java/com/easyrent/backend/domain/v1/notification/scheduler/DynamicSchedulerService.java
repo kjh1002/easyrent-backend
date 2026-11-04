@@ -2,6 +2,7 @@ package com.easyrent.backend.domain.v1.notification.scheduler;
 
 import com.easyrent.backend.domain.v1.notification.entity.NotificationTemplate;
 import com.easyrent.backend.domain.v1.notification.repository.NotificationTemplateRepository;
+import com.easyrent.backend.global.scheduling.ClusterJobLock;
 import jakarta.annotation.PostConstruct;
 import java.util.HashMap;
 import java.util.List;
@@ -22,6 +23,8 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 @Slf4j
 public class DynamicSchedulerService {
+
+  private final ClusterJobLock clusterJobLock;
 
   private final TaskScheduler taskScheduler;
   private final NotificationTemplateRepository templateRepository;
@@ -75,11 +78,19 @@ public class DynamicSchedulerService {
       cancelSchedule(template.getTemplateCode());
 
       // 템플릿 코드에 따라 적절한 작업 선택
-      Runnable task = getTaskForTemplate(template.getTemplateCode());
-      if (task == null) {
+      Runnable job = getTaskForTemplate(template.getTemplateCode());
+      if (job == null) {
         log.warn("⚠️ 템플릿 {}에 대한 작업을 찾을 수 없습니다", template.getTemplateCode());
         return;
       }
+
+      String lockName = "template:" + template.getTemplateCode();
+      Runnable task =
+          () -> {
+            if (clusterJobLock.acquire(lockName)) {
+              job.run();
+            }
+          };
 
       // Cron 표현식으로 스케줄 등록
       CronTrigger cronTrigger = new CronTrigger(template.getScheduleCron());

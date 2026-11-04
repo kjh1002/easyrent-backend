@@ -1,6 +1,7 @@
 package com.easyrent.backend.domain.v1.holiday.scheduler;
 
 import com.easyrent.backend.domain.v1.holiday.service.HolidaySyncService;
+import com.easyrent.backend.global.scheduling.ClusterJobLock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -14,6 +15,8 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class HolidaySyncScheduler {
+
+  private final ClusterJobLock clusterJobLock;
 
   private final HolidaySyncService holidaySyncService;
 
@@ -37,6 +40,9 @@ public class HolidaySyncScheduler {
   /** 매년 1월 1일 04:00 동기화 (새 연도 공휴일 반영). */
   @Scheduled(cron = "0 0 4 1 1 *")
   public void syncYearly() {
+    if (!clusterJobLock.acquire("holiday-sync")) {
+      return;
+    }
     holidaySyncService.syncUpcoming();
   }
 }

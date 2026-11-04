@@ -3,6 +3,7 @@ package com.easyrent.backend.domain.v1.contract.scheduler;
 import com.easyrent.backend.domain.v1.contract.entity.Contract.ContractStatus;
 import com.easyrent.backend.domain.v1.contract.repository.ContractDraftRepository;
 import com.easyrent.backend.domain.v1.contract.repository.ContractRepository;
+import com.easyrent.backend.global.scheduling.ClusterJobLock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 public class DraftCleanupScheduler {
 
+  private final ClusterJobLock clusterJobLock;
+
   private static final Duration STALE_THRESHOLD = Duration.ofDays(1);
 
   private final ContractDraftRepository contractDraftRepository;
@@ -35,6 +38,9 @@ public class DraftCleanupScheduler {
   @Scheduled(cron = "0 0 10 * * *")
   @Transactional
   public void cleanupStaleDrafts() {
+    if (!clusterJobLock.acquire("draft-cleanup")) {
+      return;
+    }
     LocalDateTime cutoff = LocalDateTime.now().minus(STALE_THRESHOLD);
     int draftRows = contractDraftRepository.deleteByUpdatedAtBefore(cutoff);
     int contractRows = contractRepository.softDeleteStaleByStatus(ContractStatus.DRAFT, cutoff);

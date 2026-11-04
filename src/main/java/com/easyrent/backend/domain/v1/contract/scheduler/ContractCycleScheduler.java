@@ -1,6 +1,7 @@
 package com.easyrent.backend.domain.v1.contract.scheduler;
 
 import com.easyrent.backend.domain.v1.contract.service.ContractService;
+import com.easyrent.backend.global.scheduling.ClusterJobLock;
 import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,10 +26,15 @@ import org.springframework.stereotype.Component;
 @Slf4j
 public class ContractCycleScheduler {
 
+  private final ClusterJobLock clusterJobLock;
+
   private final ContractService contractService;
 
   @Scheduled(cron = "0 0 0 * * *")
   public void runDailyCycle() {
+    if (!clusterJobLock.acquire("contract-cycle")) {
+      return;
+    }
     LocalDate today = LocalDate.now();
     int restored = contractService.restorePaidToRegistered(today);
     int rolled = contractService.rollForwardOverduePrePayment(today);
