@@ -6,6 +6,7 @@ import com.easyrent.backend.domain.v1.user.entity.User;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -73,6 +74,24 @@ public class AlimTalkService {
     vars.put("#{납부일}", date(contract.getNextPaymentDate()));
 
     enqueue(user, AlimTalkType.PAYMENT_DUE_PAID, vars);
+  }
+
+  /** 관리자 확인용 — 리마인드 알림톡 A1~A4 를 해당 회원에게 시험 발송한다. 납부일은 각 안내 시점에 맞춘 예시 날짜. */
+  public List<AlimTalkType> sendReminderSamples(User user) {
+    LocalDate today = LocalDate.now();
+    Map<AlimTalkType, LocalDate> dueDates = new LinkedHashMap<>();
+    dueDates.put(AlimTalkType.PAYMENT_REMIND_D3, today.plusDays(3));
+    dueDates.put(AlimTalkType.PAYMENT_REMIND_RECOMMENDED, today.plusDays(1));
+    dueDates.put(AlimTalkType.PAYMENT_REMIND_DUE, today);
+    dueDates.put(AlimTalkType.PAYMENT_DUE_PAID, today);
+    dueDates.forEach(
+        (type, due) -> {
+          Map<String, String> vars = new LinkedHashMap<>();
+          vars.put("#{고객명}", nvl(user.getName()));
+          vars.put("#{납부일}", date(due));
+          enqueue(user, type, vars);
+        });
+    return List.copyOf(dueDates.keySet());
   }
 
   /** B1. 결제 완료. */

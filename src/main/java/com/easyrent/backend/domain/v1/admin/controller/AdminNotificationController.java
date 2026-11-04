@@ -3,15 +3,26 @@ package com.easyrent.backend.domain.v1.admin.controller;
 import com.easyrent.backend.domain.v1.admin.dto.BroadcastNotificationRequest;
 import com.easyrent.backend.domain.v1.admin.dto.MarketingSmsRequest;
 import com.easyrent.backend.domain.v1.admin.dto.MarketingSmsResponse;
+import com.easyrent.backend.domain.v1.admin.entity.AdminLog;
+import com.easyrent.backend.domain.v1.admin.service.AdminLogService;
 import com.easyrent.backend.domain.v1.admin.service.AdminMarketingSmsService;
 import com.easyrent.backend.domain.v1.admin.service.AdminNotificationService;
+import com.easyrent.backend.domain.v1.notification.alimtalk.AlimTalkService;
+import com.easyrent.backend.domain.v1.notification.alimtalk.AlimTalkType;
+import com.easyrent.backend.domain.v1.user.entity.User;
+import com.easyrent.backend.domain.v1.user.repository.UserRepository;
 import com.easyrent.backend.global.common.MessageResponse;
+import com.easyrent.backend.global.exception.CustomException;
+import com.easyrent.backend.global.exception.ErrorCode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -26,6 +37,29 @@ public class AdminNotificationController {
 
   private final AdminNotificationService adminNotificationService;
   private final AdminMarketingSmsService adminMarketingSmsService;
+  private final UserRepository userRepository;
+  private final AlimTalkService alimTalkService;
+  private final AdminLogService adminLogService;
+
+  @PostMapping("/alimtalk-test/{memberCode}")
+  @PreAuthorize("hasRole('ADMIN')")
+  @Operation(
+      summary = "리마인드 알림톡 시험 발송",
+      description = "리마인드 알림톡 A1(D-3)·A2(D-1)·A3(당일 미결제)·A4(당일 송금 예정)를 해당 회원 휴대폰으로 한 번씩 보냅니다.")
+  public ResponseEntity<Map<String, Object>> sendAlimTalkTest(@PathVariable String memberCode) {
+    User user =
+        userRepository
+            .findByMemberCode(memberCode)
+            .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
+    List<AlimTalkType> sent = alimTalkService.sendReminderSamples(user);
+    adminLogService.log(
+        AdminLog.ActionType.ALIMTALK_TEST_SEND,
+        "USER",
+        user.getId(),
+        "리마인드 알림톡 시험 발송: " + memberCode,
+        Map.of("memberCode", memberCode, "types", sent.toString()));
+    return ResponseEntity.ok(Map.of("memberCode", memberCode, "types", sent));
+  }
 
   /**
    * 알림 일괄 전송
