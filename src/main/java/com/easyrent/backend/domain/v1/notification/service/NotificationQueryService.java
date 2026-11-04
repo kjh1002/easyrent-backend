@@ -85,7 +85,7 @@ public class NotificationQueryService {
 
   @Transactional
   public NotificationReadAllResponse markAllAsRead(Long userId) {
-    int readCount = notificationRepository.markAllAsReadByUserId(userId);
+    int readCount = notificationRepository.markAllAsReadByUserId(userId, LocalDateTime.now());
 
     return NotificationReadAllResponse.builder()
         .message("모든 알림이 읽음 처리되었습니다.")

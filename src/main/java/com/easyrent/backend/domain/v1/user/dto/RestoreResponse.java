@@ -32,7 +32,7 @@ public class RestoreResponse {
     private String email;
     private String name;
 
-    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'Z'")
+    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'+09:00'")
     private LocalDateTime restoredAt;
   }
 }

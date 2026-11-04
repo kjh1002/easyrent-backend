@@ -18,7 +18,7 @@ public class ContractFileVersionResponse {
   /** 조회용 임시 URL (1시간 유효) */
   private String viewUrl;
 
-  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'Z'", timezone = "UTC")
+  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ssXXX", timezone = "Asia/Seoul")
   private Date expiresAt;
 
   @Builder

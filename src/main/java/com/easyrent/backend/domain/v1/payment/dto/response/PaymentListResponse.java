@@ -45,19 +45,19 @@ public class PaymentListResponse {
   private String status;
 
   @JsonProperty("approved_at")
-  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'Z'")
+  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'+09:00'")
   private LocalDateTime approvedAt;
 
   @JsonProperty("transferred_at")
-  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'Z'")
+  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'+09:00'")
   private LocalDateTime transferredAt;
 
   @JsonProperty("cancelled_at")
-  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'Z'")
+  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'+09:00'")
   private LocalDateTime cancelledAt;
 
   @JsonProperty("createdAt")
-  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'Z'")
+  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'+09:00'")
   private LocalDateTime createdAt;
 
   @JsonProperty("payment_day")

@@ -19,7 +19,7 @@ public class ReceiptResponse {
   private String receiptUrl;
 
   @JsonProperty("generatedAt")
-  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'Z'")
+  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'+09:00'")
   private LocalDateTime generatedAt;
 
   @Builder

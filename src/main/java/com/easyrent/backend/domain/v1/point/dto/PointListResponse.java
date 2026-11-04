@@ -26,11 +26,11 @@ public class PointListResponse {
   private Long relatedPaymentId;
 
   @JsonProperty("expired_at")
-  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'Z'")
+  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'+09:00'")
   private LocalDateTime expiredAt;
 
   @JsonProperty("created_at")
-  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'Z'")
+  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'+09:00'")
   private LocalDateTime createdAt;
 
   @Builder

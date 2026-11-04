@@ -26,7 +26,7 @@ public class ContractUploadUrlResponse {
   private String objectName;
 
   /** Presigned URL 만료 시각 */
-  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'Z'", timezone = "UTC")
+  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ssXXX", timezone = "Asia/Seoul")
   private Date expiresAt;
 
   @Builder

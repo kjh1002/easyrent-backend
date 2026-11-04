@@ -17,7 +17,7 @@ public class ContractCancelResponse {
   private Long contractId;
   private ContractStatus status;
 
-  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'Z'")
+  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'+09:00'")
   private LocalDateTime cancelledAt;
 
   @Builder

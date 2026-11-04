@@ -4,6 +4,7 @@ import com.easyrent.backend.domain.v1.contract.entity.Contract;
 import com.easyrent.backend.domain.v1.contract.entity.Contract.ContractStatus;
 import com.easyrent.backend.domain.v1.contract.entity.Contract.PaymentType;
 import com.easyrent.backend.domain.v1.payment.entity.Payment;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -36,6 +37,7 @@ public class ContractListResponse {
   private LocalDate nextPaymentDate;
 
   /** 홈 카드 정렬용 마지막 상태 전환 시각. status 별 소스가 다름 (§calculateStateChangedAt 참고). */
+  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ssXXX", timezone = "Asia/Seoul")
   private Instant stateChangedAt;
 
   private static final DateTimeFormatter NEXT_PAY_DATE_FORMAT =

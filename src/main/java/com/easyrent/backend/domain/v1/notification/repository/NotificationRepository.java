@@ -33,9 +33,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
   int deleteOlderThan(@Param("cutoff") LocalDateTime cutoff);
 
   @Modifying
-  @Query(
-      "UPDATE Notification n SET n.isRead = true, n.readAt = CURRENT_TIMESTAMP WHERE n.user.id = :userId")
-  int markAllAsReadByUserId(@Param("userId") Long userId);
+  @Query("UPDATE Notification n SET n.isRead = true, n.readAt = :now WHERE n.user.id = :userId")
+  int markAllAsReadByUserId(@Param("userId") Long userId, @Param("now") LocalDateTime now);
 
   void deleteByUser_Id(Long userId);
 }

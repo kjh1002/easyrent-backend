@@ -37,11 +37,11 @@ public class CouponListResponse {
   private String status;
 
   @JsonProperty("issued_at")
-  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'Z'")
+  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'+09:00'")
   private LocalDateTime issuedAt;
 
   @JsonProperty("validUntil")
-  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'Z'")
+  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'+09:00'")
   private LocalDateTime validUntil;
 
   /** 혜택 카드 아이콘 URL (iconName 있을 때만) */
