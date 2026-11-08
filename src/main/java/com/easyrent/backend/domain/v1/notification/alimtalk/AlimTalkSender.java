@@ -68,6 +68,9 @@ public class AlimTalkSender {
   @Value("${solapi.alimtalk.template.transfer-complete:}")
   private String tplTransferComplete;
 
+  @Value("${solapi.alimtalk.template.transfer-failed:}")
+  private String tplTransferFailed;
+
   @Value("${solapi.alimtalk.template.payment-cancelled:}")
   private String tplPaymentCancelled;
 
@@ -85,6 +88,7 @@ public class AlimTalkSender {
     templateIds.put(AlimTalkType.PAYMENT_COMPLETE, tplPaymentComplete);
     templateIds.put(AlimTalkType.PAYMENT_FAIL, tplPaymentFail);
     templateIds.put(AlimTalkType.TRANSFER_COMPLETE, tplTransferComplete);
+    templateIds.put(AlimTalkType.TRANSFER_FAILED, tplTransferFailed);
     templateIds.put(AlimTalkType.PAYMENT_CANCELLED, tplPaymentCancelled);
     templateIds.put(AlimTalkType.LANDLORD_ACCOUNT, tplLandlordAccount);
   }

@@ -789,8 +789,25 @@ public class ContractService {
             || !sameAmount(oldRentAmount, contract.getRentAmount())
             || !sameAmount(oldManagementFee, contract.getManagementFee());
 
-    if (payoutChanged) {
-      if (oldStatus == ContractStatus.SCHEDULED || oldStatus == ContractStatus.TRANSFERRING) {
+    boolean paymentInProgress =
+        oldStatus == ContractStatus.SCHEDULED || oldStatus == ContractStatus.TRANSFERRING;
+    boolean amountChanged =
+        !sameAmount(oldRentAmount, contract.getRentAmount())
+            || !sameAmount(oldManagementFee, contract.getManagementFee());
+    boolean fixingFailedTransfer =
+        paymentInProgress
+            && landlordAccountChanged
+            && !amountChanged
+            && !needsReVerification
+            && paymentRepository
+                .findActiveCycleByContractId(contractId)
+                .map(p -> p.getTransferFailedAt() != null)
+                .orElse(false);
+
+    if (fixingFailedTransfer) {
+      notifyReviewRequested(contract, "송금 실패 후 임대인 계좌 수정", "수정된 계좌를 확인한 뒤 다시 송금하고 송금 완료 처리해 주세요.");
+    } else if (payoutChanged) {
+      if (paymentInProgress) {
         throw new CustomException(ErrorCode.CONTRACT_PAYOUT_LOCKED);
       }
       if (!leaseFileChanged && !resubmitting) {
@@ -991,6 +1008,11 @@ public class ContractService {
     ContractResponse response = ContractResponse.from(contract);
     response.setLandlordAccountNumber(
         encryptionService.decrypt(contract.getLandlordAccountNumber()));
+    response.setTransferFailed(
+        paymentRepository
+            .findActiveCycleByContractId(contract.getId())
+            .map(p -> p.getTransferFailedAt() != null)
+            .orElse(false));
     return response;
   }
 

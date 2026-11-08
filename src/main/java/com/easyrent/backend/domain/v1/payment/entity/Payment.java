@@ -127,6 +127,12 @@ public class Payment extends BaseTimeEntity {
   @Column(name = "receipt_uploaded_at")
   private LocalDateTime receiptUploadedAt;
 
+  @Column(name = "transfer_failed_at")
+  private LocalDateTime transferFailedAt;
+
+  @Column(length = 200, name = "transfer_fail_reason")
+  private String transferFailReason;
+
   /**
    * 이체확인증/결제코드 증빙 세팅(또는 교체). 전달된 값 중 non-null 만 반영하며, 하나라도 반영되면 receiptUploadedAt 을 갱신한다. 송금완료 시
    * 첨부/나중 첨부 모두 이 메서드를 재사용.

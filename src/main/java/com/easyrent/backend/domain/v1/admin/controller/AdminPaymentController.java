@@ -2,6 +2,7 @@ package com.easyrent.backend.domain.v1.admin.controller;
 
 import com.easyrent.backend.domain.v1.admin.dto.AdminReceiptAttachRequest;
 import com.easyrent.backend.domain.v1.admin.dto.AdminTransferCompleteRequest;
+import com.easyrent.backend.domain.v1.admin.dto.AdminTransferFailRequest;
 import com.easyrent.backend.domain.v1.admin.dto.AdminTransferSheetRequest;
 import com.easyrent.backend.domain.v1.admin.service.AdminPaymentService;
 import com.easyrent.backend.domain.v1.payment.entity.Payment.PaymentMethod;
@@ -69,6 +70,15 @@ public class AdminPaymentController {
     String bigsCode = request != null ? request.getBigsPaymentCode() : null;
     Map<String, Object> response = adminPaymentService.completeTransfer(id, receiptUrl, bigsCode);
     return ResponseEntity.ok(response);
+  }
+
+  @PostMapping("/{id}/transfer-fail")
+  @Operation(
+      summary = "송금 실패 처리",
+      description = "계좌 오류 등으로 송금하지 못한 결제를 실패로 표시하고, 사용자에게 계좌 확인 알림(알림톡·앱 알림)을 보낸다.")
+  public ResponseEntity<Map<String, Object>> failTransfer(
+      @PathVariable Long id, @RequestBody @Valid AdminTransferFailRequest request) {
+    return ResponseEntity.ok(adminPaymentService.failTransfer(id, request.reason().trim()));
   }
 
   @PostMapping("/transfer-sheet")

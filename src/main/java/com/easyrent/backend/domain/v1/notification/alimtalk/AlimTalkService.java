@@ -135,6 +135,19 @@ public class AlimTalkService {
     enqueue(user, AlimTalkType.TRANSFER_COMPLETE, vars);
   }
 
+  /** C2. 임대인 송금 실패 — 계좌 정보 확인 요청. 필수 안내 — 알림 설정과 무관하게 발송. */
+  public void sendTransferFailed(Payment payment) {
+    User user = payment.getUser();
+    Contract contract = payment.getContract();
+    Map<String, String> vars = new LinkedHashMap<>();
+    vars.put("#{고객명}", nvl(user.getName()));
+    vars.put("#{납부일}", date(contract.getNextPaymentDate()));
+    vars.put("#{임대인명}", nvl(contract.getLandlordName()));
+    vars.put("#{원금}", won(nz(payment.getBaseAmount())));
+
+    enqueue(user, AlimTalkType.TRANSFER_FAILED, vars);
+  }
+
   /** D1+D2. 결제 취소 완료 (환불 안내 통합). 사용자 자발적 취소·관리자 환불 모두 이 1건으로 발송. */
   public void sendPaymentCancelled(Payment payment, BigDecimal refundAmount) {
     User user = payment.getUser();

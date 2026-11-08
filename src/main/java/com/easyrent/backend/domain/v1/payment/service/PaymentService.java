@@ -706,30 +706,34 @@ public class PaymentService {
         paymentPage.getContent().stream()
             .map(
                 p ->
-                    PaymentListResponse.builder()
-                        .id(p.getId())
-                        .orderId(p.getOrderId())
-                        .orderName(p.getOrderName())
-                        .contractId(p.getContract().getId())
-                        .propertyAddress(p.getContract().getPropertyAddress())
-                        .propertyAddressDetail(p.getContract().getPropertyAddressDetail())
-                        .finalAmount(p.getFinalAmount())
-                        .method(p.getMethod().name())
-                        .cardCompany(p.getCardCompany())
-                        .cardNumber(
-                            p.getCardNumber() != null ? maskCardNumber(p.getCardNumber()) : null)
-                        .status(p.getStatus().name())
-                        .approvedAt(p.getApprovedAt())
-                        .transferredAt(p.getTransferredAt())
-                        .cancelledAt(p.getCancelledAt())
-                        .createdAt(p.getCreatedAt())
-                        .paymentDay(p.getContract().getPaymentDay())
-                        .paymentType(
-                            p.getContract().getPaymentType() != null
-                                ? p.getContract().getPaymentType().name()
-                                : null)
-                        .nextPaymentDate(p.getContract().getNextPaymentDate())
-                        .build())
+                    markTransferFailed(
+                        PaymentListResponse.builder()
+                            .id(p.getId())
+                            .orderId(p.getOrderId())
+                            .orderName(p.getOrderName())
+                            .contractId(p.getContract().getId())
+                            .propertyAddress(p.getContract().getPropertyAddress())
+                            .propertyAddressDetail(p.getContract().getPropertyAddressDetail())
+                            .finalAmount(p.getFinalAmount())
+                            .method(p.getMethod().name())
+                            .cardCompany(p.getCardCompany())
+                            .cardNumber(
+                                p.getCardNumber() != null
+                                    ? maskCardNumber(p.getCardNumber())
+                                    : null)
+                            .status(p.getStatus().name())
+                            .approvedAt(p.getApprovedAt())
+                            .transferredAt(p.getTransferredAt())
+                            .cancelledAt(p.getCancelledAt())
+                            .createdAt(p.getCreatedAt())
+                            .paymentDay(p.getContract().getPaymentDay())
+                            .paymentType(
+                                p.getContract().getPaymentType() != null
+                                    ? p.getContract().getPaymentType().name()
+                                    : null)
+                            .nextPaymentDate(p.getContract().getNextPaymentDate())
+                            .build(),
+                        p))
             .toList();
 
     return PaymentPageResponse.builder()
@@ -758,55 +762,60 @@ public class PaymentService {
               .divide(payment.getBaseAmount(), 2, java.math.RoundingMode.HALF_UP);
     }
 
-    return PaymentDetailResponse.builder()
-        .id(payment.getId())
-        .userId(payment.getUser().getId())
-        .contractId(contract.getId())
-        .orderId(payment.getOrderId())
-        .orderName(payment.getOrderName())
-        .pgTransactionId(payment.getPgTransactionId())
-        .method(payment.getMethod().name())
-        .cardNumber(
-            payment.getCardNumber() != null ? maskCardNumber(payment.getCardNumber()) : null)
-        .cardCompany(payment.getCardCompany())
-        .installmentMonths(payment.getInstallmentMonths())
-        .baseAmount(payment.getBaseAmount())
-        .couponDiscount(payment.getCouponDiscount())
-        .couponName(payment.getCoupon() != null ? payment.getCoupon().getCouponName() : null)
-        .pointDiscount(payment.getPointDiscount())
-        .fee(payment.getFee())
-        .preSettlementFee(payment.getPreSettlementFee())
-        .vat(vatOf(payment))
-        .cancelable(
-            payment.getStatus() == PaymentStatus.COMPLETED
-                && payment.getTransferredAt() == null
-                && payment.getCancelledAt() == null
-                && isUserCancelable(payment, LocalDateTime.now()))
-        .finalAmount(payment.getFinalAmount())
-        .status(payment.getStatus().name())
-        .receiptUrl(payment.getReceiptUrl())
-        .approvedAt(payment.getApprovedAt())
-        .transferredAt(payment.getTransferredAt())
-        .cancelledAt(payment.getCancelledAt())
-        .createdAt(payment.getCreatedAt())
-        .rentAmount(contract.getRentAmount())
-        .managementFee(
-            contract.getManagementFee() != null
-                ? contract.getManagementFee()
-                : java.math.BigDecimal.ZERO)
-        .feeRate(feeRate)
-        .tenantName(contract.getTenantName())
-        .recipientName(contract.getLandlordName())
-        .bankName(contract.getLandlordBankName())
-        .accountNumber(
-            MaskingUtil.maskAccountNumber(
-                encryptionService.decrypt(contract.getLandlordAccountNumber())))
-        .propertyAddress(contract.getPropertyAddress())
-        .propertyAddressDetail(contract.getPropertyAddressDetail())
-        .paymentDay(contract.getPaymentDay())
-        .nextPaymentDate(contract.getNextPaymentDate())
-        .paymentType(contract.getPaymentType() != null ? contract.getPaymentType().name() : null)
-        .build();
+    PaymentDetailResponse detail =
+        PaymentDetailResponse.builder()
+            .id(payment.getId())
+            .userId(payment.getUser().getId())
+            .contractId(contract.getId())
+            .orderId(payment.getOrderId())
+            .orderName(payment.getOrderName())
+            .pgTransactionId(payment.getPgTransactionId())
+            .method(payment.getMethod().name())
+            .cardNumber(
+                payment.getCardNumber() != null ? maskCardNumber(payment.getCardNumber()) : null)
+            .cardCompany(payment.getCardCompany())
+            .installmentMonths(payment.getInstallmentMonths())
+            .baseAmount(payment.getBaseAmount())
+            .couponDiscount(payment.getCouponDiscount())
+            .couponName(payment.getCoupon() != null ? payment.getCoupon().getCouponName() : null)
+            .pointDiscount(payment.getPointDiscount())
+            .fee(payment.getFee())
+            .preSettlementFee(payment.getPreSettlementFee())
+            .vat(vatOf(payment))
+            .cancelable(
+                payment.getStatus() == PaymentStatus.COMPLETED
+                    && payment.getTransferredAt() == null
+                    && payment.getCancelledAt() == null
+                    && isUserCancelable(payment, LocalDateTime.now()))
+            .finalAmount(payment.getFinalAmount())
+            .status(payment.getStatus().name())
+            .receiptUrl(payment.getReceiptUrl())
+            .approvedAt(payment.getApprovedAt())
+            .transferredAt(payment.getTransferredAt())
+            .cancelledAt(payment.getCancelledAt())
+            .createdAt(payment.getCreatedAt())
+            .rentAmount(contract.getRentAmount())
+            .managementFee(
+                contract.getManagementFee() != null
+                    ? contract.getManagementFee()
+                    : java.math.BigDecimal.ZERO)
+            .feeRate(feeRate)
+            .tenantName(contract.getTenantName())
+            .recipientName(contract.getLandlordName())
+            .bankName(contract.getLandlordBankName())
+            .accountNumber(
+                MaskingUtil.maskAccountNumber(
+                    encryptionService.decrypt(contract.getLandlordAccountNumber())))
+            .propertyAddress(contract.getPropertyAddress())
+            .propertyAddressDetail(contract.getPropertyAddressDetail())
+            .paymentDay(contract.getPaymentDay())
+            .nextPaymentDate(contract.getNextPaymentDate())
+            .paymentType(
+                contract.getPaymentType() != null ? contract.getPaymentType().name() : null)
+            .build();
+    detail.setTransferFailed(
+        payment.getTransferredAt() == null && payment.getTransferFailedAt() != null);
+    return detail;
   }
 
   public ReceiptResponse getReceipt(Long userId, Long paymentId) {
@@ -865,6 +874,11 @@ public class PaymentService {
     BigDecimal feeWithVat() {
       return fee.add(preSettlementFee).add(vat);
     }
+  }
+
+  private static PaymentListResponse markTransferFailed(PaymentListResponse r, Payment p) {
+    r.setTransferFailed(p.getTransferredAt() == null && p.getTransferFailedAt() != null);
+    return r;
   }
 
   static boolean isUserCancelable(Payment payment, LocalDateTime now) {

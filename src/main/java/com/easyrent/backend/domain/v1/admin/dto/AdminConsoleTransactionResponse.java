@@ -65,6 +65,9 @@ public class AdminConsoleTransactionResponse {
   /** 송금 완료 처리가 가능한 대기 상태인지 (결제 COMPLETED + 미송금 + 계약 TRANSFERRING). */
   private boolean canCompleteTransfer;
 
+  private String transferFailedAt;
+  private String transferFailReason;
+
   /** 임대인 송금이 완료됐는지 (transferredAt != null). */
   private boolean transferCompleted;
 
@@ -126,6 +129,8 @@ public class AdminConsoleTransactionResponse {
         .contractId(c != null ? c.getId() : null)
         .transferReceiptUrl(p.getTransferReceiptUrl())
         .canCompleteTransfer(canCompleteTransfer)
+        .transferFailedAt(transferCompleted ? null : formatDateTime(p.getTransferFailedAt()))
+        .transferFailReason(transferCompleted ? null : p.getTransferFailReason())
         .transferCompleted(transferCompleted)
         .hasReceipt(p.getTransferReceiptUrl() != null)
         .bigsPaymentCode(p.getBigsPaymentCode())

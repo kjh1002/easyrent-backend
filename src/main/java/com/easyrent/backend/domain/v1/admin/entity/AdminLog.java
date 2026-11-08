@@ -86,6 +86,7 @@ public class AdminLog extends BaseTimeEntity {
     public static final String CONTRACT_FILE_VIEW = "CONTRACT_FILE_VIEW";
     public static final String PAYMENT_LIST = "PAYMENT_LIST";
     public static final String PAYMENT_TRANSFER_COMPLETE = "PAYMENT_TRANSFER_COMPLETE";
+    public static final String PAYMENT_TRANSFER_FAIL = "PAYMENT_TRANSFER_FAIL";
     public static final String PAYMENT_TRANSFER_REGISTER = "PAYMENT_TRANSFER_REGISTER";
     public static final String PAYMENT_RECEIPT_ATTACH = "PAYMENT_RECEIPT_ATTACH";
     public static final String PAYMENT_RECEIPT_VIEW = "PAYMENT_RECEIPT_VIEW";

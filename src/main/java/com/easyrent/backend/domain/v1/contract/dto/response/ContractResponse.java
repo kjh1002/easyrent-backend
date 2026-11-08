@@ -51,6 +51,7 @@ public class ContractResponse {
   private String contractFileUrl;
   private String extensionFileUrl;
   private String businessFileUrl;
+  private boolean transferFailed;
 
   // 선정산(당일/주말·공휴일·연휴 결제) — getContract 에서 PreSettlementService 로 채움
   private Boolean isPreSettlement;

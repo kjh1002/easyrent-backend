@@ -56,6 +56,8 @@ public class PaymentListResponse {
   @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'+09:00'")
   private LocalDateTime cancelledAt;
 
+  private boolean transferFailed;
+
   @JsonProperty("createdAt")
   @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'+09:00'")
   private LocalDateTime createdAt;

@@ -3,6 +3,9 @@ package com.easyrent.backend.domain.v1.admin.service;
 import com.easyrent.backend.domain.v1.admin.entity.AdminLog;
 import com.easyrent.backend.domain.v1.contract.entity.Contract;
 import com.easyrent.backend.domain.v1.contract.entity.Contract.ContractStatus;
+import com.easyrent.backend.domain.v1.notification.alimtalk.AlimTalkService;
+import com.easyrent.backend.domain.v1.notification.entity.Notification.NotificationType;
+import com.easyrent.backend.domain.v1.notification.service.NotificationService;
 import com.easyrent.backend.domain.v1.payment.dto.bigs.BigsTransferItem;
 import com.easyrent.backend.domain.v1.payment.entity.Payment;
 import com.easyrent.backend.domain.v1.payment.entity.Payment.PaymentMethod;
@@ -39,6 +42,8 @@ public class AdminPaymentService {
   private final OciUtil ociUtil;
   private final TransferService transferService;
   private final ReferralRewardService referralRewardService;
+  private final AlimTalkService alimTalkService;
+  private final NotificationService notificationService;
 
   public Page<Payment> getPayments(
       PaymentStatus status,
@@ -190,6 +195,53 @@ public class AdminPaymentService {
     result.put("hasReceipt", payment.getTransferReceiptUrl() != null);
     result.put("bigsPaymentCode", payment.getBigsPaymentCode());
     result.put("receiptUploadedAt", payment.getReceiptUploadedAt());
+    return result;
+  }
+
+  /**
+   * 송금 실패 처리 — 계좌 오류 등으로 임대인에게 보내지 못한 결제를 실패로 표시하고 사용자에게 계좌 확인을 요청한다. 결제·계약 상태는 그대로 두어, 사용자가 계좌를
+   * 고치면 다시 송금 완료 처리하거나 결제 취소(환불)할 수 있다.
+   */
+  @Transactional
+  public Map<String, Object> failTransfer(Long paymentId, String reason) {
+    Payment payment =
+        paymentRepository
+            .findById(paymentId)
+            .orElseThrow(() -> new CustomException(ErrorCode.PAYMENT_NOT_FOUND));
+    Contract contract = payment.getContract();
+    if (payment.getStatus() != PaymentStatus.COMPLETED
+        || payment.getTransferredAt() != null
+        || payment.getCancelledAt() != null
+        || (contract.getStatus() != ContractStatus.SCHEDULED
+            && contract.getStatus() != ContractStatus.TRANSFERRING)) {
+      throw new CustomException(ErrorCode.PAYMENT_NOT_TRANSFERABLE);
+    }
+
+    LocalDateTime now = LocalDateTime.now();
+    payment.setTransferFailedAt(now);
+    payment.setTransferFailReason(reason);
+    paymentRepository.save(payment);
+
+    alimTalkService.sendTransferFailed(payment);
+    notificationService.createAndSendNotification(
+        payment.getUser(),
+        NotificationType.PAYMENT_CHANGE,
+        "임대인 송금에 실패했어요",
+        "입력하신 임대인 계좌로 송금하지 못했어요. 계좌 정보를 확인하고 수정해 주세요.",
+        contract.getId(),
+        "CONTRACT");
+
+    adminLogService.log(
+        AdminLog.ActionType.PAYMENT_TRANSFER_FAIL,
+        "PAYMENT",
+        paymentId,
+        "송금 실패 처리: " + payment.getOrderId(),
+        Map.of("paymentId", paymentId, "contractId", contract.getId(), "reason", reason));
+
+    Map<String, Object> result = new HashMap<>();
+    result.put("message", "송금 실패 처리되었습니다. 사용자에게 계좌 확인을 안내했습니다.");
+    result.put("paymentId", paymentId);
+    result.put("transferFailedAt", now);
     return result;
   }
 
