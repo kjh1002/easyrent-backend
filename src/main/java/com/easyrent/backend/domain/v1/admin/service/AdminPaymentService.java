@@ -201,8 +201,8 @@ public class AdminPaymentService {
   }
 
   /**
-   * 송금 실패 처리 — 계좌 오류 등으로 임대인에게 보내지 못한 결제를 환불하고 실패로 표시한다. 사용자에게는 환불이 아닌 송금 실패만 안내하고, 계약은 임대인 계좌를
-   * 수정하기 전까지 결제를 막는다.
+   * 송금 실패 처리 — 계좌 오류 등으로 임대인에게 보내지 못한 결제를 실패로 표시한다. 결제(PG)는 취소하지 않는다(환불은 별도 정책). 사용자에게는 송금 실패만
+   * 안내하고, 계약은 임대인 계좌를 수정하기 전까지 결제를 막는다.
    */
   @Transactional
   public Map<String, Object> failTransfer(Long paymentId, String reason) {
@@ -219,7 +219,7 @@ public class AdminPaymentService {
       throw new CustomException(ErrorCode.PAYMENT_NOT_TRANSFERABLE);
     }
 
-    paymentService.adminForceCancel(paymentId, "송금 실패: " + reason, false);
+    transferService.cancelReservedForPayment(payment);
 
     LocalDateTime now = LocalDateTime.now();
     payment.setTransferFailedAt(now);

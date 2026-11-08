@@ -892,6 +892,9 @@ public class PaymentService {
   }
 
   static boolean isUserCancelable(Payment payment, LocalDateTime now) {
+    if (payment.getTransferFailedAt() != null) {
+      return false;
+    }
     if (payment.isPreSettlement()) {
       return false;
     }

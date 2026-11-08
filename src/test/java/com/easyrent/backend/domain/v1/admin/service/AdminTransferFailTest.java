@@ -31,7 +31,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class AdminTransferFailTest {
 
   @Test
-  @DisplayName("미송금 결제만 송금 실패 처리 — 환불(환불 알림톡 없이)·계약 결제 차단·사용자 알림")
+  @DisplayName("미송금 결제만 송금 실패 처리 — PG 취소 없이 실패 표시·계약 결제 차단·사용자 알림")
   void failTransfer() {
     PaymentRepository payments = mock(PaymentRepository.class);
     AlimTalkService alimTalk = mock(AlimTalkService.class);
@@ -60,7 +60,8 @@ class AdminTransferFailTest {
     service.failTransfer(1L, "계좌번호 오류");
     assertThat(payment.getTransferFailedAt()).isNotNull();
     assertThat(payment.getTransferFailReason()).isEqualTo("계좌번호 오류");
-    verify(paymentService).adminForceCancel(eq(1L), anyString(), eq(false));
+    verify(paymentService, never())
+        .adminForceCancel(any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
     verify(contract).setStatus(Contract.ContractStatus.REGISTERED);
     verify(contract).setPayoutFixRequired(true);
     verify(alimTalk).sendTransferFailed(payment);
@@ -77,6 +78,5 @@ class AdminTransferFailTest {
         .extracting("errorCode")
         .isEqualTo(ErrorCode.PAYMENT_NOT_TRANSFERABLE);
     verify(alimTalk, never()).sendTransferFailed(sent);
-    verify(paymentService, never()).adminForceCancel(eq(2L), anyString(), eq(false));
   }
 }
