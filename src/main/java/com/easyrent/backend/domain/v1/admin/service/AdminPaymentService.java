@@ -11,6 +11,7 @@ import com.easyrent.backend.domain.v1.payment.entity.Payment;
 import com.easyrent.backend.domain.v1.payment.entity.Payment.PaymentMethod;
 import com.easyrent.backend.domain.v1.payment.entity.Payment.PaymentStatus;
 import com.easyrent.backend.domain.v1.payment.repository.PaymentRepository;
+import com.easyrent.backend.domain.v1.payment.service.PaymentService;
 import com.easyrent.backend.domain.v1.payment.service.ReferralRewardService;
 import com.easyrent.backend.domain.v1.payment.service.TransferService;
 import com.easyrent.backend.global.exception.CustomException;
@@ -44,6 +45,7 @@ public class AdminPaymentService {
   private final ReferralRewardService referralRewardService;
   private final AlimTalkService alimTalkService;
   private final NotificationService notificationService;
+  private final PaymentService paymentService;
 
   public Page<Payment> getPayments(
       PaymentStatus status,
@@ -199,8 +201,8 @@ public class AdminPaymentService {
   }
 
   /**
-   * 송금 실패 처리 — 계좌 오류 등으로 임대인에게 보내지 못한 결제를 실패로 표시하고 사용자에게 계좌 확인을 요청한다. 결제·계약 상태는 그대로 두어, 사용자가 계좌를
-   * 고치면 다시 송금 완료 처리하거나 결제 취소(환불)할 수 있다.
+   * 송금 실패 처리 — 계좌 오류 등으로 임대인에게 보내지 못한 결제를 환불하고 실패로 표시한다. 사용자에게는 환불이 아닌 송금 실패만 안내하고, 계약은 임대인 계좌를
+   * 수정하기 전까지 결제를 막는다.
    */
   @Transactional
   public Map<String, Object> failTransfer(Long paymentId, String reason) {
@@ -217,10 +219,14 @@ public class AdminPaymentService {
       throw new CustomException(ErrorCode.PAYMENT_NOT_TRANSFERABLE);
     }
 
+    paymentService.adminForceCancel(paymentId, "송금 실패: " + reason, false);
+
     LocalDateTime now = LocalDateTime.now();
     payment.setTransferFailedAt(now);
     payment.setTransferFailReason(reason);
     paymentRepository.save(payment);
+    contract.setStatus(ContractStatus.REGISTERED);
+    contract.setPayoutFixRequired(true);
 
     alimTalkService.sendTransferFailed(payment);
     notificationService.createAndSendNotification(

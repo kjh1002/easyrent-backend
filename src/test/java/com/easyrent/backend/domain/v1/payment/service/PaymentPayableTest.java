@@ -39,5 +39,11 @@ class PaymentPayableTest {
     assertThatThrownBy(() -> PaymentService.assertPayable(contract(ContractStatus.SCHEDULED)))
         .extracting("errorCode")
         .isEqualTo(ErrorCode.PAYMENT_ALREADY_IN_PROGRESS);
+
+    Contract fixRequired = contract(ContractStatus.REGISTERED);
+    when(fixRequired.isPayoutFixRequired()).thenReturn(true);
+    assertThatThrownBy(() -> PaymentService.assertPayable(fixRequired))
+        .extracting("errorCode")
+        .isEqualTo(ErrorCode.CONTRACT_PAYOUT_FIX_REQUIRED);
   }
 }

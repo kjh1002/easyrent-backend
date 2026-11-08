@@ -51,6 +51,10 @@ public enum ErrorCode {
   CONTRACT_NOT_FOUND(HttpStatus.NOT_FOUND, "CONTRACT_NOT_FOUND", "계약을 찾을 수 없습니다."),
   INVALID_CONTRACT_REVIEW_STATE(
       HttpStatus.BAD_REQUEST, "INVALID_CONTRACT_REVIEW_STATE", "수동 검수 대상 계약이 아닙니다. (AI 보류 상태가 아님)"),
+  CONTRACT_PAYOUT_FIX_REQUIRED(
+      HttpStatus.BAD_REQUEST,
+      "CONTRACT_PAYOUT_FIX_REQUIRED",
+      "임대인 계좌로 송금하지 못했어요. 계좌 정보를 확인하고 수정해 주세요."),
   PAYMENT_ALREADY_IN_PROGRESS(
       HttpStatus.BAD_REQUEST,
       "PAYMENT_ALREADY_IN_PROGRESS",

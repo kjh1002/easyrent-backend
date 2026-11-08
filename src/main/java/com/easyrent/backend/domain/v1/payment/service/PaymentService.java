@@ -597,6 +597,11 @@ public class PaymentService {
    */
   @Transactional
   public PaymentCancelResponse adminForceCancel(Long paymentId, String reason) {
+    return adminForceCancel(paymentId, reason, true);
+  }
+
+  @Transactional
+  public PaymentCancelResponse adminForceCancel(Long paymentId, String reason, boolean notifyUser) {
     Payment payment =
         paymentRepository
             .findById(paymentId)
@@ -682,7 +687,9 @@ public class PaymentService {
       revertBenefits(payment);
 
       // 캡처된 결제를 관리자 환불한 경우에만 취소·환불 통합 알림톡 발송 (캡처 전 건은 금액 이동이 없어 미발송)
-      alimTalkService.sendPaymentCancelled(payment, refundAmount);
+      if (notifyUser) {
+        alimTalkService.sendPaymentCancelled(payment, refundAmount);
+      }
     }
 
     return PaymentCancelResponse.builder()
@@ -1057,6 +1064,9 @@ public class PaymentService {
   }
 
   static void assertPayable(Contract contract) {
+    if (contract.isPayoutFixRequired()) {
+      throw new CustomException(ErrorCode.CONTRACT_PAYOUT_FIX_REQUIRED);
+    }
     switch (contract.getStatus()) {
       case REGISTERED, PAID -> {}
       case SCHEDULED, TRANSFERRING ->

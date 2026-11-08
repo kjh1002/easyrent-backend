@@ -102,12 +102,7 @@ public class ContractListResponse {
             .nextPaymentDate(contract.getNextPaymentDate())
             .stateChangedAt(calculateStateChangedAt(contract, latestPayment))
             .build();
-    response.setTransferFailed(
-        latestPayment != null
-            && latestPayment.getTransferredAt() == null
-            && latestPayment.getTransferFailedAt() != null
-            && (contract.getStatus() == ContractStatus.SCHEDULED
-                || contract.getStatus() == ContractStatus.TRANSFERRING));
+    response.setTransferFailed(contract.isPayoutFixRequired());
     return response;
   }
 

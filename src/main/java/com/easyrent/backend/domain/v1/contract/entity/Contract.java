@@ -183,6 +183,9 @@ public class Contract extends BaseTimeEntity {
   @Column(nullable = false, name = "extension_verified")
   private boolean extensionVerified = false;
 
+  @Column(nullable = false, name = "payout_fix_required")
+  private boolean payoutFixRequired = false;
+
   @Column(name = "cancelled_at")
   private LocalDateTime cancelledAt;
 

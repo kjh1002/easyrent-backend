@@ -15,6 +15,7 @@ import com.easyrent.backend.domain.v1.notification.alimtalk.AlimTalkService;
 import com.easyrent.backend.domain.v1.notification.service.NotificationService;
 import com.easyrent.backend.domain.v1.payment.entity.Payment;
 import com.easyrent.backend.domain.v1.payment.repository.PaymentRepository;
+import com.easyrent.backend.domain.v1.payment.service.PaymentService;
 import com.easyrent.backend.domain.v1.payment.service.ReferralRewardService;
 import com.easyrent.backend.domain.v1.payment.service.TransferService;
 import com.easyrent.backend.global.exception.CustomException;
@@ -30,11 +31,12 @@ import org.springframework.test.util.ReflectionTestUtils;
 class AdminTransferFailTest {
 
   @Test
-  @DisplayName("미송금 결제만 송금 실패 처리되고, 사용자에게 알림톡·앱 알림을 보낸다")
+  @DisplayName("미송금 결제만 송금 실패 처리 — 환불(환불 알림톡 없이)·계약 결제 차단·사용자 알림")
   void failTransfer() {
     PaymentRepository payments = mock(PaymentRepository.class);
     AlimTalkService alimTalk = mock(AlimTalkService.class);
     NotificationService notifications = mock(NotificationService.class);
+    PaymentService paymentService = mock(PaymentService.class);
     AdminPaymentService service =
         new AdminPaymentService(
             payments,
@@ -43,7 +45,8 @@ class AdminTransferFailTest {
             mock(TransferService.class),
             mock(ReferralRewardService.class),
             alimTalk,
-            notifications);
+            notifications,
+            paymentService);
 
     Contract contract = mock(Contract.class);
     when(contract.getId()).thenReturn(10L);
@@ -57,6 +60,9 @@ class AdminTransferFailTest {
     service.failTransfer(1L, "계좌번호 오류");
     assertThat(payment.getTransferFailedAt()).isNotNull();
     assertThat(payment.getTransferFailReason()).isEqualTo("계좌번호 오류");
+    verify(paymentService).adminForceCancel(eq(1L), anyString(), eq(false));
+    verify(contract).setStatus(Contract.ContractStatus.REGISTERED);
+    verify(contract).setPayoutFixRequired(true);
     verify(alimTalk).sendTransferFailed(payment);
     verify(notifications)
         .createAndSendNotification(any(), any(), anyString(), anyString(), eq(10L), eq("CONTRACT"));
@@ -71,5 +77,6 @@ class AdminTransferFailTest {
         .extracting("errorCode")
         .isEqualTo(ErrorCode.PAYMENT_NOT_TRANSFERABLE);
     verify(alimTalk, never()).sendTransferFailed(sent);
+    verify(paymentService, never()).adminForceCancel(eq(2L), anyString(), eq(false));
   }
 }
