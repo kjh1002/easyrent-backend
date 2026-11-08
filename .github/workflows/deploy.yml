@@ -58,6 +58,8 @@ jobs:
           # application 은 .class 라 gzip 이 약 6배 먹히므로 tgz.
           tar cf deps.tar -C layers dependencies spring-boot-loader snapshot-dependencies
           tar czf app-layer.tgz -C layers application
+          echo "[diag] runner alert classes:"; ls layers/application/BOOT-INF/classes/com/easyrent/backend/global/alert/
+          echo "[diag] runner SecurityConfig refs SlackNotifier: $(grep -c SlackNotifier layers/application/BOOT-INF/classes/com/easyrent/backend/global/config/SecurityConfig.class || true)"
 
           # dependencies 지문. 서버에 같은 지문이 이미 있으면 158MB 전송을 통째로 건너뛴다.
           DEPS_HASH=$(find layers/dependencies layers/spring-boot-loader layers/snapshot-dependencies \
@@ -125,6 +127,8 @@ jobs:
           FRONTEND_REDIRECT_URI_PROD=https://easyrent.example.com
           LOG_ARCHIVE_ENABLED=${{ vars.LOG_ARCHIVE_ENABLED || 'true' }}
           LOG_ARCHIVE_BUCKET=${{ secrets.LOG_ARCHIVE_BUCKET }}
+          SLACK_WEBHOOK_URL=${{ secrets.SLACK_WEBHOOK_URL }}
+          ALERT_SLACK_ENABLED=${{ vars.ALERT_SLACK_ENABLED || 'true' }}
           DISCORD_WEBHOOK_SYSTEM=${{ secrets.DISCORD_WEBHOOK_SYSTEM }}
           DISCORD_WEBHOOK_PAYMENT=${{ secrets.DISCORD_WEBHOOK_PAYMENT }}
           DISCORD_WEBHOOK_CONTRACT=${{ secrets.DISCORD_WEBHOOK_CONTRACT }}
@@ -269,6 +273,9 @@ jobs:
               }
 
               if [ \"\$ok\" != 1 ]; then
+                echo '[diag] node layer alert classes:'; ls layers/application/BOOT-INF/classes/com/easyrent/backend/global/alert/
+                echo \"[diag] node layer SecurityConfig refs SlackNotifier: \$(grep -c SlackNotifier layers/application/BOOT-INF/classes/com/easyrent/backend/global/config/SecurityConfig.class || true)\"
+                echo '[diag] image alert classes:'; docker run --rm --entrypoint sh easyrent-spring:latest -c 'ls /app/BOOT-INF/classes/com/easyrent/backend/global/alert/; grep -c SlackNotifier /app/BOOT-INF/classes/com/easyrent/backend/global/config/SecurityConfig.class; ls /app' || true
                 echo 'FAIL: $NODE 이 60초 안에 기동되지 않음 — 최근 로그:'
                 docker compose logs --tail=80 spring
                 rollback
