@@ -1,6 +1,7 @@
 package com.easyrent.backend.domain.v1.admin.service;
 
 import com.easyrent.backend.domain.v1.admin.dto.AdminConsoleContractResponse;
+import com.easyrent.backend.domain.v1.admin.dto.AdminConsoleMemberResponse;
 import com.easyrent.backend.domain.v1.admin.dto.AdminContractReviewApproveRequest;
 import com.easyrent.backend.domain.v1.admin.dto.AdminContractReviewRejectRequest;
 import com.easyrent.backend.domain.v1.admin.dto.AdminForceWithdrawRequest;
@@ -42,6 +43,41 @@ public class AdminConsoleService {
   private final ContractRepository contractRepository;
   private final AdminLogService adminLogService;
   private final OciUtil ociUtil;
+
+  @Transactional(readOnly = true)
+  public AdminConsoleMemberResponse revealMember(
+      String memberCode, String adminName, String ipAddress, String userAgent) {
+    User user =
+        userRepository
+            .findByMemberCode(memberCode)
+            .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
+    adminLogService.logPiiAccess(
+        AdminLog.PiiTargetType.MEMBER_DETAIL,
+        memberCode,
+        List.of("email", "phone", "birthDate"),
+        adminName,
+        ipAddress,
+        userAgent);
+    return AdminConsoleMemberResponse.withPii(user);
+  }
+
+  @Transactional(readOnly = true)
+  public List<AdminConsoleMemberResponse> exportMembers(
+      String adminName, String ipAddress, String userAgent) {
+    List<AdminConsoleMemberResponse> rows =
+        userRepository.findAll().stream()
+            .filter(u -> Boolean.TRUE.equals(u.getSignupCompleted()))
+            .map(AdminConsoleMemberResponse::withPii)
+            .toList();
+    adminLogService.logPiiAccess(
+        AdminLog.PiiTargetType.MEMBER_EXPORT,
+        "rows=" + rows.size(),
+        List.of("name", "email", "phone", "status", "joinDate"),
+        adminName,
+        ipAddress,
+        userAgent);
+    return rows;
+  }
 
   /**
    * 어드민 SPA 부트스트랩용 계약 목록.

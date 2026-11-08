@@ -2,6 +2,7 @@ package com.easyrent.backend.domain.v1.admin.dto;
 
 import com.easyrent.backend.domain.v1.user.entity.User;
 import com.easyrent.backend.domain.v1.user.entity.UserStatus;
+import com.easyrent.backend.global.util.MaskingUtil;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -38,6 +39,14 @@ public class AdminConsoleMemberResponse {
   private boolean marketingAgreed;
 
   public static AdminConsoleMemberResponse from(User u) {
+    AdminConsoleMemberResponse r = withPii(u);
+    r.email = u.getEmail() != null ? MaskingUtil.maskEmail(u.getEmail()) : null;
+    r.phone = u.getPhone() != null ? MaskingUtil.maskPhone(u.getPhone()) : null;
+    r.birthDate = u.getBirthDate() != null ? u.getBirthDate().getYear() + "년 **월 **일" : null;
+    return r;
+  }
+
+  public static AdminConsoleMemberResponse withPii(User u) {
     return AdminConsoleMemberResponse.builder()
         .code(u.getMemberCode())
         .name(u.getName())

@@ -15,9 +15,11 @@ import com.easyrent.backend.domain.v1.contract.repository.ContractRepository;
 import com.easyrent.backend.domain.v1.payment.entity.Payment;
 import com.easyrent.backend.domain.v1.payment.repository.PaymentRepository;
 import com.easyrent.backend.domain.v1.user.repository.UserRepository;
+import com.easyrent.backend.global.security.AdminPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.time.LocalDateTime;
 import java.util.Comparator;
@@ -27,6 +29,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -123,6 +126,31 @@ public class AdminConsoleController {
       @RequestBody @Valid AdminConsoleMemberStatusRequest request) {
     adminFigmaService.updateMemberStatus(memberCode, request.getStatus());
     return Map.of("memberCode", memberCode, "status", request.getStatus());
+  }
+
+  @GetMapping("/members/{code}/pii")
+  @Operation(summary = "회원 개인정보 전체 열람 (+ PII 감사 로그)")
+  public AdminConsoleMemberResponse revealMember(
+      @PathVariable String code,
+      @AuthenticationPrincipal AdminPrincipal principal,
+      HttpServletRequest request) {
+    return adminFigmaService.revealMember(
+        code,
+        principal != null ? principal.getUsername() : null,
+        AdminAuditController.resolveClientIp(request),
+        request.getHeader("User-Agent"));
+  }
+
+  @GetMapping("/export/members")
+  @Operation(summary = "회원 엑셀 내보내기용 전체 데이터 (+ 내보내기 감사 로그)")
+  public Map<String, Object> exportMembers(
+      @AuthenticationPrincipal AdminPrincipal principal, HttpServletRequest request) {
+    return Map.of(
+        "members",
+        adminFigmaService.exportMembers(
+            principal != null ? principal.getUsername() : null,
+            AdminAuditController.resolveClientIp(request),
+            request.getHeader("User-Agent")));
   }
 
   @GetMapping("/contracts/{id}/file-url")
