@@ -58,8 +58,6 @@ jobs:
           # application 은 .class 라 gzip 이 약 6배 먹히므로 tgz.
           tar cf deps.tar -C layers dependencies spring-boot-loader snapshot-dependencies
           tar czf app-layer.tgz -C layers application
-          echo "[diag] runner alert classes:"; ls layers/application/BOOT-INF/classes/com/easyrent/backend/global/alert/
-          echo "[diag] runner SecurityConfig refs SlackNotifier: $(grep -c SlackNotifier layers/application/BOOT-INF/classes/com/easyrent/backend/global/config/SecurityConfig.class || true)"
 
           # dependencies 지문. 서버에 같은 지문이 이미 있으면 158MB 전송을 통째로 건너뛴다.
           DEPS_HASH=$(find layers/dependencies layers/spring-boot-loader layers/snapshot-dependencies \
@@ -210,7 +208,7 @@ jobs:
               ssh $NODE "cd ~/easyrent-spring \
                 && rm -f layers/.deps-hash \
                 && rm -rf layers/dependencies layers/spring-boot-loader layers/snapshot-dependencies \
-                && tar xf deps.tar -C layers \
+                && tar xmf deps.tar -C layers \
                 && rm -f deps.tar \
                 && echo '$DEPS_HASH' > layers/.deps-hash"
             fi
@@ -218,10 +216,13 @@ jobs:
             # 2) 우리 코드 레이어 — 매 배포 전송하지만 gzip 후 1MB 남짓이다.
             scp app-layer.tgz Dockerfile .dockerignore deploy/docker-compose.yml spring.env $NODE:~/easyrent-spring/
             # 이전 코드 레이어를 남겨둔다 — 기동 실패 시 이걸로 되돌린다.
+            # tar -m: 압축 해제 시각으로 mtime 을 새로 찍는다. bootJar 는 모든 항목의 mtime 을 고정값으로 두므로
+            # 크기가 같은 변경 파일(예: 같은 길이의 이름 변경)을 BuildKit 이 크기·mtime 메타데이터로 '동일'하다고 보고
+            # 이전 이미지의 파일을 재사용한다 — 실제로 옛 SecurityConfig.class 가 섞여 기동 실패한 적이 있다.
             ssh $NODE "cd ~/easyrent-spring \
               && rm -rf layers/application.prev \
               && { [ -d layers/application ] && mv layers/application layers/application.prev || true; } \
-              && tar xzf app-layer.tgz -C layers \
+              && tar xzmf app-layer.tgz -C layers \
               && rm -f app-layer.tgz app.jar"
 
             # 노드별 .env 에 LOG_NODE_NAME 을 덧붙인다(be1/be2 구분 → 업로드 객체 키 충돌 방지).
@@ -273,9 +274,6 @@ jobs:
               }
 
               if [ \"\$ok\" != 1 ]; then
-                echo '[diag] node layer alert classes:'; ls layers/application/BOOT-INF/classes/com/easyrent/backend/global/alert/
-                echo \"[diag] node layer SecurityConfig refs SlackNotifier: \$(grep -c SlackNotifier layers/application/BOOT-INF/classes/com/easyrent/backend/global/config/SecurityConfig.class || true)\"
-                echo '[diag] image alert classes:'; docker run --rm --entrypoint sh easyrent-spring:latest -c 'ls /app/BOOT-INF/classes/com/easyrent/backend/global/alert/; grep -c SlackNotifier /app/BOOT-INF/classes/com/easyrent/backend/global/config/SecurityConfig.class; ls /app' || true
                 echo 'FAIL: $NODE 이 60초 안에 기동되지 않음 — 최근 로그:'
                 docker compose logs --tail=80 spring
                 rollback
