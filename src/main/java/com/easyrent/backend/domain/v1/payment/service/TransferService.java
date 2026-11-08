@@ -307,7 +307,7 @@ public class TransferService {
         .accountNumber(accountNumber)
         .accountHolder(accountHolder(contract))
         .merchantName(MERCHANT_NAME)
-        .receiverContent(receiverContent(payment))
+        .receiverContent(receiverContent(payment, contract))
         .clientNote(payment.getOrderId())
         .reservedTransferAt(reservedAt != null ? BIGS_RESERVED_AT_FORMAT.format(reservedAt) : null)
         .build();
@@ -456,15 +456,17 @@ public class TransferService {
     return truncate(holder, ACCOUNT_HOLDER_MAX);
   }
 
-  /** 임대인 통장 적요 — 사용자가 정한 통장 표시 이름, 없으면 실명, 그것도 없으면 서비스명. */
-  private static String receiverContent(Payment payment) {
+  /** 임대인 통장 적요 — 계약서의 "입금 시 표시될 이름", 없으면 사용자 표시 이름·실명, 그것도 없으면 서비스명. */
+  private static String receiverContent(Payment payment, Contract contract) {
     var user = payment.getUser();
     String name =
-        user == null
-            ? null
-            : (user.getDisplayName() != null && !user.getDisplayName().isBlank()
-                ? user.getDisplayName()
-                : user.getName());
+        contract.getTenantName() != null && !contract.getTenantName().isBlank()
+            ? contract.getTenantName()
+            : user == null
+                ? null
+                : (user.getDisplayName() != null && !user.getDisplayName().isBlank()
+                    ? user.getDisplayName()
+                    : user.getName());
     if (name == null || name.isBlank()) {
       return MERCHANT_NAME;
     }
