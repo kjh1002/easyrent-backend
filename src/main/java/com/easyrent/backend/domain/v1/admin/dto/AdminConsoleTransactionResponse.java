@@ -53,6 +53,7 @@ public class AdminConsoleTransactionResponse {
   private Long managementFee; // 관리비 (계약서)
   private Long serviceFee; // 수수료 (결제)
   private String tenantAddress; // "우리집 (서울특별시 강남구 ...)"
+  private String depositorName;
   private String payeeName; // 수취인(예금주)
   private String payeeBank; // 수취 은행
   private String payeeAccount; // 수취 계좌번호 — 마스킹된 값(****-****-1234)
@@ -123,6 +124,7 @@ public class AdminConsoleTransactionResponse {
         .managementFee(toLong(c != null ? c.getManagementFee() : null))
         .serviceFee(toLong(p.getFee()))
         .tenantAddress(buildTenantAddress(c))
+        .depositorName(c != null ? c.getTenantName() : null)
         .payeeName(c != null ? c.getLandlordDepositorName() : null)
         .payeeBank(c != null ? c.getLandlordBankName() : null)
         .payeeAccount(payeeAccountMasked)
