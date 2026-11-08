@@ -18,14 +18,14 @@ import java.util.Map;
  * <ol>
  *   <li>로거 이름이 {@code com.easyrent.backend.global.alert} 로 시작하면 무조건 버린다. 슬랙 전송 실패 WARN 이 다시 알림이 되는
  *       고리를 끊는다.
- *   <li>{@link SlackNotifier#isDispatching()} 이 true(발송 스레드)면 버린다. 발송 경로에서 라이브러리가 ERROR 를 뱉어도 재진입하지
+ *   <li>{@link AlertNotifier#isDispatching()} 이 true(발송 스레드)면 버린다. 발송 경로에서 라이브러리가 ERROR 를 뱉어도 재진입하지
  *       않는다.
  *   <li>{@link AlertThrottle} 이 시그니처(예외클래스+발생클래스)별로 억제한다.
  * </ol>
  *
  * <p>appender 는 로깅 경로 안에서 실행되므로 <b>어떤 예외도 밖으로 던지지 않는다</b>. 알림 때문에 로그가 유실되면 안 된다.
  */
-public class SlackAlertAppender extends AppenderBase<ILoggingEvent> {
+public class AlertAppender extends AppenderBase<ILoggingEvent> {
 
   /** 이 패키지에서 나온 로그 이벤트는 알림으로 만들지 않는다(루프 차단). */
   private static final String ALERT_PACKAGE = "com.easyrent.backend.global.alert";
@@ -46,8 +46,8 @@ public class SlackAlertAppender extends AppenderBase<ILoggingEvent> {
       if (loggerName.startsWith(ALERT_PACKAGE)) {
         return;
       }
-      SlackNotifier notifier = SlackNotifier.instance();
-      if (notifier == null || SlackNotifier.isDispatching() || !notifier.isEnabled()) {
+      AlertNotifier notifier = AlertNotifier.instance();
+      if (notifier == null || AlertNotifier.isDispatching() || !notifier.isEnabled()) {
         return;
       }
 

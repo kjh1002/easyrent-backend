@@ -1,6 +1,6 @@
 package com.easyrent.backend.global.config;
 
-import com.easyrent.backend.global.alert.SlackNotifier;
+import com.easyrent.backend.global.alert.AlertNotifier;
 import com.easyrent.backend.global.logging.RequestLoggingFilter;
 import com.easyrent.backend.global.security.JwtAccessDeniedHandler;
 import com.easyrent.backend.global.security.JwtAuthenticationEntryPoint;
@@ -72,7 +72,7 @@ public class SecurityConfig {
   private final JwtAccessDeniedHandler jwtAccessDeniedHandler;
 
   /** 5xx 응답 알림용 — 액세스 로그 필터가 스프링 빈이 아니라 여기서 넘겨준다. */
-  private final SlackNotifier slackNotifier;
+  private final AlertNotifier alertNotifier;
 
   /** 액추에이터 접근을 허용할 대역. 기본은 사설망(be1/be2/db/lb 전부 10.0.0.0/8 안에 있다). */
   @Value("${management.access.allowed-cidr:10.0.0.0/8}")
@@ -121,7 +121,7 @@ public class SecurityConfig {
         // 액세스 로그 + traceId. SecurityContextHolderFilter 바로 뒤(체인 안쪽)에 두어야
         // 요청 종료 시점에 SecurityContext 가 아직 살아 있어 사용자 식별자를 남길 수 있다.
         // @Component 로 두면 서블릿 컨테이너에 중복 등록되므로 여기서 직접 생성한다.
-        .addFilterAfter(new RequestLoggingFilter(slackNotifier), SecurityContextHolderFilter.class);
+        .addFilterAfter(new RequestLoggingFilter(alertNotifier), SecurityContextHolderFilter.class);
 
     return http.build();
   }

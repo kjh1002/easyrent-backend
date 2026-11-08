@@ -45,8 +45,8 @@ import org.springframework.stereotype.Component;
  * <h2>알림 → 로그 → 알림 무한루프 차단(3중)</h2>
  *
  * <ol>
- *   <li>이 패키지({@code com.easyrent.backend.global.alert})의 로거 이벤트는 {@link SlackAlertAppender} 가 무조건
- *       버린다. 발송 실패 WARN/ERROR 이 다시 알림이 되지 않는다.
+ *   <li>이 패키지({@code com.easyrent.backend.global.alert})의 로거 이벤트는 {@link AlertAppender} 가 무조건 버린다.
+ *       발송 실패 WARN/ERROR 이 다시 알림이 되지 않는다.
  *   <li>{@link #isDispatching()} — 발송 스레드에서 실행 중임을 표시하는 ThreadLocal. 발송 경로에서 (라이브러리 등이) 무엇을 로깅하든
  *       재진입을 막는다.
  *   <li>{@link AlertThrottle} 억제 — 같은 시그니처는 창당 1건. 루프가 생기더라도 발송량이 폭주하지 않는다.
@@ -55,13 +55,19 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class SlackNotifier {
+public class AlertNotifier {
 
   private static final DateTimeFormatter TIMESTAMP =
       DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-  /** 슬랙 section 블록 텍스트 상한(3000)보다 넉넉히 낮춰 잡는다. */
-  private static final int SECTION_MAX = 2_800;
+  /** Discord embed description 상한(4096)보다 넉넉히 낮춰 잡는다. */
+  private static final int SECTION_MAX = 3_800;
+
+  /** Discord embed 필드 값 상한(1024). */
+  private static final int FIELD_MAX = 1_000;
+
+  /** 429 응답의 대기 시간 상한 — 알림 스레드가 오래 묶이지 않게 한다. */
+  private static final long MAX_RETRY_AFTER_MILLIS = 5_000L;
 
   /** 상세 본문 상한 — 스택 3줄 + 메시지면 충분하다. */
   private static final int BODY_MAX = 1_200;
@@ -78,15 +84,21 @@ public class SlackNotifier {
   private static final ThreadLocal<Boolean> DISPATCHING = new ThreadLocal<>();
 
   /** logback appender / 스프링 컨텍스트 밖에서 접근하기 위한 홀더. */
-  private static volatile SlackNotifier instance;
+  private static volatile AlertNotifier instance;
 
   private final AlertThrottle alertThrottle;
   private final ObjectMapper objectMapper = new ObjectMapper();
 
-  @Value("${alert.slack.webhook-url:}")
-  private String webhookUrl;
+  @Value("${alert.discord.webhook.system:}")
+  private String systemWebhook;
 
-  @Value("${alert.slack.enabled:true}")
+  @Value("${alert.discord.webhook.payment:}")
+  private String paymentWebhook;
+
+  @Value("${alert.discord.webhook.contract:}")
+  private String contractWebhook;
+
+  @Value("${alert.enabled:true}")
   private boolean enabled;
 
   @Value("${alert.throttle-seconds:300}")
@@ -110,7 +122,7 @@ public class SlackNotifier {
 
           @Override
           public Thread newThread(Runnable runnable) {
-            Thread thread = new Thread(runnable, "slack-alert-" + seq.incrementAndGet());
+            Thread thread = new Thread(runnable, "discord-alert-" + seq.incrementAndGet());
             // 데몬으로 두어 종료를 붙잡지 않는다.
             thread.setDaemon(true);
             return thread;
@@ -128,9 +140,9 @@ public class SlackNotifier {
 
     instance = this;
     if (!isEnabled()) {
-      log.info("[Alert] 슬랙 알림 비활성 — webhook 미설정 또는 alert.slack.enabled=false");
+      log.info("[Alert] Discord 알림 비활성 — webhook 미설정 또는 alert.enabled=false");
     } else {
-      log.info("[Alert] 슬랙 알림 활성 node={} throttleSeconds={}", resolvedNode, throttleSeconds);
+      log.info("[Alert] Discord 알림 활성 node={} throttleSeconds={}", resolvedNode, throttleSeconds);
     }
   }
 
@@ -143,7 +155,7 @@ public class SlackNotifier {
   }
 
   /** logback appender 등 DI 를 받을 수 없는 지점에서 사용. 컨텍스트 준비 전이면 null. */
-  public static SlackNotifier instance() {
+  public static AlertNotifier instance() {
     return instance;
   }
 
@@ -154,7 +166,17 @@ public class SlackNotifier {
 
   /** 웹훅이 설정돼 있고 스위치가 켜져 있는지. 꺼져 있으면 모든 send 는 즉시 no-op. */
   public boolean isEnabled() {
-    return enabled && webhookUrl != null && !webhookUrl.isBlank();
+    return enabled && !isBlank(systemWebhook);
+  }
+
+  private String webhookFor(AlertChannel channel) {
+    String url =
+        switch (channel) {
+          case PAYMENT -> paymentWebhook;
+          case CONTRACT -> contractWebhook;
+          case SYSTEM -> systemWebhook;
+        };
+    return isBlank(url) ? systemWebhook : url;
   }
 
   /** be1/be2 등 노드 식별자. */
@@ -168,7 +190,28 @@ public class SlackNotifier {
    * @param context 회색 컨텍스트 줄에 들어갈 부가 정보. <b>PII 금지</b> — 식별자만 넣을 것.
    */
   public void send(AlertLevel level, String title, String body, Map<String, String> context) {
-    send(level, title, body, context, title);
+    send(AlertChannel.SYSTEM, level, title, body, context, title, throttleSeconds);
+  }
+
+  /** 지정한 채널로 알림 발송(억제 키는 제목). */
+  public void send(
+      AlertChannel channel,
+      AlertLevel level,
+      String title,
+      String body,
+      Map<String, String> context) {
+    send(channel, level, title, body, context, title, throttleSeconds);
+  }
+
+  /** 지정한 채널로 알림 발송(억제 키 지정). */
+  public void send(
+      AlertChannel channel,
+      AlertLevel level,
+      String title,
+      String body,
+      Map<String, String> context,
+      String signature) {
+    send(channel, level, title, body, context, signature, throttleSeconds);
   }
 
   /**
@@ -178,7 +221,7 @@ public class SlackNotifier {
    */
   public void send(
       AlertLevel level, String title, String body, Map<String, String> context, String signature) {
-    send(level, title, body, context, signature, throttleSeconds);
+    send(AlertChannel.SYSTEM, level, title, body, context, signature, throttleSeconds);
   }
 
   /**
@@ -193,16 +236,29 @@ public class SlackNotifier {
       Map<String, String> context,
       String signature,
       long windowSeconds) {
+    send(AlertChannel.SYSTEM, level, title, body, context, signature, windowSeconds);
+  }
+
+  public void send(
+      AlertChannel channel,
+      AlertLevel level,
+      String title,
+      String body,
+      Map<String, String> context,
+      String signature,
+      long windowSeconds) {
     if (!isEnabled() || isDispatching()) {
       return;
     }
     try {
-      String key = level.name() + '|' + (isBlank(signature) ? title : signature);
-      AlertThrottle.Decision decision = alertThrottle.evaluate(key, level, title, windowSeconds);
+      String key =
+          channel.name() + '|' + level.name() + '|' + (isBlank(signature) ? title : signature);
+      AlertThrottle.Decision decision =
+          alertThrottle.evaluate(key, channel, level, title, windowSeconds);
       if (!decision.allow()) {
         return;
       }
-      dispatch(level, title, body, mergeContext(context, 1L));
+      dispatch(channel, level, title, body, mergeContext(context, 1L));
     } catch (Exception e) {
       log.warn("[Alert] 알림 준비 실패 title={}: {}", title, e.getMessage());
     }
@@ -213,12 +269,17 @@ public class SlackNotifier {
    *
    * @return 발송 큐에 실렸으면 true, 비활성이면 false
    */
-  public boolean sendNow(AlertLevel level, String title, String body, Map<String, String> context) {
+  public boolean sendNow(
+      AlertChannel channel,
+      AlertLevel level,
+      String title,
+      String body,
+      Map<String, String> context) {
     if (!isEnabled() || isDispatching()) {
       return false;
     }
     try {
-      dispatch(level, title, body, mergeContext(context, 1L));
+      dispatch(channel, level, title, body, mergeContext(context, 1L));
       return true;
     } catch (Exception e) {
       log.warn("[Alert] 즉시 발송 실패 title={}: {}", title, e.getMessage());
@@ -241,6 +302,7 @@ public class SlackNotifier {
       for (AlertThrottle.Summary summary : summaries) {
         long minutes = Math.max(1L, summary.windowSeconds() / 60L);
         dispatch(
+            summary.channel(),
             summary.level(),
             summary.title() + " (반복 요약)",
             "지난 " + minutes + "분간 " + summary.count() + "회 더 발생했습니다.",
@@ -279,28 +341,34 @@ public class SlackNotifier {
     return merged;
   }
 
-  private void dispatch(AlertLevel level, String title, String body, Map<String, String> context) {
+  private void dispatch(
+      AlertChannel channel,
+      AlertLevel level,
+      String title,
+      String body,
+      Map<String, String> context) {
     String payload = buildPayload(level, title, body, context);
+    String url = webhookFor(channel);
     executor.execute(
         () -> {
           DISPATCHING.set(Boolean.TRUE);
           try {
-            post(payload);
+            post(url, payload);
           } catch (Exception e) {
             // 여기서 죽으면 스레드풀 스레드가 사라지므로 무조건 삼킨다.
-            log.warn("[Alert] 슬랙 발송 중 예외: {}", e.getMessage());
+            log.warn("[Alert] Discord 발송 중 예외: {}", e.getMessage());
           } finally {
             DISPATCHING.remove();
           }
         });
   }
 
-  /** 5초 타임아웃, 실패 시 1회 재시도. 두 번 다 실패하면 포기하고 WARN 만 남긴다. */
-  private void post(String payload) {
+  /** 5초 타임아웃, 실패 시 1회 재시도. 429 면 Retry-After(최대 5초)만큼 기다렸다 재시도한다. */
+  private void post(String url, String payload) {
     for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       try {
         HttpRequest request =
-            HttpRequest.newBuilder(URI.create(webhookUrl.trim()))
+            HttpRequest.newBuilder(URI.create(url.trim()))
                 .timeout(HTTP_TIMEOUT)
                 .header("Content-Type", "application/json; charset=utf-8")
                 .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8))
@@ -311,99 +379,77 @@ public class SlackNotifier {
           return;
         }
         log.warn(
-            "[Alert] 슬랙 응답 오류 status={} attempt={}/{}",
+            "[Alert] Discord 응답 오류 status={} attempt={}/{}",
             response.statusCode(),
             attempt,
             MAX_ATTEMPTS);
+        if (response.statusCode() == 429 && attempt < MAX_ATTEMPTS) {
+          Thread.sleep(retryAfterMillis(response));
+        }
       } catch (InterruptedException e) {
         Thread.currentThread().interrupt();
         return;
       } catch (Exception e) {
-        log.warn("[Alert] 슬랙 전송 실패 attempt={}/{}: {}", attempt, MAX_ATTEMPTS, e.getMessage());
+        log.warn("[Alert] Discord 전송 실패 attempt={}/{}: {}", attempt, MAX_ATTEMPTS, e.getMessage());
       }
     }
   }
 
+  private static long retryAfterMillis(HttpResponse<String> response) {
+    try {
+      double seconds = Double.parseDouble(response.headers().firstValue("Retry-After").orElse("1"));
+      return Math.min(MAX_RETRY_AFTER_MILLIS, (long) (seconds * 1000));
+    } catch (NumberFormatException e) {
+      return 1_000L;
+    }
+  }
+
   /**
-   * attachments[].color + blocks 조합.
+   * Discord embed 1건. 제목에 심각도 이모지, 색은 심각도, 본문은 코드 블록, 노드·traceId 등은 필드.
    *
-   * <pre>
-   * 🔴 *제목* · `be1`
-   * ```상세```
-   * (회색 컨텍스트) traceId: ab12cd34 · path: /api/... · 발생: 1회 · 시각: ...
-   * </pre>
+   * <p>allowed_mentions 를 비워 본문에 @everyone 이 섞여도 아무도 호출되지 않게 한다.
    */
-  private String buildPayload(
-      AlertLevel level, String title, String body, Map<String, String> context) {
-    StringBuilder headline = new StringBuilder();
-    headline
-        .append(level.emoji())
-        .append(' ')
-        .append('*')
-        .append(AlertSanitizer.escapeMrkdwn(AlertSanitizer.text(title, 150)))
-        .append('*')
-        .append(" · `")
-        .append(AlertSanitizer.escapeMrkdwn(node()))
-        .append('`');
+  String buildPayload(AlertLevel level, String title, String body, Map<String, String> context) {
+    ObjectNode embed = objectMapper.createObjectNode();
+    embed.put("title", truncate(level.emoji() + " " + AlertSanitizer.text(title, 150), 256));
+    embed.put("color", Integer.parseInt(level.color().substring(1), 16));
 
     if (body != null && !body.isBlank()) {
-      String safeBody = AlertSanitizer.escapeMrkdwn(AlertSanitizer.text(body, BODY_MAX));
-      headline.append("\n```").append(safeBody.replace("```", "'''")).append("```");
-    }
-    String sectionText = headline.toString();
-    if (sectionText.length() > SECTION_MAX) {
-      sectionText = sectionText.substring(0, SECTION_MAX) + "…";
+      String safeBody = AlertSanitizer.text(body, BODY_MAX).replace("```", "'''");
+      embed.put("description", truncate("```\n" + safeBody + "\n```", SECTION_MAX));
     }
 
-    ObjectNode section = objectMapper.createObjectNode();
-    section.put("type", "section");
-    ObjectNode sectionBody = section.putObject("text");
-    sectionBody.put("type", "mrkdwn");
-    sectionBody.put("text", sectionText);
-
-    ArrayNode blocks = objectMapper.createArrayNode();
-    blocks.add(section);
-
-    if (context != null && !context.isEmpty()) {
-      StringBuilder contextText = new StringBuilder();
+    ArrayNode fields = embed.putArray("fields");
+    addField(fields, "노드", node());
+    if (context != null) {
       for (Map.Entry<String, String> entry : context.entrySet()) {
-        if (contextText.length() > 0) {
-          contextText.append("  ·  ");
+        if (fields.size() >= 25) {
+          break;
         }
-        contextText
-            .append('`')
-            .append(AlertSanitizer.escapeMrkdwn(entry.getKey()))
-            .append("` ")
-            .append(AlertSanitizer.escapeMrkdwn(String.valueOf(entry.getValue())));
+        addField(fields, entry.getKey(), String.valueOf(entry.getValue()));
       }
-      ObjectNode contextBlock = objectMapper.createObjectNode();
-      contextBlock.put("type", "context");
-      ArrayNode elements = contextBlock.putArray("elements");
-      ObjectNode element = elements.addObject();
-      element.put("type", "mrkdwn");
-      element.put(
-          "text",
-          contextText.length() > SECTION_MAX
-              ? contextText.substring(0, SECTION_MAX)
-              : contextText.toString());
-      blocks.add(contextBlock);
     }
-
-    ObjectNode attachment = objectMapper.createObjectNode();
-    attachment.put("color", level.color());
-    attachment.set("blocks", blocks);
-    // 알림 미리보기/접근성용 대체 텍스트(블록 미지원 클라이언트).
-    attachment.put("fallback", AlertSanitizer.escapeMrkdwn(AlertSanitizer.text(title, 150)));
 
     ObjectNode root = objectMapper.createObjectNode();
-    ArrayNode attachments = root.putArray("attachments");
-    attachments.add(attachment);
+    root.putArray("embeds").add(embed);
+    root.putObject("allowed_mentions").putArray("parse");
     try {
       return objectMapper.writeValueAsString(root);
     } catch (Exception e) {
       // Jackson 직렬화가 실패할 일은 사실상 없지만, 실패해도 알림 하나는 나가게 최소 페이로드로 대체.
-      return "{\"text\":\"" + level.emoji() + " alert serialize failed\"}";
+      return "{\"content\":\"" + level.emoji() + " alert serialize failed\"}";
     }
+  }
+
+  private static void addField(ArrayNode fields, String name, String value) {
+    ObjectNode field = fields.addObject();
+    field.put("name", truncate(isBlank(name) ? "-" : name, 256));
+    field.put("value", truncate(isBlank(value) ? "-" : value, FIELD_MAX));
+    field.put("inline", true);
+  }
+
+  private static String truncate(String value, int max) {
+    return value.length() > max ? value.substring(0, max - 1) + "…" : value;
   }
 
   private String resolveNodeName() {

@@ -1,7 +1,7 @@
 package com.easyrent.backend.global.logging;
 
 import com.easyrent.backend.global.alert.AlertLevel;
-import com.easyrent.backend.global.alert.SlackNotifier;
+import com.easyrent.backend.global.alert.AlertNotifier;
 import com.easyrent.backend.global.util.OciUtil;
 import java.io.IOException;
 import java.io.InputStream;
@@ -66,7 +66,7 @@ public class LogArchiveScheduler {
       Map.of("easyrent.jsonl", Boolean.FALSE, "security.jsonl", Boolean.TRUE);
 
   private final OciUtil ociUtil;
-  private final SlackNotifier slackNotifier;
+  private final AlertNotifier alertNotifier;
 
   @Value("${log.dir:/app/logs}")
   private String logDir;
@@ -226,7 +226,7 @@ public class LogArchiveScheduler {
    */
   private void notifyUploadFailure(String bucket, Exception e) {
     try {
-      slackNotifier.send(
+      alertNotifier.send(
           AlertLevel.WARN,
           "로그 업로드 실패",
           "오프박스 아카이브 업로드가 실패했습니다. 계속되면 로그 증거 보존이 끊깁니다.\n예외=" + e.getClass().getSimpleName(),

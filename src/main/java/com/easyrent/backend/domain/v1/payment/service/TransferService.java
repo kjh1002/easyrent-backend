@@ -16,8 +16,9 @@ import com.easyrent.backend.domain.v1.payment.entity.TransferRequest.TransferSta
 import com.easyrent.backend.domain.v1.payment.enums.ReceiverBankCode;
 import com.easyrent.backend.domain.v1.payment.repository.PaymentRepository;
 import com.easyrent.backend.domain.v1.payment.repository.TransferRequestRepository;
+import com.easyrent.backend.global.alert.AlertChannel;
 import com.easyrent.backend.global.alert.AlertLevel;
-import com.easyrent.backend.global.alert.SlackNotifier;
+import com.easyrent.backend.global.alert.AlertNotifier;
 import com.easyrent.backend.global.exception.CustomException;
 import com.easyrent.backend.global.exception.ErrorCode;
 import com.easyrent.backend.global.service.EncryptionService;
@@ -71,7 +72,7 @@ public class TransferService {
   private final TransferRequestRepository transferRequestRepository;
   private final BigsTransferClient bigsTransferClient;
   private final EncryptionService encryptionService;
-  private final SlackNotifier slackNotifier;
+  private final AlertNotifier alertNotifier;
   private final ReferralRewardService referralRewardService;
 
   @Value("${bigs.firm-bank-id:}")
@@ -423,7 +424,8 @@ public class TransferService {
         payment.getOrderId(),
         item.getDescription());
     try {
-      slackNotifier.send(
+      alertNotifier.send(
+          AlertChannel.PAYMENT,
           AlertLevel.CRITICAL,
           "임대인 이체 실패 — 빅스페이먼츠",
           "이체 실패로 임대인 미입금 상태. 계좌 확인 후 재등록 필요. 주문=" + payment.getOrderId(),

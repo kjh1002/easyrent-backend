@@ -29,7 +29,7 @@ public class DiskUsageMonitor {
 
   private static final long GIB = 1024L * 1024L * 1024L;
 
-  private final SlackNotifier slackNotifier;
+  private final AlertNotifier alertNotifier;
 
   @Value("${log.dir:/app/logs}")
   private String logDir;
@@ -40,7 +40,7 @@ public class DiskUsageMonitor {
   /** 매시 3분에 검사(정각 배치들과 겹치지 않게 살짝 비켜 둔다). */
   @Scheduled(cron = "${alert.disk.cron:0 3 * * * *}")
   public void checkDiskUsage() {
-    if (!slackNotifier.isEnabled()) {
+    if (!alertNotifier.isEnabled()) {
       return;
     }
     try {
@@ -76,12 +76,12 @@ public class DiskUsageMonitor {
               used / (double) GIB,
               usable / (double) GIB);
 
-      slackNotifier.send(
+      alertNotifier.send(
           AlertLevel.WARN,
           "디스크 사용률 임계 초과",
           body,
           context,
-          "disk:" + slackNotifier.node(),
+          "disk:" + alertNotifier.node(),
           ONE_DAY_SECONDS);
     } catch (Exception e) {
       // 감시 실패가 앱에 영향을 주면 안 된다.

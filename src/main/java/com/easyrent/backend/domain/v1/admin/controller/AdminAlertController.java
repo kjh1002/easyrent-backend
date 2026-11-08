@@ -1,7 +1,8 @@
 package com.easyrent.backend.domain.v1.admin.controller;
 
+import com.easyrent.backend.global.alert.AlertChannel;
 import com.easyrent.backend.global.alert.AlertLevel;
-import com.easyrent.backend.global.alert.SlackNotifier;
+import com.easyrent.backend.global.alert.AlertNotifier;
 import com.easyrent.backend.global.logging.SecurityAuditLogger;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -30,11 +31,13 @@ import org.springframework.web.bind.annotation.RestController;
 @SecurityRequirement(name = "JWT")
 public class AdminAlertController {
 
-  private final SlackNotifier slackNotifier;
+  private final AlertNotifier alertNotifier;
   private final SecurityAuditLogger securityAuditLogger;
 
   @PostMapping("/test")
-  @Operation(summary = "알림 발송 테스트", description = "샘플 알림 1건을 슬랙으로 발송한다. 억제 창을 무시하고 즉시 보낸다.")
+  @Operation(
+      summary = "알림 발송 테스트",
+      description = "시스템·결제·계약서 검수 채널에 샘플 알림을 1건씩 발송한다. 억제 창을 무시하고 즉시 보낸다.")
   public ResponseEntity<Map<String, Object>> sendTestAlert() {
     String actor = SecurityAuditLogger.currentActor();
 
@@ -42,19 +45,23 @@ public class AdminAlertController {
     context.put("요청자", actor);
     context.put("종류", "연동 점검");
 
-    boolean sent =
-        slackNotifier.sendNow(
-            AlertLevel.INFO,
-            "알림 연동 테스트",
-            "관리자 콘솔에서 발송한 샘플 알림입니다. 이 메시지가 보이면 웹훅 연동은 정상입니다.",
-            context);
+    boolean sent = true;
+    for (AlertChannel channel : AlertChannel.values()) {
+      sent &=
+          alertNotifier.sendNow(
+              channel,
+              AlertLevel.INFO,
+              "알림 연동 테스트 (" + channel.name() + ")",
+              "관리자 콘솔에서 발송한 샘플 알림입니다. 이 메시지가 보이면 이 채널의 웹훅 연동은 정상입니다.",
+              context);
+    }
 
     // 누가 테스트 알림을 쐈는지도 감사 로그로 남긴다(알림 채널 스팸의 출처 추적).
     securityAuditLogger.event(
         "alert_test_sent",
         actor,
         "ALERT",
-        slackNotifier.node(),
+        alertNotifier.node(),
         sent ? SecurityAuditLogger.RESULT_SUCCESS : SecurityAuditLogger.RESULT_FAILURE);
 
     return ResponseEntity.ok(Map.of("sent", sent));

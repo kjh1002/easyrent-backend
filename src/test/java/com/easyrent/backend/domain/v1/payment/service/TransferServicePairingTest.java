@@ -22,7 +22,7 @@ import com.easyrent.backend.domain.v1.payment.entity.TransferRequest;
 import com.easyrent.backend.domain.v1.payment.entity.TransferRequest.TransferStatus;
 import com.easyrent.backend.domain.v1.payment.repository.PaymentRepository;
 import com.easyrent.backend.domain.v1.payment.repository.TransferRequestRepository;
-import com.easyrent.backend.global.alert.SlackNotifier;
+import com.easyrent.backend.global.alert.AlertNotifier;
 import com.easyrent.backend.global.exception.CustomException;
 import com.easyrent.backend.global.exception.ErrorCode;
 import com.easyrent.backend.global.service.EncryptionService;
@@ -71,7 +71,7 @@ class TransferServicePairingTest {
             transferRequestRepository,
             bigsTransferClient,
             encryptionService,
-            mock(SlackNotifier.class),
+            mock(AlertNotifier.class),
             mock(ReferralRewardService.class));
     ReflectionTestUtils.setField(transferService, "firmBankId", "firm-1");
     ReflectionTestUtils.setField(transferService, "bigsUserId", "user-1");

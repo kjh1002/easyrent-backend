@@ -2,7 +2,7 @@ package com.easyrent.backend.domain.v1.contract.service;
 
 import com.easyrent.backend.domain.v1.contract.service.AnalysisCacheService.CachedAnalysis;
 import com.easyrent.backend.global.alert.AlertLevel;
-import com.easyrent.backend.global.alert.SlackNotifier;
+import com.easyrent.backend.global.alert.AlertNotifier;
 import com.easyrent.backend.global.exception.CustomException;
 import com.easyrent.backend.global.exception.ErrorCode;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -44,7 +44,7 @@ public class GeminiOcrService {
   private final AnalysisCacheService analysisCacheService;
   private final Bucket rpmBucket;
   private final Bucket tpmBucket;
-  private final SlackNotifier slackNotifier;
+  private final AlertNotifier alertNotifier;
   private final ObjectMapper objectMapper = new ObjectMapper();
   private final HttpClient httpClient = HttpClient.newHttpClient();
 
@@ -52,11 +52,11 @@ public class GeminiOcrService {
       AnalysisCacheService analysisCacheService,
       @Qualifier("geminiRpmBucket") Bucket rpmBucket,
       @Qualifier("geminiTpmBucket") Bucket tpmBucket,
-      SlackNotifier slackNotifier) {
+      AlertNotifier alertNotifier) {
     this.analysisCacheService = analysisCacheService;
     this.rpmBucket = rpmBucket;
     this.tpmBucket = tpmBucket;
-    this.slackNotifier = slackNotifier;
+    this.alertNotifier = alertNotifier;
   }
 
   /**
@@ -66,7 +66,7 @@ public class GeminiOcrService {
    */
   private void notifyGeminiFailure(String stage, String reason) {
     try {
-      slackNotifier.send(
+      alertNotifier.send(
           AlertLevel.EXTERNAL,
           "외부 서비스 실패 — Gemini OCR",
           "Gemini 호출이 실패했습니다. 단계=" + stage + ", 사유=" + reason,

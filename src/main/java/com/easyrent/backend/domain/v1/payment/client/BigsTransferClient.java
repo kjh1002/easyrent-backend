@@ -5,8 +5,9 @@ import com.easyrent.backend.domain.v1.payment.dto.bigs.BigsReservationCancelResp
 import com.easyrent.backend.domain.v1.payment.dto.bigs.BigsReservationItemsResponse;
 import com.easyrent.backend.domain.v1.payment.dto.bigs.BigsTransferRegisterRequest;
 import com.easyrent.backend.domain.v1.payment.dto.bigs.BigsTransferRegisterResponse;
+import com.easyrent.backend.global.alert.AlertChannel;
 import com.easyrent.backend.global.alert.AlertLevel;
-import com.easyrent.backend.global.alert.SlackNotifier;
+import com.easyrent.backend.global.alert.AlertNotifier;
 import com.easyrent.backend.global.exception.CustomException;
 import com.easyrent.backend.global.exception.ErrorCode;
 import java.time.Duration;
@@ -46,19 +47,19 @@ public class BigsTransferClient {
   private final WebClient webClient;
   private final String transferApiKey;
   private final String inquiryApiKey;
-  private final SlackNotifier slackNotifier;
+  private final AlertNotifier alertNotifier;
 
   public BigsTransferClient(
       WebClient.Builder webClientBuilder,
       @Value("${bigs.api.base-url:}") String baseUrl,
       @Value("${bigs.api.transfer-key:}") String transferApiKey,
       @Value("${bigs.api.inquiry-key:}") String inquiryApiKey,
-      SlackNotifier slackNotifier) {
+      AlertNotifier alertNotifier) {
     this.webClient =
         (baseUrl == null || baseUrl.isBlank()) ? null : webClientBuilder.baseUrl(baseUrl).build();
     this.transferApiKey = blankToNull(transferApiKey);
     this.inquiryApiKey = blankToNull(inquiryApiKey);
-    this.slackNotifier = slackNotifier;
+    this.alertNotifier = alertNotifier;
   }
 
   /** 이체 등록 계열(등록·예약·취소) 사용 가능 여부 — base-url + 등록용 키가 모두 설정돼야 한다. */
@@ -252,7 +253,8 @@ public class BigsTransferClient {
   /** 외부 이체 실패 알림. 다날과 동일 원칙 — <b>금액·계좌정보는 절대 싣지 않는다.</b> 식별자(orderId/requestId)와 사유 코드만 넣는다. */
   private void notifyFailure(String operation, String reference, String reason) {
     try {
-      slackNotifier.send(
+      alertNotifier.send(
+          AlertChannel.PAYMENT,
           AlertLevel.EXTERNAL,
           "외부 서비스 실패 — 빅스페이먼츠 이체",
           "빅스 " + operation + " 실패. 참조=" + nullSafe(reference) + ", 사유=" + reason,

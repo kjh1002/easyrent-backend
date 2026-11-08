@@ -4,8 +4,9 @@ import com.easyrent.backend.domain.v1.payment.dto.pg.DanalCancelRequest;
 import com.easyrent.backend.domain.v1.payment.dto.pg.DanalCancelResponse;
 import com.easyrent.backend.domain.v1.payment.dto.pg.DanalConfirmRequest;
 import com.easyrent.backend.domain.v1.payment.dto.pg.DanalConfirmResponse;
+import com.easyrent.backend.global.alert.AlertChannel;
 import com.easyrent.backend.global.alert.AlertLevel;
-import com.easyrent.backend.global.alert.SlackNotifier;
+import com.easyrent.backend.global.alert.AlertNotifier;
 import com.easyrent.backend.global.exception.CustomException;
 import com.easyrent.backend.global.exception.ErrorCode;
 import java.nio.charset.StandardCharsets;
@@ -40,7 +41,7 @@ public class DanalPaymentClient {
   private final String authorizationHeader;
   private final String preSettlementMerchantId;
   private final String preSettlementAuthorizationHeader;
-  private final SlackNotifier slackNotifier;
+  private final AlertNotifier alertNotifier;
 
   public DanalPaymentClient(
       WebClient.Builder webClientBuilder,
@@ -49,13 +50,13 @@ public class DanalPaymentClient {
       @Value("${danal.api.secret-key:}") String secretKey,
       @Value("${danal.merchant-id-presettlement}") String preSettlementMerchantId,
       @Value("${danal.api.secret-key-presettlement:}") String preSettlementSecretKey,
-      SlackNotifier slackNotifier) {
+      AlertNotifier alertNotifier) {
     this.merchantId = merchantId;
     this.authorizationHeader = buildBasicAuthHeader(secretKey);
     this.preSettlementMerchantId = preSettlementMerchantId;
     this.preSettlementAuthorizationHeader = buildBasicAuthHeader(preSettlementSecretKey);
     this.webClient = webClientBuilder.baseUrl(baseUrl).build();
-    this.slackNotifier = slackNotifier;
+    this.alertNotifier = alertNotifier;
   }
 
   /**
@@ -66,7 +67,8 @@ public class DanalPaymentClient {
    */
   private void notifyPgFailure(String operation, String reference, String reason) {
     try {
-      slackNotifier.send(
+      alertNotifier.send(
+          AlertChannel.PAYMENT,
           AlertLevel.EXTERNAL,
           "외부 서비스 실패 — 다날 PG",
           "다날 " + operation + " 실패. 참조=" + reference + ", 사유=" + reason,

@@ -4,7 +4,7 @@ import com.easyrent.backend.domain.v1.admin.entity.AdminAccount;
 import com.easyrent.backend.domain.v1.admin.entity.AdminRole;
 import com.easyrent.backend.domain.v1.admin.repository.AdminAccountRepository;
 import com.easyrent.backend.global.alert.AlertLevel;
-import com.easyrent.backend.global.alert.SlackNotifier;
+import com.easyrent.backend.global.alert.AlertNotifier;
 import com.easyrent.backend.global.exception.CustomException;
 import com.easyrent.backend.global.exception.ErrorCode;
 import com.easyrent.backend.global.logging.SecurityAuditLogger;
@@ -36,7 +36,7 @@ public class AdminAuthService {
   private final TotpService totpService;
   private final RedisTemplate<String, String> redisTemplate;
   private final SecurityAuditLogger securityAuditLogger;
-  private final SlackNotifier slackNotifier;
+  private final AlertNotifier alertNotifier;
 
   @Value("${admin.totp.issuer:Easyrent Admin}")
   private String totpIssuer;
@@ -122,7 +122,7 @@ public class AdminAuthService {
    */
   private void notifyLockout(String username, long attempts) {
     try {
-      slackNotifier.send(
+      alertNotifier.send(
           AlertLevel.SECURITY,
           "관리자 로그인 실패 급증",
           "관리자 계정이 연속 실패 "

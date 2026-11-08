@@ -70,9 +70,9 @@
 
       appender 안에서 다시 알림 종류(DB/Redis 연결 실패 vs 일반 에러)를 판별하고,
       com.easyrent.backend.global.alert.* 로거 이벤트는 스스로 버려 무한루프를 끊는다.
-      실제 HTTP 전송은 SlackNotifier 의 전용 스레드풀에서 이뤄지므로 로깅 경로를 막지 않는다.
+      실제 HTTP 전송은 AlertNotifier 의 전용 스레드풀에서 이뤄지므로 로깅 경로를 막지 않는다.
     -->
-    <appender name="SLACK" class="com.easyrent.backend.global.alert.SlackAlertAppender">
+    <appender name="SLACK" class="com.easyrent.backend.global.alert.AlertAppender">
       <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
         <level>ERROR</level>
       </filter>

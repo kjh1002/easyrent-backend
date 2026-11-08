@@ -24,8 +24,9 @@ import com.easyrent.backend.domain.v1.payment.service.PaymentService;
 import com.easyrent.backend.domain.v1.payment.service.PreSettlementService;
 import com.easyrent.backend.domain.v1.user.entity.User;
 import com.easyrent.backend.domain.v1.user.repository.UserRepository;
+import com.easyrent.backend.global.alert.AlertChannel;
 import com.easyrent.backend.global.alert.AlertLevel;
-import com.easyrent.backend.global.alert.SlackNotifier;
+import com.easyrent.backend.global.alert.AlertNotifier;
 import com.easyrent.backend.global.exception.CustomException;
 import com.easyrent.backend.global.exception.ErrorCode;
 import com.easyrent.backend.global.service.EncryptionService;
@@ -60,7 +61,7 @@ public class ContractService {
   private final PaymentRepository paymentRepository;
   private final OciUtil ociUtil;
   private final EncryptionService encryptionService;
-  private final SlackNotifier slackNotifier;
+  private final AlertNotifier alertNotifier;
   private final NotificationService notificationService;
   private final AlimTalkService alimTalkService;
   private final PreSettlementService preSettlementService;
@@ -374,7 +375,8 @@ public class ContractService {
       if (reason != null && !reason.isBlank()) {
         ctx.put("사유", reason.length() > 100 ? reason.substring(0, 100) + "…" : reason);
       }
-      slackNotifier.send(
+      alertNotifier.send(
+          AlertChannel.CONTRACT,
           AlertLevel.INFO,
           "계약서 검수 신청",
           "관리자 검수가 필요한 계약이 등록됐습니다. 관리자 콘솔 > 계약서 검수에서 확인해주세요.",

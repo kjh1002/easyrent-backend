@@ -1,7 +1,7 @@
 package com.easyrent.backend.domain.v1.notification.sms;
 
 import com.easyrent.backend.global.alert.AlertLevel;
-import com.easyrent.backend.global.alert.SlackNotifier;
+import com.easyrent.backend.global.alert.AlertNotifier;
 import com.easyrent.backend.global.config.AsyncConfig;
 import com.solapi.sdk.SolapiClient;
 import com.solapi.sdk.message.dto.response.MultipleDetailMessageSentResponse;
@@ -33,7 +33,7 @@ public class MarketingSmsSender {
 
   static final String AD_PREFIX = "(광고)이지렌트";
 
-  private final SlackNotifier slackNotifier;
+  private final AlertNotifier alertNotifier;
 
   @Value("${solapi.api-key:}")
   private String apiKey;
@@ -105,7 +105,7 @@ public class MarketingSmsSender {
 
   private void notifyFailure(int requested, int failed) {
     try {
-      slackNotifier.send(
+      alertNotifier.send(
           AlertLevel.EXTERNAL,
           "외부 서비스 실패 — 광고 문자",
           "광고 문자 일부가 발송되지 않았습니다. 성공=" + requested + "건, 실패=" + failed + "건",

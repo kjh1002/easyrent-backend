@@ -7,11 +7,11 @@
 
 | 클래스 | 역할 |
 |---|---|
-| `global/alert/SlackNotifier.java` | 웹훅 발송기. 비동기·타임아웃 5초·재시도 1회. 웹훅이 비어 있으면 전체 비활성 |
+| `global/alert/AlertNotifier.java` | 웹훅 발송기. 비동기·타임아웃 5초·재시도 1회. 웹훅이 비어 있으면 전체 비활성 |
 | `global/alert/AlertThrottle.java` | 중복 억제. 키별 첫 발생 즉시 발송 + 창 종료 시 요약 1건 |
 | `global/alert/AlertLevel.java` | 레벨별 이모지/색 |
 | `global/alert/AlertSanitizer.java` | PII·비밀값 제거, IP 마스킹, 길이 절단 |
-| `global/alert/SlackAlertAppender.java` | logback appender — ERROR 로그를 알림으로 전환(prod 전용) |
+| `global/alert/AlertAppender.java` | logback appender — ERROR 로그를 알림으로 전환(prod 전용) |
 | `global/alert/DiskUsageMonitor.java` | 로그 파티션 사용률 감시(매시간 검사, 1일 1회 알림) |
 | `domain/v1/admin/controller/AdminAlertController.java` | 연동 점검용 관리자 API |
 
@@ -19,12 +19,12 @@
 
 | 종류 | 레벨 | 트리거 위치 | 억제 키 |
 |---|---|---|---|
-| 애플리케이션 에러 | 🔴 CRITICAL | `SlackAlertAppender` (root logger 의 ERROR) | `error:{예외클래스}@{로거}` |
+| 애플리케이션 에러 | 🔴 CRITICAL | `AlertAppender` (root logger 의 ERROR) | `error:{예외클래스}@{로거}` |
 | 5xx 응답 | 🟠 WARN | `RequestLoggingFilter` — `status >= 500` | `http5xx:{경로}:{상태}` |
 | 비정상 종료 감지 | 🟣 LIFECYCLE | `ApplicationLifecycleLogger` 기동 시 | `unclean-shutdown:{노드}` |
 | 앱 기동 완료 | 🔵 INFO | `ApplicationLifecycleLogger` — `ApplicationReadyEvent` | `startup:{노드}` |
 | 관리자 로그인 실패 급증 | 🟡 SECURITY | `AdminAuthService` — 실패 5회 잠금 시 | `admin-lockout:{관리자명}` |
-| DB/Redis 연결 실패 | 🔴 CRITICAL | `SlackAlertAppender` — 예외 체인에서 패턴 검출 | `conn:{redis\|db}` |
+| DB/Redis 연결 실패 | 🔴 CRITICAL | `AlertAppender` — 예외 체인에서 패턴 검출 | `conn:{redis\|db}` |
 | 디스크 85% 초과 | 🟠 WARN | `DiskUsageMonitor` — 매시 3분 검사 | `disk:{노드}` (창 24시간) |
 | 외부 서비스 실패 | ⚫ EXTERNAL | `GeminiOcrService` / `DanalPaymentClient` / `AlimTalkSender` | `external:{서비스}:{단계}` |
 | 결제 실패 | 🔴 CRITICAL | `PaymentService.handleSuccess` — PG 승인 예외 | `payment-fail:{사유코드}` |
@@ -58,7 +58,7 @@ ERROR 이벤트의 **로그 메시지 + 예외 체인(최대 10단계)** 에서 
 그 다음 발생 → 다시 "첫 발생"으로 즉시 발송
 ```
 
-- 요약 발송은 `SlackNotifier.flushSuppressedSummaries()` 가 30초마다 만료된 창을 훑어 처리한다.
+- 요약 발송은 `AlertNotifier.flushSuppressedSummaries()` 가 30초마다 만료된 창을 훑어 처리한다.
 - 상태는 **노드 로컬(인메모리)** 이다. be1/be2 가 각자 세므로 같은 장애에 노드당 1건, 최대 2건이 올 수 있다.
   의도된 트레이드오프다 — Redis 공유 카운터를 쓰면 Redis 장애 시 알림 자체가 죽고, "어느 노드가 아픈지"도 사라진다.
 - 재기동하면 억제 상태는 초기화된다(=진행 중인 장애가 재기동 직후 1건 더 나온다). 이는 오히려 바람직하다.
@@ -89,10 +89,10 @@ ERROR 이벤트의 **로그 메시지 + 예외 체인(최대 10단계)** 에서 
 
 알림 실패 → 에러 로그 → 그 로그가 다시 알림 → … 의 고리를 세 겹으로 끊는다.
 
-1. **로거 이름 제외** — `SlackAlertAppender` 는 로거 이름이 `com.easyrent.backend.global.alert` 로 시작하는 이벤트를 무조건 버린다.
+1. **로거 이름 제외** — `AlertAppender` 는 로거 이름이 `com.easyrent.backend.global.alert` 로 시작하는 이벤트를 무조건 버린다.
    `logback-spring.xml` 에서도 이 패키지를 `additivity="false"` 로 분리해 root(=SLACK appender)에 올라가지 않게 한다.
-2. **발송 스레드 플래그** — `SlackNotifier.isDispatching()` (ThreadLocal). 발송 경로에서 라이브러리가 무엇을 로깅하든 재진입하지 않는다.
-   appender 와 `SlackNotifier.send()` 양쪽에서 검사한다.
+2. **발송 스레드 플래그** — `AlertNotifier.isDispatching()` (ThreadLocal). 발송 경로에서 라이브러리가 무엇을 로깅하든 재진입하지 않는다.
+   appender 와 `AlertNotifier.send()` 양쪽에서 검사한다.
 3. **억제** — 루프가 생기더라도 시그니처별로 창당 1건이라 발송량이 폭주하지 않는다.
 
 ## 6. 요청 처리 영향 차단

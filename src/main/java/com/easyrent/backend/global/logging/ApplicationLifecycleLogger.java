@@ -1,7 +1,7 @@
 package com.easyrent.backend.global.logging;
 
 import com.easyrent.backend.global.alert.AlertLevel;
-import com.easyrent.backend.global.alert.SlackNotifier;
+import com.easyrent.backend.global.alert.AlertNotifier;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -38,7 +38,7 @@ public class ApplicationLifecycleLogger {
 
   private final Environment environment;
   private final SecurityAuditLogger securityAuditLogger;
-  private final SlackNotifier slackNotifier;
+  private final AlertNotifier alertNotifier;
 
   @Value("${log.node-name:}")
   private String nodeName;
@@ -95,7 +95,7 @@ public class ApplicationLifecycleLogger {
         context.put("노드", node);
         context.put("직전기동", previousBoot);
         log.warn("previous_shutdown_unclean node={} previousBoot={}", node, previousBoot);
-        slackNotifier.send(
+        alertNotifier.send(
             AlertLevel.LIFECYCLE,
             "비정상 종료 감지",
             "직전 프로세스가 정상 종료 기록 없이 사라졌습니다(OOM kill · 강제 종료 · 호스트 다운 의심).\n직전 기동 시각: " + previousBoot,
@@ -133,7 +133,7 @@ public class ApplicationLifecycleLogger {
       context.put("노드", resolveNodeName());
       context.put("프로파일", profiles.isBlank() ? "-" : profiles);
       context.put("버전", resolveVersion());
-      slackNotifier.send(
+      alertNotifier.send(
           AlertLevel.INFO,
           "앱 기동 완료",
           "애플리케이션이 정상 기동했습니다.",

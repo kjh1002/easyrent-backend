@@ -3,6 +3,7 @@ package com.easyrent.backend.domain.v1.payment.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -19,7 +20,8 @@ import com.easyrent.backend.domain.v1.payment.entity.TransferRequest;
 import com.easyrent.backend.domain.v1.payment.entity.TransferRequest.TransferStatus;
 import com.easyrent.backend.domain.v1.payment.repository.PaymentRepository;
 import com.easyrent.backend.domain.v1.payment.repository.TransferRequestRepository;
-import com.easyrent.backend.global.alert.SlackNotifier;
+import com.easyrent.backend.global.alert.AlertChannel;
+import com.easyrent.backend.global.alert.AlertNotifier;
 import com.easyrent.backend.global.service.EncryptionService;
 import java.math.BigDecimal;
 import java.util.List;
@@ -45,7 +47,7 @@ class TransferServiceWebhookTest {
 
   private TransferRequestRepository transferRequestRepository;
   private BigsTransferClient bigsTransferClient;
-  private SlackNotifier slackNotifier;
+  private AlertNotifier alertNotifier;
   private TransferService transferService;
 
   private Payment payment;
@@ -55,14 +57,14 @@ class TransferServiceWebhookTest {
   void setUp() {
     transferRequestRepository = mock(TransferRequestRepository.class);
     bigsTransferClient = mock(BigsTransferClient.class);
-    slackNotifier = mock(SlackNotifier.class);
+    alertNotifier = mock(AlertNotifier.class);
     transferService =
         new TransferService(
             mock(PaymentRepository.class),
             transferRequestRepository,
             bigsTransferClient,
             mock(EncryptionService.class),
-            slackNotifier,
+            alertNotifier,
             mock(ReferralRewardService.class));
 
     payment = mock(Payment.class);
@@ -229,6 +231,7 @@ class TransferServiceWebhookTest {
     assertThat(row.getStatus()).isEqualTo(TransferStatus.FAILED);
     assertThat(row.getFailReason()).isEqualTo("올바르지 않은 계좌번호");
     verify(payment, never()).setTransferredAt(any());
-    verify(slackNotifier).send(any(), anyString(), anyString(), any(), anyString());
+    verify(alertNotifier)
+        .send(eq(AlertChannel.PAYMENT), any(), anyString(), anyString(), any(), anyString());
   }
 }

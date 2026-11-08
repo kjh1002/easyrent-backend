@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
  * <p>상태는 노드 로컬(ConcurrentHashMap)이다. be1/be2 가 각자 세므로 같은 장애에 대해 노드당 1건씩, 최대 2건이 올 수 있다. 이는 의도된
  * 트레이드오프다 — 노드 간 공유 카운터(Redis)를 쓰면 Redis 장애 시 알림 자체가 죽고, "어느 노드가 아픈지"도 사라진다.
  *
- * <p>이 클래스는 절대 발송하지 않는다(슬랙 의존 없음). 요약 발송은 {@link SlackNotifier} 의 스윕 작업이 {@link #drainExpired()} 로
+ * <p>이 클래스는 절대 발송하지 않는다(슬랙 의존 없음). 요약 발송은 {@link AlertNotifier} 의 스윕 작업이 {@link #drainExpired()} 로
  * 꺼내 처리한다 — 순환 의존을 피하기 위한 구조다.
  */
 @Component
@@ -45,7 +45,8 @@ public class AlertThrottle {
    * @param windowSeconds 억제 창 길이(초)
    * @return {@code allow=true} 면 지금 발송해야 한다
    */
-  public Decision evaluate(String key, AlertLevel level, String title, long windowSeconds) {
+  public Decision evaluate(
+      String key, AlertChannel channel, AlertLevel level, String title, long windowSeconds) {
     long now = System.currentTimeMillis();
     long window = Math.max(1L, windowSeconds);
     boolean[] allow = new boolean[1];
@@ -60,11 +61,16 @@ public class AlertThrottle {
               long count = current.suppressed.get();
               if (count > 0) {
                 pending.offer(
-                    new Summary(current.level, current.title, count, current.windowSeconds));
+                    new Summary(
+                        current.channel,
+                        current.level,
+                        current.title,
+                        count,
+                        current.windowSeconds));
               }
             }
             allow[0] = true;
-            return new Window(level, title, now + window * 1000L, window);
+            return new Window(channel, level, title, now + window * 1000L, window);
           }
           suppressed[0] = current.suppressed.incrementAndGet();
           allow[0] = false;
@@ -80,7 +86,7 @@ public class AlertThrottle {
   /**
    * 창이 닫힌 키들의 요약을 꺼내고 상태를 정리한다. 누적분이 0인 창은 요약 없이 제거된다(= 다음 발생이 다시 "첫 발생"이 되어 즉시 발송).
    *
-   * <p>{@link SlackNotifier} 의 스케줄 스윕에서만 호출한다.
+   * <p>{@link AlertNotifier} 의 스케줄 스윕에서만 호출한다.
    */
   public List<Summary> drainExpired() {
     long now = System.currentTimeMillis();
@@ -100,7 +106,8 @@ public class AlertThrottle {
       it.remove();
       long count = window.suppressed.get();
       if (count > 0) {
-        summaries.add(new Summary(window.level, window.title, count, window.windowSeconds));
+        summaries.add(
+            new Summary(window.channel, window.level, window.title, count, window.windowSeconds));
       }
     }
     return summaries;
@@ -116,7 +123,8 @@ public class AlertThrottle {
       it.remove();
       long count = window.suppressed.get();
       if (count > 0) {
-        pending.offer(new Summary(window.level, window.title, count, window.windowSeconds));
+        pending.offer(
+            new Summary(window.channel, window.level, window.title, count, window.windowSeconds));
       }
     }
   }
@@ -133,16 +141,20 @@ public class AlertThrottle {
   public record Decision(boolean allow, long suppressedSoFar) {}
 
   /** 억제 창이 닫힌 뒤 보내는 요약 1건. */
-  public record Summary(AlertLevel level, String title, long count, long windowSeconds) {}
+  public record Summary(
+      AlertChannel channel, AlertLevel level, String title, long count, long windowSeconds) {}
 
   private static final class Window {
+    private final AlertChannel channel;
     private final AlertLevel level;
     private final String title;
     private final long endMillis;
     private final long windowSeconds;
     private final AtomicLong suppressed = new AtomicLong();
 
-    private Window(AlertLevel level, String title, long endMillis, long windowSeconds) {
+    private Window(
+        AlertChannel channel, AlertLevel level, String title, long endMillis, long windowSeconds) {
+      this.channel = channel;
       this.level = level;
       this.title = title;
       this.endMillis = endMillis;

@@ -1,7 +1,7 @@
 package com.easyrent.backend.global.logging;
 
 import com.easyrent.backend.global.alert.AlertLevel;
-import com.easyrent.backend.global.alert.SlackNotifier;
+import com.easyrent.backend.global.alert.AlertNotifier;
 import com.easyrent.backend.global.security.AdminPrincipal;
 import com.easyrent.backend.global.security.UserPrincipal;
 import jakarta.servlet.FilterChain;
@@ -64,14 +64,14 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
   };
 
   /** 5xx 알림 발송기. 스프링 빈이 아닌 필터라 생성자로 주입받는다({@code SecurityConfig}). null 이면 알림 없이 로깅만 한다. */
-  private final SlackNotifier slackNotifier;
+  private final AlertNotifier alertNotifier;
 
   public RequestLoggingFilter() {
     this(null);
   }
 
-  public RequestLoggingFilter(SlackNotifier slackNotifier) {
-    this.slackNotifier = slackNotifier;
+  public RequestLoggingFilter(AlertNotifier alertNotifier) {
+    this.alertNotifier = alertNotifier;
   }
 
   @Override
@@ -140,7 +140,7 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
    */
   private void notifyServerError(
       String method, String path, int status, long durationMs, String clientIp, String traceId) {
-    SlackNotifier notifier = slackNotifier;
+    AlertNotifier notifier = alertNotifier;
     if (notifier == null || !notifier.isEnabled()) {
       return;
     }

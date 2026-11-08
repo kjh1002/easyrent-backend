@@ -36,8 +36,9 @@ import com.easyrent.backend.domain.v1.point.entity.Point.PointType;
 import com.easyrent.backend.domain.v1.point.repository.PointRepository;
 import com.easyrent.backend.domain.v1.user.entity.User;
 import com.easyrent.backend.domain.v1.user.repository.UserRepository;
+import com.easyrent.backend.global.alert.AlertChannel;
 import com.easyrent.backend.global.alert.AlertLevel;
-import com.easyrent.backend.global.alert.SlackNotifier;
+import com.easyrent.backend.global.alert.AlertNotifier;
 import com.easyrent.backend.global.exception.CustomException;
 import com.easyrent.backend.global.exception.ErrorCode;
 import com.easyrent.backend.global.logging.SecurityAuditLogger;
@@ -101,7 +102,7 @@ public class PaymentService {
   private final RefundRepository refundRepository;
   private final PreSettlementService preSettlementService;
   private final SecurityAuditLogger securityAuditLogger;
-  private final SlackNotifier slackNotifier;
+  private final AlertNotifier alertNotifier;
   private final TransferService transferService;
 
   /**
@@ -120,7 +121,8 @@ public class PaymentService {
               ? String.valueOf(payment.getContract().getId())
               : "-");
       context.put("사유코드", reasonCode);
-      slackNotifier.send(
+      alertNotifier.send(
+          AlertChannel.PAYMENT,
           AlertLevel.CRITICAL,
           "결제 실패 — PG 승인 거절",
           "PG 승인이 실패해 결제가 롤백됐습니다. 사유코드=" + reasonCode,
@@ -137,7 +139,8 @@ public class PaymentService {
    */
   public void notifyCancelMismatch(Payment payment) {
     try {
-      slackNotifier.send(
+      alertNotifier.send(
+          AlertChannel.PAYMENT,
           AlertLevel.CRITICAL,
           "취소 정합성 깨짐 — 빅스만 취소됨",
           "빅스 예약이체는 취소됐으나 다날 결제취소가 실패했습니다. 결제는 유지 중이며 임대인 예약이체가 없는 상태 — 취소 재시도 또는 수동 대응 필요. 주문="

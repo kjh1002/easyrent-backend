@@ -1,7 +1,7 @@
 package com.easyrent.backend.domain.v1.notification.alimtalk;
 
 import com.easyrent.backend.global.alert.AlertLevel;
-import com.easyrent.backend.global.alert.SlackNotifier;
+import com.easyrent.backend.global.alert.AlertNotifier;
 import com.solapi.sdk.SolapiClient;
 import com.solapi.sdk.message.model.Message;
 import com.solapi.sdk.message.model.kakao.KakaoOption;
@@ -27,7 +27,7 @@ import org.springframework.util.StringUtils;
 @RequiredArgsConstructor
 public class AlimTalkSender {
 
-  private final SlackNotifier slackNotifier;
+  private final AlertNotifier alertNotifier;
 
   @Value("${solapi.api-key:}")
   private String apiKey;
@@ -146,7 +146,7 @@ public class AlimTalkSender {
    */
   private void notifyAlimTalkFailure(AlimTalkType type, Exception e) {
     try {
-      slackNotifier.send(
+      alertNotifier.send(
           AlertLevel.EXTERNAL,
           "외부 서비스 실패 — 카카오 알림톡",
           "알림톡 발송이 실패했습니다. 템플릿=" + type + ", 예외=" + e.getClass().getSimpleName(),
