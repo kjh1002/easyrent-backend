@@ -40,6 +40,8 @@ public class ContractListResponse {
   @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ssXXX", timezone = "Asia/Seoul")
   private Instant stateChangedAt;
 
+  private boolean transferFailed;
+
   private static final DateTimeFormatter NEXT_PAY_DATE_FORMAT =
       DateTimeFormatter.ofPattern("yyyy.MM.dd", Locale.KOREA);
 
@@ -84,20 +86,29 @@ public class ContractListResponse {
                 contract.getManagementFee() != null
                     ? contract.getManagementFee()
                     : BigDecimal.ZERO);
-    return ContractListResponse.builder()
-        .id(contract.getId())
-        .paymentId(paymentId)
-        .address(contract.getPropertyAddress())
-        .amount(formatAmount(finalAmount))
-        .nextPayDate(calculateNextPayDateStr(contract))
-        .paymentDateLabel(contract.getPaymentType() == PaymentType.RECURRING ? "다음 결제일" : "결제 예정일")
-        .isCorporate(contract.getIsCorporate() != null ? contract.getIsCorporate() : false)
-        .isRecurring(PaymentType.RECURRING == contract.getPaymentType())
-        .propertyAddressAlias(contract.getPropertyAddressAlias())
-        .status(contract.getStatus())
-        .nextPaymentDate(contract.getNextPaymentDate())
-        .stateChangedAt(calculateStateChangedAt(contract, latestPayment))
-        .build();
+    ContractListResponse response =
+        ContractListResponse.builder()
+            .id(contract.getId())
+            .paymentId(paymentId)
+            .address(contract.getPropertyAddress())
+            .amount(formatAmount(finalAmount))
+            .nextPayDate(calculateNextPayDateStr(contract))
+            .paymentDateLabel(
+                contract.getPaymentType() == PaymentType.RECURRING ? "다음 결제일" : "결제 예정일")
+            .isCorporate(contract.getIsCorporate() != null ? contract.getIsCorporate() : false)
+            .isRecurring(PaymentType.RECURRING == contract.getPaymentType())
+            .propertyAddressAlias(contract.getPropertyAddressAlias())
+            .status(contract.getStatus())
+            .nextPaymentDate(contract.getNextPaymentDate())
+            .stateChangedAt(calculateStateChangedAt(contract, latestPayment))
+            .build();
+    response.setTransferFailed(
+        latestPayment != null
+            && latestPayment.getTransferredAt() == null
+            && latestPayment.getTransferFailedAt() != null
+            && (contract.getStatus() == ContractStatus.SCHEDULED
+                || contract.getStatus() == ContractStatus.TRANSFERRING));
+    return response;
   }
 
   /**
