@@ -54,6 +54,8 @@ public class AdminConsoleTransactionResponse {
   private Long serviceFee; // 수수료 (결제)
   private String tenantAddress; // "우리집 (서울특별시 강남구 ...)"
   private String depositorName;
+  private boolean preSettlement;
+  private String dueDate;
   private String payeeName; // 수취인(예금주)
   private String payeeBank; // 수취 은행
   private String payeeAccount; // 수취 계좌번호 — 마스킹된 값(****-****-1234)
@@ -125,6 +127,13 @@ public class AdminConsoleTransactionResponse {
         .serviceFee(toLong(p.getFee()))
         .tenantAddress(buildTenantAddress(c))
         .depositorName(c != null ? c.getTenantName() : null)
+        .preSettlement(p.isPreSettlement())
+        .dueDate(
+            p.getDueDate() != null
+                ? p.getDueDate().format(ISO_DATE)
+                : c != null && c.getNextPaymentDate() != null
+                    ? c.getNextPaymentDate().format(ISO_DATE)
+                    : null)
         .payeeName(c != null ? c.getLandlordDepositorName() : null)
         .payeeBank(c != null ? c.getLandlordBankName() : null)
         .payeeAccount(payeeAccountMasked)
