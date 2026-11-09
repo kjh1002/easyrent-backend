@@ -642,6 +642,14 @@ public class ContractService {
     if (contract.getStatus() == ContractStatus.CANCELLED && !resubmitting) {
       throw new CustomException(ErrorCode.CANNOT_MODIFY_EXPIRED_CONTRACT);
     }
+    // 송금 대기(SCHEDULED)·송금 중(TRANSFERRING)·송금 완료(PAID, 다음 날 REGISTERED 복귀 전)에는 어떤 필드도 수정 불가.
+    // 결제 전(DRAFT/REGISTERED/REVIEW_PENDING)은 그대로 수정 가능.
+    // 송금 실패 건은 failTransfer 가 REGISTERED 로 되돌리므로 계좌 수정이 막히지 않는다.
+    if (contract.getStatus() == ContractStatus.SCHEDULED
+        || contract.getStatus() == ContractStatus.TRANSFERRING
+        || contract.getStatus() == ContractStatus.PAID) {
+      throw new CustomException(ErrorCode.CONTRACT_PAYOUT_LOCKED);
+    }
 
     // 변경 전 임대인 계좌 정보 스냅샷 (E1 알림톡: 실제 변경 시에만 발송하기 위함)
     boolean wasRegistered = contract.getStatus() == ContractStatus.REGISTERED;
@@ -649,7 +657,6 @@ public class ContractService {
     String oldBankName = contract.getLandlordBankName();
     String oldLandlordName = contract.getLandlordName();
     String oldDepositorName = contract.getLandlordDepositorName();
-    ContractStatus oldStatus = contract.getStatus();
     BigDecimal oldRentAmount = contract.getRentAmount();
     BigDecimal oldManagementFee = contract.getManagementFee();
 
@@ -791,16 +798,11 @@ public class ContractService {
             || !sameAmount(oldRentAmount, contract.getRentAmount())
             || !sameAmount(oldManagementFee, contract.getManagementFee());
 
-    boolean paymentInProgress =
-        oldStatus == ContractStatus.SCHEDULED || oldStatus == ContractStatus.TRANSFERRING;
     if (landlordAccountChanged) {
       contract.setPayoutFixRequired(false);
     }
 
     if (payoutChanged) {
-      if (paymentInProgress) {
-        throw new CustomException(ErrorCode.CONTRACT_PAYOUT_LOCKED);
-      }
       if (!leaseFileChanged && !resubmitting) {
         String reason = "계약서 재제출 없이 임대인 정보 또는 금액 변경 — 재검수";
         boolean alreadyNotified = contract.getStatus() == ContractStatus.REVIEW_PENDING;
