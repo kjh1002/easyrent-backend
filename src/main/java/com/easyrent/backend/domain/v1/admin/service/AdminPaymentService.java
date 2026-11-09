@@ -137,7 +137,7 @@ public class AdminPaymentService {
 
   /**
    * 관리자 송금 완료 처리. TRANSFERRING 상태의 계약에 대해 활성 사이클(Payment.transferredAt/cancelledAt 둘 다 NULL)을 송금
-   * 완료로 마킹하고, 계약 상태를 PAID 로 전이한다. 이 두 전이는 한 트랜잭션으로 묶여 부분 적용을 방지한다.
+   * 완료로 마킹하고, 계약 상태를 PAID 로 전이한 뒤 사용자에게 송금완료 알림톡(C1)을 보낸다. 두 전이는 한 트랜잭션으로 묶여 부분 적용을 방지한다.
    */
   @Transactional
   public Map<String, Object> completeTransfer(Long paymentId) {
@@ -174,6 +174,7 @@ public class AdminPaymentService {
     contract.setStatus(ContractStatus.PAID);
     // [혜택 종료 2026-10] 친구 초대 보상 지급 중단
     // referralRewardService.grantOnFirstTransfer(payment);
+    alimTalkService.sendTransferComplete(payment);
 
     adminLogService.log(
         AdminLog.ActionType.PAYMENT_TRANSFER_COMPLETE,
