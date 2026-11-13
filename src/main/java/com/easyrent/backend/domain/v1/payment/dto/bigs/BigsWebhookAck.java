@@ -3,8 +3,8 @@ package com.easyrent.backend.domain.v1.payment.dto.bigs;
 import lombok.Getter;
 
 /**
- * 이체 결과 웹훅에 대한 테넌트(이지렌트) 응답. 빅스는 HTTP 200 + code=S000 일 때만 웹훅 성공으로 기록하므로, 처리 실패여도 HTTP 200 으로 내려주고
- * code 로 구분한다.
+ * 이체 결과 웹훅에 대한 테넌트(이지렌트) 응답 본문. 명세서 v1.0(2026-11-12)에서 본문은 필수가 아니며 성공 여부는 HTTP 상태로 전달한다 — code 는
+ * 로그·디버깅용이다.
  */
 @Getter
 public class BigsWebhookAck {

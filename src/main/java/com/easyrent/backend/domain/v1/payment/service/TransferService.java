@@ -75,15 +75,19 @@ public class TransferService {
   private final AlertNotifier alertNotifier;
   private final ReferralRewardService referralRewardService;
 
-  @Value("${bigs.firm-bank-id:}")
-  private String firmBankId;
+  @Value("${bigs.disbursement-account-id:}")
+  private Long disbursementAccountId;
+
+  @Value("${bigs.presettlement-disbursement-account-id:}")
+  private Long preSettlementDisbursementAccountId;
 
   @Value("${bigs.user-id:}")
   private String bigsUserId;
 
   /** 빅스 연동값이 전부 채워져 결제 플로우에 이체 페어링을 붙일 수 있는 상태인지. false 면 결제 승인/취소는 빅스 없이 기존(수동 운영) 동작을 유지한다. */
   public boolean isEnabled() {
-    return !firmBankId.isBlank()
+    return disbursementAccountId != null
+        && preSettlementDisbursementAccountId != null
         && !bigsUserId.isBlank()
         && bigsTransferClient.isTransferConfigured();
   }
@@ -96,9 +100,7 @@ public class TransferService {
    */
   @Transactional
   public Map<String, Object> registerForPayment(Long paymentId) {
-    if (firmBankId.isBlank()
-        || bigsUserId.isBlank()
-        || !bigsTransferClient.isTransferConfigured()) {
+    if (!isEnabled()) {
       throw new CustomException(ErrorCode.TRANSFER_NOT_CONFIGURED);
     }
 
@@ -224,7 +226,10 @@ public class TransferService {
 
     BigsTransferRegisterRequest request =
         BigsTransferRegisterRequest.builder()
-            .firmBankId(firmBankId)
+            .disbursementAccountId(
+                payment.isPreSettlement()
+                    ? preSettlementDisbursementAccountId
+                    : disbursementAccountId)
             .userId(bigsUserId)
             .transfers(List.of(item))
             .build();
@@ -363,7 +368,7 @@ public class TransferService {
       }
       return matched > 0 ? BigsWebhookAck.success() : BigsWebhookAck.paramError();
     } catch (Exception e) {
-      // S999 응답 시 빅스 측 재시도/수동 재전송을 기대한다. 트랜잭션은 롤백된다.
+      // 컨트롤러가 HTTP 500 으로 응답한다(200 은 정상 수신·처리 완료 의미). 트랜잭션은 롤백된다.
       log.error("빅스 웹훅 처리 실패: requestId={}", request.getRequestId(), e);
       throw e;
     }

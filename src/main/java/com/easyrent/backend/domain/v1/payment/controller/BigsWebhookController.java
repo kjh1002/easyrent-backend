@@ -21,7 +21,8 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>빅스 웹훅에는 서명/인증 헤더가 없어 콜백 URL 자체가 비밀이다 — 경로에 랜덤 토큰을 넣어 URL 을 등록하고, 토큰 불일치는 404 로 위장한다. 토큰은
  * BIGS_WEBHOOK_PATH_TOKEN 환경변수로 주입하며, 미설정이면 엔드포인트가 통째로 죽어 있다(업체 확정 전 기본 상태).
  *
- * <p>빅스는 HTTP 200 + body.code=S000 일 때만 성공으로 기록한다 — 처리 실패도 HTTP 200 에 P001/R001/S999 로 응답한다.
+ * <p>명세서 v1.0(2026-11-12) 기준 HTTP 200 이 곧 정상 수신·처리 완료다(본문은 필수 아님). 처리 중 서버 오류는 HTTP 500 으로 응답해 성공으로
+ * 기록되지 않게 하고, 재시도해도 결과가 같은 요청 오류(P001/R001)는 HTTP 200 으로 응답한다.
  */
 @Slf4j
 @Hidden
@@ -43,8 +44,8 @@ public class BigsWebhookController {
     try {
       return ResponseEntity.ok(transferService.handleWebhook(request));
     } catch (Exception e) {
-      // 상세는 서비스에서 이미 로깅 — S999 를 받으면 빅스 측 재전송을 기대한다.
-      return ResponseEntity.ok(BigsWebhookAck.serverError());
+      // 상세는 서비스에서 이미 로깅.
+      return ResponseEntity.internalServerError().body(BigsWebhookAck.serverError());
     }
   }
 

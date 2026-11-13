@@ -73,7 +73,8 @@ class TransferServicePairingTest {
             encryptionService,
             mock(AlertNotifier.class),
             mock(ReferralRewardService.class));
-    ReflectionTestUtils.setField(transferService, "firmBankId", "firm-1");
+    ReflectionTestUtils.setField(transferService, "disbursementAccountId", 123L);
+    ReflectionTestUtils.setField(transferService, "preSettlementDisbursementAccountId", 456L);
     ReflectionTestUtils.setField(transferService, "bigsUserId", "user-1");
     when(bigsTransferClient.isTransferConfigured()).thenReturn(true);
 
@@ -112,9 +113,7 @@ class TransferServicePairingTest {
 
   // ── 등록 페어링 (결제 승인 시) ────────────────────────────────────────────
 
-  @Test
-  @DisplayName("결제 승인 시 예약이체 등록 — 송금일 09:00, 금액=월세+관리비, clientNote=orderId")
-  void registerReservedForPayment_buildsReservedRequest() {
+  private void stubReservedRegistration() {
     when(contract.getLandlordBankName()).thenReturn("신한은행");
     when(contract.getLandlordAccountNumber()).thenReturn("enc");
     when(encryptionService.decrypt("enc")).thenReturn("110-1234-56789");
@@ -135,6 +134,25 @@ class TransferServicePairingTest {
     response.setPayload(payload);
     when(bigsTransferClient.registerReservedTransfers(any())).thenReturn(response);
     when(transferRequestRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+  }
+
+  @Test
+  void registerReservedForPayment_usesPreSettlementAccount() {
+    stubReservedRegistration();
+    when(payment.isPreSettlement()).thenReturn(true);
+
+    transferService.registerReservedForPayment(payment);
+
+    ArgumentCaptor<BigsTransferRegisterRequest> captor =
+        ArgumentCaptor.forClass(BigsTransferRegisterRequest.class);
+    verify(bigsTransferClient).registerReservedTransfers(captor.capture());
+    assertThat(captor.getValue().getDisbursementAccountId()).isEqualTo(456L);
+  }
+
+  @Test
+  @DisplayName("결제 승인 시 예약이체 등록 — 송금일 09:00, 금액=월세+관리비, clientNote=orderId")
+  void registerReservedForPayment_buildsReservedRequest() {
+    stubReservedRegistration();
 
     TransferRequest saved = transferService.registerReservedForPayment(payment);
 
@@ -142,7 +160,7 @@ class TransferServicePairingTest {
         ArgumentCaptor.forClass(BigsTransferRegisterRequest.class);
     verify(bigsTransferClient).registerReservedTransfers(captor.capture());
     BigsTransferRegisterRequest sent = captor.getValue();
-    assertThat(sent.getFirmBankId()).isEqualTo("firm-1");
+    assertThat(sent.getDisbursementAccountId()).isEqualTo(123L);
     assertThat(sent.getUserId()).isEqualTo("user-1");
     assertThat(sent.getTransfers()).hasSize(1);
     assertThat(sent.getTransfers().get(0).getReservedTransferAt()).isEqualTo("2026-09-15T09:00:00");
