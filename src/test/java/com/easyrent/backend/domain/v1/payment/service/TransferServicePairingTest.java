@@ -138,6 +138,31 @@ class TransferServicePairingTest {
   }
 
   @Test
+  void releaseForPayment_cancelsOnlyGeneralRegistrations() {
+    TransferRequest general = registeredRow();
+    TransferRequest reserved =
+        TransferRequest.builder()
+            .payment(payment)
+            .bigsRequestId(REQUEST_ID)
+            .clientNote(ORDER_ID)
+            .amount(new BigDecimal("550000"))
+            .bankCode("088")
+            .reservedTransferAt(LocalDate.of(2026, 9, 15).atTime(9, 0))
+            .build();
+    when(transferRequestRepository.findByPaymentIdOrderByIdDesc(1L))
+        .thenReturn(List.of(general, reserved));
+
+    assertThat(transferService.releaseForPayment(1L)).isEqualTo(1);
+    assertThat(general.getStatus()).isEqualTo(TransferStatus.CANCELED);
+    assertThat(reserved.getStatus()).isEqualTo(TransferStatus.REGISTERED);
+
+    when(transferRequestRepository.findByPaymentIdOrderByIdDesc(1L)).thenReturn(List.of(reserved));
+    assertThatThrownBy(() -> transferService.releaseForPayment(1L))
+        .isInstanceOf(CustomException.class)
+        .hasFieldOrPropertyWithValue("errorCode", ErrorCode.TRANSFER_NOT_RELEASABLE);
+  }
+
+  @Test
   void registerForPayment_sendsSelectedOperatorUserId() {
     stubReservedRegistration();
     BigsTransferRegisterResponse response = bigsTransferClient.registerReservedTransfers(null);

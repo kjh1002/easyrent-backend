@@ -169,6 +169,21 @@ public class TransferService {
    * <p>{@link #isEnabled()} 가 true 일 때만 호출할 것.
    */
   @Transactional
+  public int releaseForPayment(Long paymentId) {
+    List<TransferRequest> releasable =
+        transferRequestRepository.findByPaymentIdOrderByIdDesc(paymentId).stream()
+            .filter(r -> r.getStatus() == TransferStatus.REGISTERED)
+            .filter(r -> r.getReservedTransferAt() == null)
+            .toList();
+    if (releasable.isEmpty()) {
+      throw new CustomException(ErrorCode.TRANSFER_NOT_RELEASABLE);
+    }
+    releasable.forEach(TransferRequest::markCanceled);
+    log.info("이체 등록 해제: paymentId={}, count={}", paymentId, releasable.size());
+    return releasable.size();
+  }
+
+  @Transactional
   public TransferRequest registerReservedForPayment(Payment payment) {
     Contract contract = payment.getContract();
     if (transferRequestRepository.existsByPaymentIdAndStatusIn(

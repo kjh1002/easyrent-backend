@@ -113,6 +113,16 @@ public class AdminPaymentController {
         adminPaymentService.registerTransfer(id, request != null ? request.operator() : null));
   }
 
+  @PostMapping("/{id}/transfer/release")
+  @Operation(
+      summary = "빅스 이체 등록 해제",
+      description =
+          "빅스 관리 화면에서 삭제한 일반 이체 등록 건의 추적 상태를 CANCELED 로 바꿔 재등록할 수 있게 한다. "
+              + "빅스에는 요청을 보내지 않으며, 예약 이체는 대상이 아니다. 해제할 건이 없으면 409 TRANSFER_NOT_RELEASABLE.")
+  public ResponseEntity<Map<String, Object>> releaseTransfer(@PathVariable Long id) {
+    return ResponseEntity.ok(adminPaymentService.releaseTransfer(id));
+  }
+
   @GetMapping("/transfer/operators")
   @Operation(
       summary = "빅스 이체 요청자(TA 사용자) 목록",

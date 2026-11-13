@@ -88,6 +88,7 @@ public class AdminLog extends BaseTimeEntity {
     public static final String PAYMENT_TRANSFER_COMPLETE = "PAYMENT_TRANSFER_COMPLETE";
     public static final String PAYMENT_TRANSFER_FAIL = "PAYMENT_TRANSFER_FAIL";
     public static final String PAYMENT_TRANSFER_REGISTER = "PAYMENT_TRANSFER_REGISTER";
+    public static final String PAYMENT_TRANSFER_RELEASE = "PAYMENT_TRANSFER_RELEASE";
     public static final String PAYMENT_RECEIPT_ATTACH = "PAYMENT_RECEIPT_ATTACH";
     public static final String PAYMENT_RECEIPT_VIEW = "PAYMENT_RECEIPT_VIEW";
     public static final String MARKETING_SMS_SEND = "MARKETING_SMS_SEND";

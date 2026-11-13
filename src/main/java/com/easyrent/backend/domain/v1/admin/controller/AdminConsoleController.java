@@ -13,7 +13,9 @@ import com.easyrent.backend.domain.v1.admin.service.AdminContractService;
 import com.easyrent.backend.domain.v1.contract.entity.Contract;
 import com.easyrent.backend.domain.v1.contract.repository.ContractRepository;
 import com.easyrent.backend.domain.v1.payment.entity.Payment;
+import com.easyrent.backend.domain.v1.payment.entity.TransferRequest;
 import com.easyrent.backend.domain.v1.payment.repository.PaymentRepository;
+import com.easyrent.backend.domain.v1.payment.repository.TransferRequestRepository;
 import com.easyrent.backend.domain.v1.user.repository.UserRepository;
 import com.easyrent.backend.global.security.AdminPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
@@ -56,6 +58,7 @@ public class AdminConsoleController {
   private final UserRepository userRepository;
   private final ContractRepository contractRepository;
   private final PaymentRepository paymentRepository;
+  private final TransferRequestRepository transferRequestRepository;
   private final AdminConsoleService adminFigmaService;
   private final AdminContractService adminContractService;
 
@@ -72,12 +75,20 @@ public class AdminConsoleController {
     // 계좌번호 복호화/마스킹이 필요해 서비스에 위임 (전체 계좌번호는 응답에 포함되지 않음).
     List<AdminConsoleContractResponse> contracts = adminFigmaService.listContracts();
 
+    Map<Long, TransferRequest> latestTransfers =
+        transferRequestRepository.findAll().stream()
+            .collect(
+                Collectors.toMap(
+                    r -> r.getPayment().getId(), r -> r, (a, b) -> a.getId() > b.getId() ? a : b));
+
     List<AdminConsoleTransactionResponse> transactions =
         paymentRepository.findAll().stream()
             .map(
                 p ->
                     AdminConsoleTransactionResponse.from(
-                        p, adminContractService.maskedLandlordAccount(p.getContract())))
+                        p,
+                        adminContractService.maskedLandlordAccount(p.getContract()),
+                        latestTransfers.get(p.getId())))
             .collect(Collectors.toList());
 
     return Map.of(

@@ -132,6 +132,7 @@ public enum ErrorCode {
       HttpStatus.BAD_REQUEST, "TRANSFER_BANK_UNSUPPORTED", "지급대행 이체를 지원하지 않는 수취 은행입니다."),
   TRANSFER_OPERATOR_UNKNOWN(
       HttpStatus.BAD_REQUEST, "TRANSFER_OPERATOR_UNKNOWN", "등록되지 않은 이체 요청자입니다."),
+  TRANSFER_NOT_RELEASABLE(HttpStatus.CONFLICT, "TRANSFER_NOT_RELEASABLE", "해제할 수 있는 이체 등록이 없습니다."),
   TRANSFER_ALREADY_REQUESTED(
       HttpStatus.CONFLICT, "TRANSFER_ALREADY_REQUESTED", "이미 이체가 등록된 결제입니다."),
 

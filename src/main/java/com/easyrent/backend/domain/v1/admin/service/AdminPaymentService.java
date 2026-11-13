@@ -292,6 +292,18 @@ public class AdminPaymentService {
     return result;
   }
 
+  @Transactional
+  public Map<String, Object> releaseTransfer(Long paymentId) {
+    int released = transferService.releaseForPayment(paymentId);
+    adminLogService.log(
+        AdminLog.ActionType.PAYMENT_TRANSFER_RELEASE,
+        "PAYMENT",
+        paymentId,
+        "빅스 이체 등록 해제: " + released + "건",
+        Map.of("paymentId", paymentId, "released", released));
+    return Map.of("released", released);
+  }
+
   public Map<String, Object> transferOperators() {
     return Map.of(
         "enabled", transferService.isEnabled(), "operators", transferService.operatorNames());

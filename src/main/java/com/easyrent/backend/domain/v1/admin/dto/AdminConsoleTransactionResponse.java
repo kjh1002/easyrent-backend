@@ -5,6 +5,7 @@ import com.easyrent.backend.domain.v1.contract.entity.Contract.ContractStatus;
 import com.easyrent.backend.domain.v1.payment.entity.Payment;
 import com.easyrent.backend.domain.v1.payment.entity.Payment.PaymentMethod;
 import com.easyrent.backend.domain.v1.payment.entity.Payment.PaymentStatus;
+import com.easyrent.backend.domain.v1.payment.entity.TransferRequest;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -83,6 +84,9 @@ public class AdminConsoleTransactionResponse {
   /** 이체확인증/결제코드 첨부 시각 (yyyy-MM-dd HH:mm:ss). */
   private String receiptUploadedAt;
 
+  private String bigsTransferStatus;
+  private String bigsTransferFailReason;
+
   /** 계좌 마스킹 없이 변환 (payeeAccount 는 null). */
   public static AdminConsoleTransactionResponse from(Payment p) {
     return from(p, null);
@@ -94,6 +98,11 @@ public class AdminConsoleTransactionResponse {
    * @param payeeAccountMasked 이미 마스킹된 수취(임대인) 계좌번호. 복호화는 호출부(서비스)가 담당하며 평문은 여기까지 오지 않는다.
    */
   public static AdminConsoleTransactionResponse from(Payment p, String payeeAccountMasked) {
+    return from(p, payeeAccountMasked, null);
+  }
+
+  public static AdminConsoleTransactionResponse from(
+      Payment p, String payeeAccountMasked, TransferRequest latestTransfer) {
     PaymentStatus s = p.getStatus();
     boolean isRefund = s == PaymentStatus.CANCELED;
     Contract c = p.getContract();
@@ -146,6 +155,8 @@ public class AdminConsoleTransactionResponse {
         .hasReceipt(p.getTransferReceiptUrl() != null)
         .bigsPaymentCode(p.getBigsPaymentCode())
         .receiptUploadedAt(formatDateTime(p.getReceiptUploadedAt()))
+        .bigsTransferStatus(latestTransfer != null ? latestTransfer.getStatus().name() : null)
+        .bigsTransferFailReason(latestTransfer != null ? latestTransfer.getFailReason() : null)
         .build();
   }
 
