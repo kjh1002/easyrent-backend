@@ -275,16 +275,26 @@ public class AdminPaymentService {
   }
 
   @Transactional
-  public Map<String, Object> registerTransfer(Long paymentId) {
-    Map<String, Object> result = transferService.registerForPayment(paymentId);
+  public Map<String, Object> registerTransfer(Long paymentId, String operator) {
+    Map<String, Object> result = transferService.registerForPayment(paymentId, operator);
     adminLogService.log(
         AdminLog.ActionType.PAYMENT_TRANSFER_REGISTER,
         "PAYMENT",
         paymentId,
         "빅스 이체 등록: requestId=" + result.get("bigsRequestId"),
         Map.of(
-            "paymentId", paymentId, "bigsRequestId", String.valueOf(result.get("bigsRequestId"))));
+            "paymentId",
+            paymentId,
+            "bigsRequestId",
+            String.valueOf(result.get("bigsRequestId")),
+            "operator",
+            operator == null || operator.isBlank() ? "기본" : operator.trim()));
     return result;
+  }
+
+  public Map<String, Object> transferOperators() {
+    return Map.of(
+        "enabled", transferService.isEnabled(), "operators", transferService.operatorNames());
   }
 
   /**

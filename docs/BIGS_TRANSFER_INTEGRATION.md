@@ -66,7 +66,8 @@
 | `BIGS_API_INQUIRY_KEY` | 거래/영수증 조회용 API Key | 이체 확인증 조회 |
 | `BIGS_DISBURSEMENT_ACCOUNT_ID` | 일반정산 출금 지급계좌 ID (양의 정수, 은행 계좌번호 아님) | 일반 결제 건의 이체에 사용. `[일] 노드_지급계좌` |
 | `BIGS_PRESETTLEMENT_DISBURSEMENT_ACCOUNT_ID` | 선정산 출금 지급계좌 ID | 선정산 결제 건(`payments.pre_settlement`)의 이체에 사용. `[선] 노드_지급계좌` |
-| `BIGS_USER_ID` | 테넌트 소속 활성 TA 사용자 ID | 별도 제공된 실제 값 |
+| `BIGS_USER_ID` | 테넌트 소속 활성 TA 사용자 ID (로그인 아이디가 아닌 내부 ID) | 결제 승인 시 자동 예약 이체의 요청자 |
+| `BIGS_OPERATORS` | `이름:TA사용자ID,이름:TA사용자ID` | 어드민 화면 "빅스 이체 등록"에서 고르는 요청자. 비우면 선택 없이 `BIGS_USER_ID` 사용 |
 | `BIGS_WEBHOOK_PATH_TOKEN` | 자체 생성 랜덤 토큰 (`openssl rand -hex 24`) | 콜백 URL 경로에 포함 |
 
 빅스에 등록할 콜백 URL: `https://{API도메인}/api/v1/webhooks/bigs/{BIGS_WEBHOOK_PATH_TOKEN}/transfer-result`

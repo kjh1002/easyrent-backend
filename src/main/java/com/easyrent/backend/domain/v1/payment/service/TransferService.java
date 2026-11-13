@@ -28,6 +28,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -84,12 +85,31 @@ public class TransferService {
   @Value("${bigs.user-id:}")
   private String bigsUserId;
 
+  @Value("${bigs.operators:}")
+  private String operatorsConfig;
+
   /** 빅스 연동값이 전부 채워져 결제 플로우에 이체 페어링을 붙일 수 있는 상태인지. false 면 결제 승인/취소는 빅스 없이 기존(수동 운영) 동작을 유지한다. */
   public boolean isEnabled() {
     return disbursementAccountId != null
         && preSettlementDisbursementAccountId != null
         && !bigsUserId.isBlank()
         && bigsTransferClient.isTransferConfigured();
+  }
+
+  /** 어드민 화면에서 이체 요청자로 고를 수 있는 TA 사용자 이름 목록(bigs.operators 의 선언 순서). */
+  public List<String> operatorNames() {
+    return List.copyOf(operators().keySet());
+  }
+
+  private Map<String, String> operators() {
+    Map<String, String> result = new LinkedHashMap<>();
+    for (String entry : operatorsConfig.split(",")) {
+      String[] parts = entry.trim().split(":", 2);
+      if (parts.length == 2 && !parts[0].isBlank() && !parts[1].isBlank()) {
+        result.put(parts[0].trim(), parts[1].trim());
+      }
+    }
+    return result;
   }
 
   /**
@@ -99,9 +119,16 @@ public class TransferService {
    * 이지렌트 몫이고 임대인은 계약 금액 전액을 받는다.
    */
   @Transactional
-  public Map<String, Object> registerForPayment(Long paymentId) {
+  public Map<String, Object> registerForPayment(Long paymentId, String operator) {
     if (!isEnabled()) {
       throw new CustomException(ErrorCode.TRANSFER_NOT_CONFIGURED);
+    }
+    String userId = bigsUserId;
+    if (operator != null && !operator.isBlank()) {
+      userId = operators().get(operator.trim());
+      if (userId == null) {
+        throw new CustomException(ErrorCode.TRANSFER_OPERATOR_UNKNOWN);
+      }
     }
 
     Payment payment =
@@ -124,7 +151,7 @@ public class TransferService {
       throw new CustomException(ErrorCode.TRANSFER_ALREADY_REQUESTED);
     }
 
-    TransferRequest transferRequest = register(payment, contract, null);
+    TransferRequest transferRequest = register(payment, contract, null, userId);
 
     Map<String, Object> result = new HashMap<>();
     result.put("message", "이체가 등록되었습니다. 결과는 웹훅으로 확정됩니다.");
@@ -153,7 +180,7 @@ public class TransferService {
       throw new CustomException(ErrorCode.TRANSFER_REGISTER_FAILED);
     }
     LocalDateTime reservedAt = contract.getNextPaymentDate().atTime(RESERVED_TRANSFER_TIME);
-    return register(payment, contract, reservedAt);
+    return register(payment, contract, reservedAt, bigsUserId);
   }
 
   /**
@@ -221,7 +248,8 @@ public class TransferService {
   }
 
   /** 공통 등록 경로 — 검증 + 빅스 호출(reservedAt null 이면 즉시 이체, 아니면 예약 이체) + 추적 row 저장. */
-  private TransferRequest register(Payment payment, Contract contract, LocalDateTime reservedAt) {
+  private TransferRequest register(
+      Payment payment, Contract contract, LocalDateTime reservedAt, String userId) {
     BigsTransferItem item = buildItem(payment, contract, reservedAt);
 
     BigsTransferRegisterRequest request =
@@ -230,7 +258,7 @@ public class TransferService {
                 payment.isPreSettlement()
                     ? preSettlementDisbursementAccountId
                     : disbursementAccountId)
-            .userId(bigsUserId)
+            .userId(userId)
             .transfers(List.of(item))
             .build();
 

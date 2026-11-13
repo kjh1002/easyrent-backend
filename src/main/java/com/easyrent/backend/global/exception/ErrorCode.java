@@ -130,6 +130,8 @@ public enum ErrorCode {
   TRANSFER_CANCEL_FAILED(HttpStatus.BAD_GATEWAY, "TRANSFER_CANCEL_FAILED", "예약 이체 취소에 실패했습니다."),
   TRANSFER_BANK_UNSUPPORTED(
       HttpStatus.BAD_REQUEST, "TRANSFER_BANK_UNSUPPORTED", "지급대행 이체를 지원하지 않는 수취 은행입니다."),
+  TRANSFER_OPERATOR_UNKNOWN(
+      HttpStatus.BAD_REQUEST, "TRANSFER_OPERATOR_UNKNOWN", "등록되지 않은 이체 요청자입니다."),
   TRANSFER_ALREADY_REQUESTED(
       HttpStatus.CONFLICT, "TRANSFER_ALREADY_REQUESTED", "이미 이체가 등록된 결제입니다."),
 

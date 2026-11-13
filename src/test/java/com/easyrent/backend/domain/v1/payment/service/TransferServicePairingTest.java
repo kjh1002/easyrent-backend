@@ -76,6 +76,7 @@ class TransferServicePairingTest {
     ReflectionTestUtils.setField(transferService, "disbursementAccountId", 123L);
     ReflectionTestUtils.setField(transferService, "preSettlementDisbursementAccountId", 456L);
     ReflectionTestUtils.setField(transferService, "bigsUserId", "user-1");
+    ReflectionTestUtils.setField(transferService, "operatorsConfig", "김준혁:ta-1, 최선규:ta-2");
     when(bigsTransferClient.isTransferConfigured()).thenReturn(true);
 
     payment = mock(Payment.class);
@@ -134,6 +135,32 @@ class TransferServicePairingTest {
     response.setPayload(payload);
     when(bigsTransferClient.registerReservedTransfers(any())).thenReturn(response);
     when(transferRequestRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+  }
+
+  @Test
+  void registerForPayment_sendsSelectedOperatorUserId() {
+    stubReservedRegistration();
+    BigsTransferRegisterResponse response = bigsTransferClient.registerReservedTransfers(null);
+    when(bigsTransferClient.registerTransfers(any())).thenReturn(response);
+    when(paymentRepository.findById(1L)).thenReturn(java.util.Optional.of(payment));
+    when(payment.getStatus()).thenReturn(Payment.PaymentStatus.COMPLETED);
+    when(contract.getStatus()).thenReturn(Contract.ContractStatus.TRANSFERRING);
+
+    transferService.registerForPayment(1L, "최선규");
+
+    ArgumentCaptor<BigsTransferRegisterRequest> captor =
+        ArgumentCaptor.forClass(BigsTransferRegisterRequest.class);
+    verify(bigsTransferClient).registerTransfers(captor.capture());
+    assertThat(captor.getValue().getUserId()).isEqualTo("ta-2");
+    assertThat(transferService.operatorNames()).containsExactly("김준혁", "최선규");
+  }
+
+  @Test
+  void registerForPayment_rejectsUnknownOperator() {
+    assertThatThrownBy(() -> transferService.registerForPayment(1L, "모르는사람"))
+        .isInstanceOf(CustomException.class)
+        .extracting(e -> ((CustomException) e).getErrorCode())
+        .isEqualTo(ErrorCode.TRANSFER_OPERATOR_UNKNOWN);
   }
 
   @Test

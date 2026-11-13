@@ -3,6 +3,7 @@ package com.easyrent.backend.domain.v1.admin.controller;
 import com.easyrent.backend.domain.v1.admin.dto.AdminReceiptAttachRequest;
 import com.easyrent.backend.domain.v1.admin.dto.AdminTransferCompleteRequest;
 import com.easyrent.backend.domain.v1.admin.dto.AdminTransferFailRequest;
+import com.easyrent.backend.domain.v1.admin.dto.AdminTransferRegisterRequest;
 import com.easyrent.backend.domain.v1.admin.dto.AdminTransferSheetRequest;
 import com.easyrent.backend.domain.v1.admin.service.AdminPaymentService;
 import com.easyrent.backend.domain.v1.payment.entity.Payment.PaymentMethod;
@@ -106,8 +107,18 @@ public class AdminPaymentController {
           "TRANSFERRING 상태 계약의 활성 결제에 대해 임대인 이체를 빅스에 등록한다. 등록은 저장 단계이며 "
               + "실제 이체 결과는 웹훅으로 확정되어 자동으로 송금완료 처리+확인증 첨부된다. "
               + "bigs.* 미설정(업체 확정 전) 상태에서는 503 TRANSFER_NOT_CONFIGURED.")
-  public ResponseEntity<Map<String, Object>> registerTransfer(@PathVariable Long id) {
-    return ResponseEntity.ok(adminPaymentService.registerTransfer(id));
+  public ResponseEntity<Map<String, Object>> registerTransfer(
+      @PathVariable Long id, @RequestBody(required = false) AdminTransferRegisterRequest request) {
+    return ResponseEntity.ok(
+        adminPaymentService.registerTransfer(id, request != null ? request.operator() : null));
+  }
+
+  @GetMapping("/transfer/operators")
+  @Operation(
+      summary = "빅스 이체 요청자(TA 사용자) 목록",
+      description = "이체 등록 시 고를 수 있는 요청자 이름과 연동 활성 여부를 반환한다. 사용자 ID 자체는 내려주지 않는다.")
+  public ResponseEntity<Map<String, Object>> transferOperators() {
+    return ResponseEntity.ok(adminPaymentService.transferOperators());
   }
 
   @GetMapping("/{id}/receipt-upload-url")
