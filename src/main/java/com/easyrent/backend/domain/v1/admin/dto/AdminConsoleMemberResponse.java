@@ -15,8 +15,8 @@ import lombok.Getter;
  * <pre>{ code, name, email, phone, status, joinDate, birthDate?, loginType?, withdrawalDate? }
  * </pre>
  *
- * <p>status 매핑: UserStatus.ACTIVE → "active", SUSPENDED → "suspended"(관리자 직권 정지), DORMANT →
- * "dormant"(미접속 자동 휴면), WITHDRAWN → "withdrawn". 정지와 휴면은 다른 개념이라 별도 값으로 노출한다.
+ * <p>status 매핑: UserStatus.ACTIVE → "active", SUSPENDED → "suspended"(관리자 직권 정지), WITHDRAWN →
+ * "withdrawn".
  */
 @Getter
 @Builder
@@ -64,7 +64,6 @@ public class AdminConsoleMemberResponse {
   private static String mapStatus(UserStatus status, Boolean deleted) {
     if (Boolean.TRUE.equals(deleted) || status == UserStatus.WITHDRAWN) return "withdrawn";
     if (status == UserStatus.SUSPENDED) return "suspended";
-    if (status == UserStatus.DORMANT) return "dormant";
     return "active";
   }
 

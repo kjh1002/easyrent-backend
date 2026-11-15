@@ -41,7 +41,7 @@ public class AdminUserDetailResponse {
     private Boolean isActive;
     private Boolean deleted;
 
-    /** UserStatus enum 명: ACTIVE / DORMANT / WITHDRAWN. */
+    /** UserStatus enum 명: ACTIVE / SUSPENDED / WITHDRAWN. */
     private String status;
 
     private String deviceToken;

@@ -116,7 +116,7 @@ public class AdminConsoleService {
         logStatusChange(user, "활성(정지 해제)");
         break;
       case "suspended":
-        // 관리자 직권 정지 — 휴면(DORMANT, 미접속 자동)과 구분되는 의도적 차단. 로그인 차단됨.
+        // 관리자 직권 정지 — 로그인 차단됨.
         user.setStatus(UserStatus.SUSPENDED);
         userRepository.save(user);
         logStatusChange(user, "정지");

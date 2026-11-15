@@ -28,7 +28,7 @@ public class AdminUserListResponse {
   @JsonProperty("deleted")
   private Boolean deleted;
 
-  /** UserStatus enum 명: ACTIVE / DORMANT / WITHDRAWN. */
+  /** UserStatus enum 명: ACTIVE / SUSPENDED / WITHDRAWN. */
   @JsonProperty("status")
   private String status;
 

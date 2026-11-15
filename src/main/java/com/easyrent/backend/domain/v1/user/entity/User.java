@@ -95,8 +95,8 @@ public class User extends BaseTimeEntity {
   private Boolean deleted = false;
 
   /**
-   * 계정 상태 — 도메인 단일 출처. legacy {@code deleted} 필드와 동기화 유지 중. ACTIVE: 사용 중 / DORMANT: 1년 미접속 휴면
-   * (정보통신망법) / WITHDRAWN: 탈퇴.
+   * 계정 상태 — 도메인 단일 출처. legacy {@code deleted} 필드와 동기화 유지 중. ACTIVE: 사용 중 / SUSPENDED: 관리자 정지 /
+   * WITHDRAWN: 탈퇴.
    */
   @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 20)
@@ -116,10 +116,6 @@ public class User extends BaseTimeEntity {
 
   @Column(name = "last_login_at")
   private LocalDateTime lastLoginAt;
-
-  /** 휴면 예정 안내 발송 시각. 중복 발송 방지 + 30일 통지 의무 추적용. */
-  @Column(name = "dormancy_notice_sent_at")
-  private LocalDateTime dormancyNoticeSentAt;
 
   /** 이 회원(초대받은 친구)으로 인한 친구 초대 보상 지급 시각 — 1회 지급 표식 (ReferralRewardService). */
   @Column(name = "referral_rewarded_at")

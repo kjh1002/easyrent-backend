@@ -74,7 +74,6 @@ public class AdminNotificationService {
       case ANNOUNCEMENT -> user.getNotificationAnnouncement();
       case MARKETING -> user.getNotificationMarketing();
       case CONTRACT_REVIEW -> true;
-      case DORMANCY -> true;
       case MARKETING_CONSENT -> true;
     };
   }

@@ -5,7 +5,6 @@ import com.easyrent.backend.domain.v1.admin.dto.AdminForceWithdrawRequest;
 import com.easyrent.backend.domain.v1.admin.dto.AdminUserDetailResponse;
 import com.easyrent.backend.domain.v1.admin.dto.AdminUserListResponse;
 import com.easyrent.backend.domain.v1.admin.service.AdminUserService;
-import com.easyrent.backend.domain.v1.user.service.DormancyService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -33,7 +32,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminUserController {
 
   private final AdminUserService adminUserService;
-  private final DormancyService dormancyService;
 
   @GetMapping
   @Operation(summary = "사용자 목록", description = "전체 사용자 목록 조회")
@@ -74,15 +72,5 @@ public class AdminUserController {
       @PathVariable Long id, @RequestBody @Valid AdminForceWithdrawRequest request) {
     Map<String, Object> response = adminUserService.forceWithdraw(id, request);
     return ResponseEntity.ok(response);
-  }
-
-  @PostMapping("/dormancy/run")
-  @Operation(
-      summary = "휴면 처리 수동 실행",
-      description = "휴면 예정 안내 + 휴면 전환 즉시 실행. 스케줄러를 기다리지 않고 운영자가 직접 트리거.")
-  public ResponseEntity<Map<String, Object>> runDormancy() {
-    int notified = dormancyService.sendDormancyNotices();
-    int converted = dormancyService.convertToDormant();
-    return ResponseEntity.ok(Map.of("notified", notified, "converted", converted));
   }
 }

@@ -77,28 +77,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
           + "YEAR(u.createdAt) = :year AND MONTH(u.createdAt) = :month")
   long countByCreatedAtMonth(@Param("year") int year, @Param("month") int month);
 
-  /**
-   * 휴면 전환 대상: 활성 사용자 중 lastLoginAt 이 threshold 이전(=오래 미접속). null lastLoginAt 은 createdAt 으로 대체해 비교
-   * (가입만 하고 한 번도 접속 안 한 케이스 포함).
-   */
-  @Query(
-      "SELECT u FROM User u WHERE u.deleted = false AND u.status = "
-          + "com.easyrent.backend.domain.v1.user.entity.UserStatus.ACTIVE "
-          + "AND COALESCE(u.lastLoginAt, u.createdAt) < :threshold")
-  List<User> findDormancyCandidates(@Param("threshold") java.time.LocalDateTime threshold);
-
-  /**
-   * 휴면 예정 안내 발송 대상: 위 조건 + 아직 통지 미발송(또는 이전 통지 후 다시 접속 → 재통지 필요). lastLoginAt 이 dormancyNoticeSentAt
-   * 보다 최근이면 활동 재개로 보고 새 통지 필요.
-   */
-  @Query(
-      "SELECT u FROM User u WHERE u.deleted = false AND u.status = "
-          + "com.easyrent.backend.domain.v1.user.entity.UserStatus.ACTIVE "
-          + "AND COALESCE(u.lastLoginAt, u.createdAt) < :threshold "
-          + "AND (u.dormancyNoticeSentAt IS NULL "
-          + "     OR u.dormancyNoticeSentAt < COALESCE(u.lastLoginAt, u.createdAt))")
-  List<User> findDormancyNoticeCandidates(@Param("threshold") java.time.LocalDateTime threshold);
-
   /** 광고성 수신 동의 2년 재확인 대상: 동의 중이고 동의일이 threshold 이전이며, 마지막 안내도 threshold 이전(또는 없음). */
   @Query(
       "SELECT u FROM User u WHERE u.deleted = false AND u.notificationMarketing = true "

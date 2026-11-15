@@ -87,7 +87,6 @@ public class Notification extends BaseTimeEntity {
     ANNOUNCEMENT,
     MARKETING,
     CONTRACT_REVIEW,
-    DORMANCY,
     /** 광고성 수신 동의·철회 처리 결과 통지, 2년 주기 재확인 안내 (법정 통지 — 토글 무관) */
     MARKETING_CONSENT
   }

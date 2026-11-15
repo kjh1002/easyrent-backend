@@ -102,17 +102,7 @@ public class OAuthCallbackController {
       // JWT를 HttpOnly 쿠키에 설정 (쿠키 도메인은 콜백 호스트 기준)
       setAuthCookies(response, authResponse.getAccessToken(), authResponse.getRefreshToken(), host);
 
-      // 휴면 자동 해제된 경우 프론트가 토스트 노출하도록 쿼리 신호 추가.
-      String successRedirect = redirectUri;
-      if (Boolean.TRUE.equals(authResponse.getDormancyRestored())) {
-        successRedirect =
-            UriComponentsBuilder.fromUriString(redirectUri)
-                .queryParam("dormancy_restored", "1")
-                .build()
-                .encode(StandardCharsets.UTF_8)
-                .toUriString();
-      }
-      response.sendRedirect(successRedirect);
+      response.sendRedirect(redirectUri);
     } catch (CustomException e) {
       log.warn("OAuth {} 처리 실패: {}", provider, e.getMessage());
       String redirectUrl =

@@ -91,7 +91,7 @@ public class SocialAuthService {
     SocialUserInfo socialUserInfo = oauthClient.fetchUserInfo(accessToken);
 
     // 3. provider+providerId 로 사용자 매칭. 1인 1 row 원칙:
-    //   - 활성 row 있으면 → 그대로 로그인 (DORMANT 자동 해제는 4단계)
+    //   - 활성 row 있으면 → 그대로 로그인
     //   - 탈퇴 row 있으면 → 재활성화 (createUser 신규 row 생성 X)
     //   - 둘 다 없으면 → 신규 createUser
     // 30일 복구 윈도우 정책은 폐지. 즉시 재가입 허용, 어뷰징은 referralWarning + 신규
@@ -110,17 +110,9 @@ public class SocialAuthService {
                         .map(existing -> reactivateUser(existing, socialUserInfo))
                         .orElseGet(() -> createUser(socialUserInfo)));
 
-    // 3-1. 관리자 직권 정지 — 휴면과 달리 재로그인으로 풀리지 않는다. 관리자가 활성화해야 함.
+    // 3-1. 관리자 직권 정지 — 재로그인으로 풀리지 않는다. 관리자가 활성화해야 함.
     if (user.getStatus() == com.easyrent.backend.domain.v1.user.entity.UserStatus.SUSPENDED) {
       throw new CustomException(ErrorCode.USER_SUSPENDED);
-    }
-
-    // 4. 휴면 자동 해제 — 로그인 시도 자체를 복구 의사로 간주 (별도 본인인증 생략).
-    boolean dormancyRestored = false;
-    if (user.getStatus() == com.easyrent.backend.domain.v1.user.entity.UserStatus.DORMANT) {
-      user.setStatus(com.easyrent.backend.domain.v1.user.entity.UserStatus.ACTIVE);
-      user.setDormancyNoticeSentAt(null);
-      dormancyRestored = true;
     }
 
     // 4-1. 소셜 정보 백필 — 첫 가입 시 누락된 name/email 이 비어있고 소셜이 값을
@@ -156,14 +148,12 @@ public class SocialAuthService {
 
     // 토큰/PII 는 남기지 않는다 — 누가(userId) 어떤 소셜로 언제 로그인했는지만.
     log.info(
-        "[AUTH] login_success userId={} provider={} signupCompleted={} dormancyRestored={}",
+        "[AUTH] login_success userId={} provider={} signupCompleted={}",
         user.getId(),
         socialProvider,
-        user.getSignupCompleted(),
-        dormancyRestored);
+        user.getSignupCompleted());
 
     return AuthResponse.builder()
-        .dormancyRestored(dormancyRestored)
         .accessToken(jwtAccessToken)
         .refreshToken(jwtRefreshToken)
         .user(toAuthUserResponse(user))
@@ -326,7 +316,6 @@ public class SocialAuthService {
     existing.setPointBalance(0);
     existing.setRefreshToken(null);
     existing.setDeviceToken(null);
-    existing.setDormancyNoticeSentAt(null);
     // 알림 설정 기본값 복원 (탈퇴 시 false 로 끔)
     existing.setNotificationPayment3days(true);
     existing.setNotificationPayment1day(true);
