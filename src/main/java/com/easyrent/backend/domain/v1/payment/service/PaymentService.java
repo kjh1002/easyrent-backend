@@ -453,30 +453,7 @@ public class PaymentService {
     contract.setStatus(dueToday ? ContractStatus.TRANSFERRING : ContractStatus.SCHEDULED);
     contractRepository.save(contract);
 
-    // 빅스 지급대행이 켜져 있으면 다날 승인과 쌍으로 임대인 예약이체(송금일 09:00)를 등록한다.
-    // 등록 실패 시 다날 승인을 보상 취소하고 결제를 실패시킨다 — 둘 다 성공해야 결제 성공.
-    if (transferService.isEnabled()) {
-      try {
-        transferService.registerReservedForPayment(payment);
-      } catch (RuntimeException registerFailure) {
-        try {
-          danalPaymentClient.cancel(
-              DanalCancelRequest.builder()
-                  .method(request.getMethod())
-                  .transactionId(request.getTransactionId())
-                  .amount(request.getAmount())
-                  .cancelReason("임대인 이체 등록 실패 — 승인 보상 취소")
-                  .build(),
-              payment.isPreSettlement());
-        } catch (Exception danalCancelFailure) {
-          // 승인은 됐는데 보상 취소까지 실패 — 다날 원장에 승인만 남는다. 수동 확인 필요.
-          // (다날 클라이언트가 취소 실패 Slack 알림을 이미 보냈다.)
-          log.error("다날 보상 취소 실패: orderId={}", payment.getOrderId(), danalCancelFailure);
-        }
-        notifyPaymentFailure(payment, "TRANSFER_REGISTER_FAILED");
-        throw registerFailure;
-      }
-    }
+    // 임대인 이체(빅스)는 승인 시 자동 등록하지 않는다 — 어드민 '빅스 이체 등록' 버튼으로만 등록한다.
 
     int earnedPoints = earnedPointsOf(payment);
     if (earnedPoints > 0) {
