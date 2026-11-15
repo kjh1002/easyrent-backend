@@ -105,6 +105,17 @@ public class Payment extends BaseTimeEntity {
   @Column(name = "cancelled_at")
   private LocalDateTime cancelledAt;
 
+  /**
+   * 사용자 취소 요청이 PG(다날) 취소 실패로 보류된 시각. null 이 아니고 cancelledAt 이 null 이면 "취소 처리 중" — 임대인 송금을 막고 어드민이
+   * 재시도/수동 처리한다.
+   */
+  @Column(name = "cancel_requested_at")
+  private LocalDateTime cancelRequestedAt;
+
+  public boolean isCancelPending() {
+    return cancelRequestedAt != null && cancelledAt == null;
+  }
+
   /** 결제 준비 시점의 납부(송금)일 — 결제 후 계약 날짜를 바꿔 취소 기한·선정산 판정을 우회하지 못하게 고정한다. */
   @Column(name = "due_date")
   private java.time.LocalDate dueDate;

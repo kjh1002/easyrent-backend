@@ -56,6 +56,9 @@ public class AdminConsoleTransactionResponse {
   private String tenantAddress; // "우리집 (서울특별시 강남구 ...)"
   private String depositorName;
   private boolean preSettlement;
+  private boolean cancelRequested; // 사용자 취소 요청이 다날 취소 실패로 보류된 건
+  private String cancelRequestedAt;
+  private String cpid; // 다날 CPID — cancelRequested 건에만 (다날 취소 요청 메일 양식용)
   private String dueDate;
   private String payeeName; // 수취인(예금주)
   private String payeeBank; // 수취 은행
@@ -103,7 +106,13 @@ public class AdminConsoleTransactionResponse {
 
   public static AdminConsoleTransactionResponse from(
       Payment p, String payeeAccountMasked, TransferRequest latestTransfer) {
+    return from(p, payeeAccountMasked, latestTransfer, null);
+  }
+
+  public static AdminConsoleTransactionResponse from(
+      Payment p, String payeeAccountMasked, TransferRequest latestTransfer, String cpid) {
     PaymentStatus s = p.getStatus();
+    boolean cancelRequested = p.isCancelPending();
     boolean isRefund = s == PaymentStatus.CANCELED;
     Contract c = p.getContract();
     boolean transferCompleted = p.getTransferredAt() != null;
@@ -111,6 +120,7 @@ public class AdminConsoleTransactionResponse {
         s == PaymentStatus.COMPLETED
             && p.getTransferredAt() == null
             && p.getCancelledAt() == null
+            && !cancelRequested
             && c != null
             && (c.getStatus() == ContractStatus.SCHEDULED
                 || c.getStatus() == ContractStatus.TRANSFERRING);
@@ -137,6 +147,9 @@ public class AdminConsoleTransactionResponse {
         .tenantAddress(buildTenantAddress(c))
         .depositorName(c != null ? c.getTenantName() : null)
         .preSettlement(p.isPreSettlement())
+        .cancelRequested(cancelRequested)
+        .cancelRequestedAt(cancelRequested ? formatDateTime(p.getCancelRequestedAt()) : null)
+        .cpid(cancelRequested ? cpid : null)
         .dueDate(
             p.getDueDate() != null
                 ? p.getDueDate().format(ISO_DATE)

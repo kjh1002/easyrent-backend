@@ -141,6 +141,7 @@ public class TransferService {
     if (payment.getStatus() != PaymentStatus.COMPLETED
         || payment.getTransferredAt() != null
         || payment.getCancelledAt() != null
+        || payment.isCancelPending()
         || contract.getStatus() != ContractStatus.TRANSFERRING) {
       throw new CustomException(ErrorCode.PAYMENT_NOT_TRANSFERABLE);
     }
@@ -312,6 +313,7 @@ public class TransferService {
               if (payment.getStatus() != PaymentStatus.COMPLETED
                   || payment.getTransferredAt() != null
                   || payment.getCancelledAt() != null
+                  || payment.isCancelPending()
                   || (contract.getStatus() != ContractStatus.SCHEDULED
                       && contract.getStatus() != ContractStatus.TRANSFERRING)) {
                 throw new CustomException(ErrorCode.PAYMENT_NOT_TRANSFERABLE);

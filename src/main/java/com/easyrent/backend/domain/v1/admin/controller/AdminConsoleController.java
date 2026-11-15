@@ -60,6 +60,11 @@ public class AdminConsoleController {
   private final PaymentRepository paymentRepository;
   private final TransferRequestRepository transferRequestRepository;
   private final AdminConsoleService adminFigmaService;
+
+  /** 다날 일반정산 가맹점 ID(CPID) — '취소 요청' 건의 다날 메일 양식에만 내려준다(선정산은 취소 불가). */
+  @org.springframework.beans.factory.annotation.Value("${danal.merchant-id}")
+  private String danalMerchantId;
+
   private final AdminContractService adminContractService;
 
   @GetMapping("/bootstrap")
@@ -88,7 +93,8 @@ public class AdminConsoleController {
                     AdminConsoleTransactionResponse.from(
                         p,
                         adminContractService.maskedLandlordAccount(p.getContract()),
-                        latestTransfers.get(p.getId())))
+                        latestTransfers.get(p.getId()),
+                        danalMerchantId))
             .collect(Collectors.toList());
 
     return Map.of(
@@ -196,7 +202,9 @@ public class AdminConsoleController {
   public Map<String, Object> cancelTransaction(
       @PathVariable String id, @RequestBody(required = false) AdminConsoleCancelRequest request) {
     String reason = request != null ? request.getReason() : null;
-    adminFigmaService.cancelTransaction(id, reason);
+    boolean pgAlreadyCanceled =
+        request != null && Boolean.TRUE.equals(request.getPgAlreadyCanceled());
+    adminFigmaService.cancelTransaction(id, reason, pgAlreadyCanceled);
     return Map.of("id", id, "status", "canceled");
   }
 }

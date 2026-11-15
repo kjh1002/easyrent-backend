@@ -36,7 +36,8 @@ public class FaqInitializer {
                 .categoryCode("PAYMENT")
                 .categoryName("결제")
                 .title("결제 취소는 언제까지 가능한가요?")
-                .content("일반정산 건은 납부일 전날 23:00까지 취소할 수 있습니다. 선정산 건과 납부일 당일·송금이 시작된 건은 취소할 수 없습니다.")
+                .content(
+                    "일반정산 건은 납부일 전날 23:00까지 취소할 수 있습니다. 선정산 건과 납부일 당일·송금이 시작된 건은 취소할 수 없습니다. PG사 사정으로 취소가 즉시 처리되지 않으면 취소 요청으로 접수되며, PG사 정책에 따라 영업일 기준 3~5일 소요될 수 있습니다.")
                 .sortOrder(2)
                 .active(true)
                 .build(),

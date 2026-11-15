@@ -88,6 +88,9 @@ public class PaymentDetailResponse {
 
   private boolean transferFailed;
 
+  /** 취소 요청이 접수되어 PG 처리를 기다리는 중 (영업일 3~5일 소요 가능). */
+  private boolean cancelRequested;
+
   @JsonProperty("createdAt")
   @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'+09:00'")
   private LocalDateTime createdAt;

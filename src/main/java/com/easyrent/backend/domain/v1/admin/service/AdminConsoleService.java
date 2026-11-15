@@ -146,9 +146,10 @@ public class AdminConsoleService {
 
   /** 결제 강제 취소. figma transaction id("T0000...") → 도메인 paymentId 로 변환 후 위임. */
   @Transactional
-  public void cancelTransaction(String figmaTransactionId, String reason) {
+  public void cancelTransaction(
+      String figmaTransactionId, String reason, boolean pgAlreadyCanceled) {
     Long paymentId = parseFigmaId(figmaTransactionId);
-    paymentService.adminForceCancel(paymentId, reason);
+    paymentService.adminForceCancel(paymentId, reason, true, pgAlreadyCanceled);
   }
 
   /**

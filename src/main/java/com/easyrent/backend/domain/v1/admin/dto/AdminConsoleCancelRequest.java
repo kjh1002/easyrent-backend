@@ -15,6 +15,9 @@ public class AdminConsoleCancelRequest {
   @Size(max = 500, message = "사유는 500자 이하여야 합니다.")
   private String reason;
 
+  /** true: 다날이 이미(메일 요청으로) 취소한 '취소 요청' 건 — 다날 API 호출 없이 우리 쪽만 취소 처리. */
+  private Boolean pgAlreadyCanceled;
+
   @Builder
   public AdminConsoleCancelRequest(String reason) {
     this.reason = reason;

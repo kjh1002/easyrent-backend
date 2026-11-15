@@ -137,6 +137,37 @@ public class PaymentService {
    * 취소 페어링 정합성 깨짐 알림 — 빅스 예약이체는 취소됐는데 다날 취소가 실패한 상태. 결제는 유지되지만 임대인 예약이체가 빠져 있으므로, 취소 재시도(빅스 쪽은 멱등)
    * 또는 수동 대응이 필요하다. 금액·계좌정보는 싣지 않는다.
    */
+  public static final String CANCEL_REQUESTED_MESSAGE =
+      "취소 요청이 접수되었습니다. PG사 정책에 따라 영업일 기준 3~5일 소요될 수 있습니다.";
+
+  /** 사용자 취소가 PG 거절로 보류됨 — 어드민 거래 내역의 '취소 요청' 건에서 재시도/다날 메일 요청으로 처리. */
+  private void notifyCancelRequested(Payment payment, boolean bigsCanceled) {
+    try {
+      alertNotifier.send(
+          AlertChannel.PAYMENT,
+          AlertLevel.CRITICAL,
+          "결제 취소 요청 접수 — 다날 취소 실패",
+          "사용자 취소 요청을 다날이 처리하지 못해 '취소 요청' 상태로 보류했습니다. 어드민 거래 내역에서 취소 재시도 후, 안 되면 다날에 메일로 요청하세요."
+              + (bigsCanceled ? " 빅스 예약이체는 취소된 상태입니다." : "")
+              + " 주문="
+              + payment.getOrderId(),
+          java.util.Map.of(
+              "결제ID", String.valueOf(payment.getId()), "orderId", payment.getOrderId()),
+          "cancel-requested:" + payment.getOrderId());
+    } catch (Exception ignored) {
+      // 알림 실패가 취소 요청 접수 결과를 바꾸면 안 된다.
+    }
+  }
+
+  private static PaymentCancelResponse cancelPendingResponse(Payment payment) {
+    return PaymentCancelResponse.builder()
+        .paymentId(payment.getId())
+        .refundAmount(payment.getFinalAmount())
+        .message(CANCEL_REQUESTED_MESSAGE)
+        .pending(true)
+        .build();
+  }
+
   public void notifyCancelMismatch(Payment payment) {
     try {
       alertNotifier.send(
@@ -505,6 +536,9 @@ public class PaymentService {
   /**
    * 사용자 자발적 결제 취소. 다날 cancel API 호출 → Payment REFUNDED + Refund row + 포인트/쿠폰 복원.
    *
+   * <p>다날 취소가 실패하면(정산 후 취소 거절 등) 오류 대신 '취소 요청 접수'(cancelRequestedAt)로 보류한다 — 빅스 예약이체는 이미 취소돼 임대인
+   * 송금이 나가지 않고, 어드민이 재시도 또는 다날 메일 요청으로 마무리한다.
+   *
    * <p>임대인 송금 완료(transferredAt!=null) 후엔 자발적 취소 금지 — 어드민 환불 흐름 사용.
    */
   @Transactional
@@ -519,6 +553,10 @@ public class PaymentService {
         || payment.getCancelledAt() != null) {
       throw new CustomException(ErrorCode.PAYMENT_NOT_CANCELABLE);
     }
+    // 이미 취소 요청이 접수된 건 — 같은 안내를 다시 준다(멱등).
+    if (payment.isCancelPending()) {
+      return cancelPendingResponse(payment);
+    }
     // 정책: 선정산 건은 취소 불가, 일반정산 건은 납부일 전날 23:00까지만 취소 가능.
     if (!isUserCancelable(payment, LocalDateTime.now())) {
       throw new CustomException(ErrorCode.PAYMENT_NOT_CANCELABLE);
@@ -528,7 +566,7 @@ public class PaymentService {
     //    다날/빅스 둘 다 성공해야 진짜 취소다.
     boolean bigsCanceled = transferService.cancelReservedForPayment(payment);
 
-    // 2) 다날 서버 취소 — 실패 시 예외 전파로 트랜잭션 롤백
+    // 2) 다날 서버 취소 — 실패 시 '취소 요청 접수'로 보류 (결제는 유지, 임대인 송금은 차단)
     try {
       danalPaymentClient.cancel(
           DanalCancelRequest.builder()
@@ -539,12 +577,11 @@ public class PaymentService {
               .build(),
           payment.isPreSettlement());
     } catch (RuntimeException danalFailure) {
-      // 빅스는 이미 취소됐는데 다날이 실패 — 결제는 유지되지만 임대인 예약이체가 빠진 상태.
-      // 취소 재시도 시 빅스 쪽은 멱등 처리되어 다날 취소부터 이어지므로, 재시도로 해소되거나 수동 대응한다.
-      if (bigsCanceled) {
-        notifyCancelMismatch(payment);
-      }
-      throw danalFailure;
+      log.warn("다날 취소 실패 — 취소 요청으로 보류: orderId={}", payment.getOrderId(), danalFailure);
+      payment.setCancelRequestedAt(LocalDateTime.now());
+      paymentRepository.save(payment);
+      notifyCancelRequested(payment, bigsCanceled);
+      return cancelPendingResponse(payment);
     }
 
     // 2) Payment 상태 전이
@@ -602,6 +639,16 @@ public class PaymentService {
 
   @Transactional
   public PaymentCancelResponse adminForceCancel(Long paymentId, String reason, boolean notifyUser) {
+    return adminForceCancel(paymentId, reason, notifyUser, false);
+  }
+
+  /**
+   * @param pgAlreadyCanceled true 면 다날 취소 API 를 호출하지 않는다 — 다날이 메일 요청으로 이미 취소한 '취소 요청' 건을 우리 쪽에서
+   *     마무리할 때만 쓴다(재호출하면 '이미 취소됨'으로 실패).
+   */
+  @Transactional
+  public PaymentCancelResponse adminForceCancel(
+      Long paymentId, String reason, boolean notifyUser, boolean pgAlreadyCanceled) {
     Payment payment =
         paymentRepository
             .findById(paymentId)
@@ -614,14 +661,22 @@ public class PaymentService {
       throw new CustomException(ErrorCode.PAYMENT_NOT_CANCELABLE);
     }
 
-    String cancelReason = (reason != null && !reason.isBlank()) ? reason : "관리자 강제 취소";
+    // PG 호출 생략은 사용자 취소 요청이 보류된 건에만 허용 — 일반 결제를 PG 취소 없이 취소 처리하는 실수를 막는다.
+    if (pgAlreadyCanceled && !payment.isCancelPending()) {
+      throw new CustomException(ErrorCode.PAYMENT_NOT_CANCELABLE);
+    }
+
+    String cancelReason =
+        (reason != null && !reason.isBlank())
+            ? reason
+            : payment.isCancelPending() ? "사용자 취소 요청" : "관리자 강제 취소";
     boolean wasCaptured = payment.getStatus() == PaymentStatus.COMPLETED;
 
     // 빅스 예약이체 취소 — 반드시 다날보다 먼저(사용자 취소와 동일한 페어링 규칙). 캡처 전 결제는 예약이 없어 no-op.
     boolean bigsCanceled = transferService.cancelReservedForPayment(payment);
 
     // PG 승인(캡처)된 건만 다날 취소 호출 — 캡처 전 결제는 외부 취소 대상이 아님.
-    if (wasCaptured && payment.getPgTransactionId() != null) {
+    if (wasCaptured && payment.getPgTransactionId() != null && !pgAlreadyCanceled) {
       try {
         danalPaymentClient.cancel(
             DanalCancelRequest.builder()
@@ -651,6 +706,7 @@ public class PaymentService {
         java.util.Map.of(
             "fromStatus", String.valueOf(previousStatus),
             "wasCaptured", String.valueOf(wasCaptured),
+            "pgAlreadyCanceled", String.valueOf(pgAlreadyCanceled),
             "contractId",
                 payment.getContract() != null
                     ? String.valueOf(payment.getContract().getId())
@@ -796,6 +852,7 @@ public class PaymentService {
                 payment.getStatus() == PaymentStatus.COMPLETED
                     && payment.getTransferredAt() == null
                     && payment.getCancelledAt() == null
+                    && !payment.isCancelPending()
                     && isUserCancelable(payment, LocalDateTime.now()))
             .finalAmount(payment.getFinalAmount())
             .status(payment.getStatus().name())
@@ -823,6 +880,7 @@ public class PaymentService {
             .paymentType(
                 contract.getPaymentType() != null ? contract.getPaymentType().name() : null)
             .build();
+    detail.setCancelRequested(payment.isCancelPending());
     detail.setTransferFailed(
         payment.getTransferredAt() == null && payment.getTransferFailedAt() != null);
     return detail;
@@ -888,6 +946,7 @@ public class PaymentService {
 
   private static PaymentListResponse markTransferFailed(PaymentListResponse r, Payment p) {
     r.setTransferFailed(p.getTransferredAt() == null && p.getTransferFailedAt() != null);
+    r.setCancelRequested(p.isCancelPending());
     return r;
   }
 
