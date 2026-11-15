@@ -2,6 +2,9 @@ package com.easyrent.backend.domain.v1.admin.service;
 
 import com.easyrent.backend.domain.v1.admin.entity.AdminLog;
 import com.easyrent.backend.domain.v1.admin.repository.AdminLogRepository;
+import com.easyrent.backend.global.exception.CustomException;
+import com.easyrent.backend.global.exception.ErrorCode;
+import com.easyrent.backend.global.logging.RequestLoggingFilter;
 import com.easyrent.backend.global.logging.SecurityAuditLogger;
 import com.easyrent.backend.global.security.UserPrincipal;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -10,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -73,7 +77,17 @@ public class AdminLogService {
       Long targetId,
       String description,
       Object requestDetail) {
-    Long adminId = getCurrentAdminId();
+    logAs(getCurrentAdminId(), actionType, targetType, targetId, description, requestDetail);
+  }
+
+  /** 행위자를 직접 지정하는 기록 — 로그인처럼 아직 인증 컨텍스트가 없는 시점에 쓴다. */
+  public void logAs(
+      Long adminId,
+      String actionType,
+      String targetType,
+      Long targetId,
+      String description,
+      Object requestDetail) {
     if (adminId == null) {
       log.warn("Admin log skipped: no authenticated admin. action={}", actionType);
       return;
@@ -99,6 +113,7 @@ public class AdminLogService {
             .targetId(targetId)
             .description(description)
             .requestDetail(detailJson)
+            .ipAddress(MDC.get(RequestLoggingFilter.MDC_CLIENT_IP))
             .build());
   }
 
@@ -123,7 +138,8 @@ public class AdminLogService {
    * <p>어드민 상세화면에서 블러 처리된 민감 섹션을 열람할 때 호출한다. 관리자 id/이름, 대상 유형/식별자, 열람 필드, 요청 IP/UserAgent 를 함께 남겨
    * PIPA 대응 및 사후 추적이 가능하도록 한다.
    *
-   * <p>가용성 우선: 기록에 실패하더라도 예외를 전파하지 않고 경고 로그만 남긴 뒤 {@code false} 를 반환한다. (열람 자체를 막지 않음)
+   * <p>기록 우선: 열람자를 알 수 없거나 기록 저장에 실패하면 {@link ErrorCode#AUDIT_LOG_FAILED} 를 던져 호출부가 민감정보를 응답하지 못하게
+   * 한다 — 기록 없는 열람은 허용하지 않는다.
    *
    * @param targetType 대상 유형 (PAYMENT_DETAIL | MEMBER_DETAIL | CONTRACT | LANDLORD_ACCOUNT |
    *     TENANT_INFO 등)
@@ -132,15 +148,18 @@ public class AdminLogService {
    * @param adminName 열람 관리자 표시명 (AdminPrincipal.username)
    * @param ipAddress 요청 IP (선택)
    * @param userAgent 요청 User-Agent (선택)
-   * @return 감사 기록 성공 여부
    */
-  public boolean logPiiAccess(
+  public void logPiiAccess(
       String targetType,
       String targetKey,
       List<String> fields,
       String adminName,
       String ipAddress,
       String userAgent) {
+    if (getCurrentAdminId() == null) {
+      log.warn("PII access denied: no authenticated admin. targetType={}", targetType);
+      throw new CustomException(ErrorCode.AUDIT_LOG_FAILED);
+    }
     try {
       Map<String, Object> detail = new LinkedHashMap<>();
       if (targetKey != null) detail.put("targetKey", targetKey);
@@ -170,11 +189,10 @@ public class AdminLogService {
           extractNumericId(targetKey),
           SecurityAuditLogger.RESULT_SUCCESS,
           extra);
-      return true;
     } catch (Exception e) {
       log.warn(
           "PII access audit log failed: targetType={}, targetKey={}", targetType, targetKey, e);
-      return false;
+      throw new CustomException(ErrorCode.AUDIT_LOG_FAILED);
     }
   }
 

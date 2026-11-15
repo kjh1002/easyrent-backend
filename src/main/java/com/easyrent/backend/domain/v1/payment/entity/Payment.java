@@ -203,4 +203,13 @@ public class Payment extends BaseTimeEntity {
     /** 결제 취소 — 결제일 D-1 23:00 KST 이전에만 가능. 이전엔 REFUNDED 로 부르던 상태. */
     CANCELED
   }
+
+  /** 보존 기간 만료 파기 — 카드·영수증·주문명(주소 포함 가능) 등 식별 정보를 지운다. 금액·일자·주문번호는 남는다. */
+  public void destroyPii() {
+    this.orderName = null;
+    this.cardNumber = null;
+    this.cardCompany = null;
+    this.receiptUrl = null;
+    this.transferReceiptUrl = null;
+  }
 }

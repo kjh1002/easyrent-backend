@@ -35,6 +35,10 @@ public enum ErrorCode {
   USER_DELETED(HttpStatus.FORBIDDEN, "USER_DELETED", "탈퇴한 계정입니다. 복구를 원하시면 고객센터로 문의하세요."),
   USER_SUSPENDED(HttpStatus.FORBIDDEN, "USER_SUSPENDED", "정지된 계정입니다. 자세한 내용은 고객센터로 문의하세요."),
   ADMIN_LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "ADMIN_LOGIN_FAILED", "아이디 또는 비밀번호가 올바르지 않습니다."),
+  AUDIT_LOG_FAILED(
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      "AUDIT_LOG_FAILED",
+      "열람 기록을 남기지 못해 정보를 표시할 수 없습니다. 잠시 후 다시 시도해주세요."),
   ADMIN_LOGIN_LOCKED(
       HttpStatus.TOO_MANY_REQUESTS, "ADMIN_LOGIN_LOCKED", "로그인 시도 횟수를 초과했습니다. 잠시 후 다시 시도하세요."),
   ADMIN_OTP_INVALID(HttpStatus.UNAUTHORIZED, "ADMIN_OTP_INVALID", "인증 코드가 올바르지 않습니다."),

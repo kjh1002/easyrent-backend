@@ -125,4 +125,17 @@ public interface ContractRepository extends JpaRepository<Contract, Long> {
           + "AND c.id > :lastId ORDER BY c.id ASC")
   List<Contract> findForKeyRotation(
       @Param("keyVersion") int keyVersion, @Param("lastId") Long lastId, Pageable pageable);
+
+  /**
+   * 보존 기간이 끝난 분리 보관 계약: 회원이 탈퇴 후 복구 기간을 넘겼고, 계약과 그 결제 모두 cutoff(5년 전) 이후로 변동이 없는 것. 아직 파기하지 않은 것만.
+   */
+  @Query(
+      "SELECT c FROM Contract c WHERE c.piiDestroyedAt IS NULL "
+          + "AND c.user.deleted = true AND c.user.deletedAt < :recoveryCutoff "
+          + "AND c.updatedAt < :cutoff "
+          + "AND NOT EXISTS (SELECT 1 FROM Payment p WHERE p.contract = c AND p.updatedAt >= :cutoff)")
+  List<Contract> findRetentionExpired(
+      @Param("cutoff") LocalDateTime cutoff,
+      @Param("recoveryCutoff") LocalDateTime recoveryCutoff,
+      Pageable pageable);
 }

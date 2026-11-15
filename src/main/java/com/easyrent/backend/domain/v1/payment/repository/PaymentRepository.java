@@ -90,4 +90,6 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
       @Param("statuses") java.util.List<PaymentStatus> statuses,
       @Param("year") int year,
       @Param("month") int month);
+
+  List<Payment> findByContractId(Long contractId);
 }

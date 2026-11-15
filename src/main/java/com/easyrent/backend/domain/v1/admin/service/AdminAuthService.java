@@ -1,6 +1,7 @@
 package com.easyrent.backend.domain.v1.admin.service;
 
 import com.easyrent.backend.domain.v1.admin.entity.AdminAccount;
+import com.easyrent.backend.domain.v1.admin.entity.AdminLog;
 import com.easyrent.backend.domain.v1.admin.entity.AdminRole;
 import com.easyrent.backend.domain.v1.admin.repository.AdminAccountRepository;
 import com.easyrent.backend.global.alert.AlertLevel;
@@ -37,6 +38,7 @@ public class AdminAuthService {
   private final RedisTemplate<String, String> redisTemplate;
   private final SecurityAuditLogger securityAuditLogger;
   private final AlertNotifier alertNotifier;
+  private final AdminLogService adminLogService;
 
   @Value("${admin.totp.issuer:Easyrent Admin}")
   private String totpIssuer;
@@ -172,6 +174,7 @@ public class AdminAuthService {
         admin.getId(),
         SecurityAuditLogger.RESULT_SUCCESS,
         java.util.Map.of("role", admin.getRole() == null ? "-" : admin.getRole().name()));
+    logLogin(admin);
     return LoginResult.success(issueAccess(admin), admin);
   }
 
@@ -268,7 +271,24 @@ public class AdminAuthService {
         admin.getId(),
         SecurityAuditLogger.RESULT_SUCCESS,
         java.util.Map.of("via", "FIRST_2FA_SETUP"));
+    logLogin(admin);
     return LoginResult.success(issueAccess(admin), admin);
+  }
+
+  /** 접속기록(DB) — security.jsonl 은 보관 기간이 짧아, 1년 이상 보관 대상인 접속기록은 admin_logs 에도 남긴다. */
+  private void logLogin(AdminAccount admin) {
+    adminLogService.logAs(
+        admin.getId(),
+        AdminLog.ActionType.ADMIN_LOGIN,
+        "ADMIN_ACCOUNT",
+        admin.getId(),
+        "관리자 로그인: " + admin.getUsername(),
+        null);
+  }
+
+  /** 권한 부여·변경·말소 기록(DB, 3년 이상 보관 대상). 행위자는 현재 로그인한 최고 관리자. */
+  private void logAccountChange(String actionType, Long targetAdminId, String description) {
+    adminLogService.log(actionType, "ADMIN_ACCOUNT", targetAdminId, description, (Object) null);
   }
 
   private Long parseSetupToken(String setupToken) {
@@ -307,6 +327,10 @@ public class AdminAuthService {
         created.getId(),
         SecurityAuditLogger.RESULT_SUCCESS,
         java.util.Map.of("newUsername", username, "role", role == null ? "-" : role.name()));
+    logAccountChange(
+        AdminLog.ActionType.ADMIN_ACCOUNT_CREATE,
+        created.getId(),
+        "관리자 계정 생성: " + username + " (" + role + ")");
     return created;
   }
 
@@ -324,6 +348,7 @@ public class AdminAuthService {
         adminId,
         SecurityAuditLogger.RESULT_SUCCESS,
         java.util.Map.of("newRole", role == null ? "-" : role.name()));
+    logAccountChange(AdminLog.ActionType.ADMIN_ROLE_CHANGE, adminId, "관리자 권한 변경: " + role);
   }
 
   @Transactional
@@ -336,6 +361,10 @@ public class AdminAuthService {
         adminId,
         SecurityAuditLogger.RESULT_SUCCESS,
         java.util.Map.of("enabled", String.valueOf(enabled)));
+    logAccountChange(
+        AdminLog.ActionType.ADMIN_ENABLED_CHANGE,
+        adminId,
+        enabled ? "관리자 계정 활성화" : "관리자 계정 비활성화(권한 말소)");
   }
 
   @Transactional
@@ -343,6 +372,7 @@ public class AdminAuthService {
     get(adminId).changePassword(passwordEncoder.encode(newPassword));
     securityAuditLogger.event(
         "admin_password_reset", null, "ADMIN_ACCOUNT", adminId, SecurityAuditLogger.RESULT_SUCCESS);
+    logAccountChange(AdminLog.ActionType.ADMIN_PASSWORD_RESET, adminId, "관리자 비밀번호 초기화");
   }
 
   /** 세션 연장 — 비활성화된 계정은 거절하고, 현재 역할로 1시간짜리 토큰을 새로 발급한다. */

@@ -192,6 +192,27 @@ public class Contract extends BaseTimeEntity {
   @Column(nullable = false)
   private Boolean deleted = false;
 
+  /** 법정 보존 기간(5년)이 끝나 개인정보를 파기한 시각. null = 미파기. */
+  @Column(name = "pii_destroyed_at")
+  private LocalDateTime piiDestroyedAt;
+
+  /** 보존 기간 만료 파기 — 금액·일자 등 통계성 값만 남기고 식별 정보와 파일 참조를 지운다. 파일 자체는 호출부가 먼저 삭제한다. */
+  public void destroyPii(LocalDateTime now) {
+    this.tenantName = null;
+    this.landlordName = "파기";
+    this.landlordPhone = null;
+    this.landlordBankName = null;
+    this.landlordAccountNumber = null;
+    this.landlordDepositorName = null;
+    this.propertyAddress = "파기";
+    this.propertyAddressDetail = null;
+    this.propertyAddressAlias = null;
+    this.contractFileUrl = null;
+    this.extensionFileUrl = null;
+    this.businessFileUrl = null;
+    this.piiDestroyedAt = now;
+  }
+
   @Builder
   public Contract(
       User user,

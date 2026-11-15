@@ -43,6 +43,9 @@ public class PrivacyPurgeScheduler {
   /** 재가입 방지 정보(탈퇴 로그 phone_hmac, 혜택 지급 이력) 보관기간. */
   private static final int RETENTION_YEARS = 1;
 
+  /** 계약·결제 기록 법정 보존 기간 — 개인정보 처리방침 고지(전자상거래법·전자금융거래법 5년)와 일치해야 한다. */
+  private static final int TRANSACTION_RETENTION_YEARS = 5;
+
   /** backfill 청크 크기. */
   private static final int BACKFILL_CHUNK_SIZE = 200;
 
@@ -71,11 +74,18 @@ public class PrivacyPurgeScheduler {
     int retentionPurged =
         privacyPurgeService.purgeRetentionExpired(LocalDateTime.now().minusYears(RETENTION_YEARS));
 
+    // 전자상거래법·전자금융거래법 보존 기간(5년)이 끝난 분리 보관 거래 정보 파기. 하루 500건 상한.
+    int transactionsDestroyed =
+        privacyPurgeService.destroyRetentionExpired(
+            LocalDateTime.now().minusYears(TRANSACTION_RETENTION_YEARS), cutoff, 500);
+
     log.info(
-        "[PrivacyPurgeScheduler] 완료 phone_hmac backfill={}건 withdrawal_logs PII 익명화={}건 1년 경과 파기={}건",
+        "[PrivacyPurgeScheduler] 완료 phone_hmac backfill={}건 withdrawal_logs PII 익명화={}건 1년 경과 파기={}건"
+            + " 5년 경과 거래정보 파기={}건",
         backfilled,
         logsAnonymized,
-        retentionPurged);
+        retentionPurged,
+        transactionsDestroyed);
   }
 
   /** 기존 회원 users.phone_hmac 채우기 — 기동 시 1회 (UNIQUE 중복가입 방지가 과거 가입자에도 적용되도록). */

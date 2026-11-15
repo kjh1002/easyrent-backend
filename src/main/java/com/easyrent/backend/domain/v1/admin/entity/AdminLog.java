@@ -45,6 +45,10 @@ public class AdminLog extends BaseTimeEntity {
   @Column(length = 1000, name = "request_detail")
   private String requestDetail;
 
+  /** 접속지 IP — 접속기록 필수 항목(안전성 확보조치 기준). 스케줄러 등 요청 밖에서 남긴 기록은 null. */
+  @Column(length = 45, name = "ip_address")
+  private String ipAddress;
+
   @Column(nullable = false, name = "is_read")
   private boolean isRead = false;
 
@@ -59,7 +63,9 @@ public class AdminLog extends BaseTimeEntity {
       String targetType,
       Long targetId,
       String description,
-      String requestDetail) {
+      String requestDetail,
+      String ipAddress) {
+    this.ipAddress = ipAddress;
     this.adminUserId = adminUserId;
     this.actionType = actionType;
     this.targetType = targetType;
@@ -93,6 +99,17 @@ public class AdminLog extends BaseTimeEntity {
     public static final String PAYMENT_RECEIPT_VIEW = "PAYMENT_RECEIPT_VIEW";
     public static final String MARKETING_SMS_SEND = "MARKETING_SMS_SEND";
     public static final String ALIMTALK_TEST_SEND = "ALIMTALK_TEST_SEND";
+
+    /** 회원 정지·정지 해제 (탈퇴·복구는 USER_FORCE_WITHDRAW / USER_RESTORE). */
+    public static final String USER_STATUS_CHANGE = "USER_STATUS_CHANGE";
+
+    /** 관리자 접속 및 권한 부여·변경·말소 기록 (접속 1년, 권한 3년 이상 보관 대상 — 이 테이블은 삭제하지 않는다). */
+    public static final String ADMIN_LOGIN = "ADMIN_LOGIN";
+
+    public static final String ADMIN_ACCOUNT_CREATE = "ADMIN_ACCOUNT_CREATE";
+    public static final String ADMIN_ROLE_CHANGE = "ADMIN_ROLE_CHANGE";
+    public static final String ADMIN_ENABLED_CHANGE = "ADMIN_ENABLED_CHANGE";
+    public static final String ADMIN_PASSWORD_RESET = "ADMIN_PASSWORD_RESET";
 
     /** 민감정보(PII/금융) 열람 — 상세화면 블러 해제 시 기록 (PIPA 대응). */
     public static final String PII_ACCESS = "PII_ACCESS";

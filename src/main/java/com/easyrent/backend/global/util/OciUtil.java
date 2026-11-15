@@ -2,10 +2,12 @@ package com.easyrent.backend.global.util;
 
 import com.easyrent.backend.global.exception.CustomException;
 import com.easyrent.backend.global.exception.ErrorCode;
+import com.oracle.bmc.model.BmcException;
 import com.oracle.bmc.objectstorage.ObjectStorage;
 import com.oracle.bmc.objectstorage.model.CreatePreauthenticatedRequestDetails;
 import com.oracle.bmc.objectstorage.model.PreauthenticatedRequest;
 import com.oracle.bmc.objectstorage.requests.CreatePreauthenticatedRequestRequest;
+import com.oracle.bmc.objectstorage.requests.DeleteObjectRequest;
 import com.oracle.bmc.objectstorage.requests.GetNamespaceRequest;
 import com.oracle.bmc.objectstorage.requests.PutObjectRequest;
 import com.oracle.bmc.objectstorage.responses.CreatePreauthenticatedRequestResponse;
@@ -331,6 +333,36 @@ public class OciUtil {
    * <p>소유권 검사(objectName prefix)와 함께 사용 — 조작된 URL 로 타 호스트/타 버킷에 읽기 PAR 발급을 시도하는 것을 차단한다.
    * oraclecloud.com 호스트 + 이 서비스의 버킷 표기가 있는 URL 만 통과한다.
    */
+  /**
+   * 보존 기간 만료 파기용 오브젝트 삭제. URL 이 비어 있거나 이미 없는 파일이면 성공으로 본다.
+   *
+   * @return 삭제됐거나 지울 것이 없으면 true, 삭제에 실패하면 false (호출부는 파기 완료로 표시하지 않고 다음 실행에서 재시도)
+   */
+  public boolean deleteObject(String fileUrl) {
+    if (fileUrl == null || fileUrl.isBlank()) {
+      return true;
+    }
+    OciUrlParts parts = parseOciObjectUrl(fileUrl);
+    if (parts == null || !isOwnStorageUrl(fileUrl)) {
+      return false;
+    }
+    try {
+      objectStorage.deleteObject(
+          DeleteObjectRequest.builder()
+              .namespaceName(parts.namespace != null ? parts.namespace : getNamespace())
+              .bucketName(parts.bucketName != null ? parts.bucketName : bucketName)
+              .objectName(parts.objectName)
+              .build());
+      return true;
+    } catch (BmcException e) {
+      if (e.getStatusCode() == 404) {
+        return true;
+      }
+      log.error("Failed to delete OCI object (status={})", e.getStatusCode());
+      return false;
+    }
+  }
+
   public boolean isOwnStorageUrl(String fileUrl) {
     if (fileUrl == null || fileUrl.isBlank()) {
       return false;

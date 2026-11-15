@@ -44,7 +44,7 @@ public class AdminConsoleService {
   private final AdminLogService adminLogService;
   private final OciUtil ociUtil;
 
-  @Transactional(readOnly = true)
+  @Transactional
   public AdminConsoleMemberResponse revealMember(
       String memberCode, String adminName, String ipAddress, String userAgent) {
     User user =
@@ -61,7 +61,7 @@ public class AdminConsoleService {
     return AdminConsoleMemberResponse.withPii(user);
   }
 
-  @Transactional(readOnly = true)
+  @Transactional
   public List<AdminConsoleMemberResponse> exportMembers(
       String adminName, String ipAddress, String userAgent) {
     List<AdminConsoleMemberResponse> rows =
@@ -89,6 +89,7 @@ public class AdminConsoleService {
   public List<AdminConsoleContractResponse> listContracts() {
     return contractRepository.findAll().stream()
         .filter(c -> !Boolean.TRUE.equals(c.getDeleted()))
+        .filter(c -> !c.getUser().isRetentionOnly()) // 분리 보관 대상은 일반 조회에서 제외
         .map(
             c ->
                 AdminConsoleContractResponse.from(c, adminContractService.maskedLandlordAccount(c)))
@@ -112,11 +113,13 @@ public class AdminConsoleService {
         }
         user.setStatus(UserStatus.ACTIVE);
         userRepository.save(user);
+        logStatusChange(user, "활성(정지 해제)");
         break;
       case "suspended":
         // 관리자 직권 정지 — 휴면(DORMANT, 미접속 자동)과 구분되는 의도적 차단. 로그인 차단됨.
         user.setStatus(UserStatus.SUSPENDED);
         userRepository.save(user);
+        logStatusChange(user, "정지");
         break;
       case "withdrawn":
         // 활성 계약 검증/PII 마스킹/탈퇴 이력까지 기존 강제 탈퇴 흐름 재사용.
@@ -126,6 +129,15 @@ public class AdminConsoleService {
       default:
         throw new CustomException(ErrorCode.INVALID_INPUT);
     }
+  }
+
+  private void logStatusChange(User user, String to) {
+    adminLogService.log(
+        AdminLog.ActionType.USER_STATUS_CHANGE,
+        "USER",
+        user.getId(),
+        "회원 상태 변경: " + to,
+        Map.of("memberCode", String.valueOf(user.getMemberCode()), "status", to));
   }
 
   /** 계약 수동 검수 승인. figma contract id("C0000...") → 도메인 contractId 로 변환 후 위임. */

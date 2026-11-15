@@ -89,6 +89,37 @@ public class SecurityConfig {
    *
    * <p>nginx 쪽에서도 {@code /actuator} 를 404 로 막아두지만(설정 실수 대비), 앱 단독으로도 안전해야 하므로 여기서 다시 막는다.
    */
+  /**
+   * 관리자 API 접근 판정. 최고 관리자·운영 관리자는 전부 허용, 그 외 역할(단지 중간관리자)은 {@link #viewerAllowed} 허용 목록만 통과한다. 새
+   * 관리자 API 는 목록에 넣지 않는 한 중간관리자에게 닫혀 있다(기본 거부).
+   */
+  private static AuthorizationManager<RequestAuthorizationContext> adminAccess() {
+    return (authentication, context) -> {
+      java.util.Set<String> roles =
+          org.springframework.security.core.authority.AuthorityUtils.authorityListToSet(
+              authentication.get().getAuthorities());
+      HttpServletRequest request = context.getRequest();
+      boolean full = roles.contains("ROLE_SUPER_ADMIN") || roles.contains("ROLE_OPERATOR");
+      return new AuthorizationDecision(
+          roles.contains("ROLE_ADMIN")
+              && (full || viewerAllowed(request.getMethod(), request.getRequestURI())));
+    };
+  }
+
+  /** 단지 중간관리자에게 허용하는 관리자 API — 본인 계정(로그인 유지·비밀번호·2FA)과 회원·거래 조회에 필요한 것만. */
+  static boolean viewerAllowed(String method, String path) {
+    if (path.startsWith("/api/v1/admin/auth/")) {
+      return true;
+    }
+    return switch (method + " " + path) {
+      case "GET /api/v1/admin/console/bootstrap",
+              "GET /api/v1/admin/console/notifications",
+              "POST /api/v1/admin/audit/pii-access" ->
+          true;
+      default -> false;
+    };
+  }
+
   private AuthorizationManager<RequestAuthorizationContext> privateNetworkOnly() {
     IpAddressMatcher allowedNetwork = new IpAddressMatcher(actuatorAllowedCidr);
     return (authentication, context) -> {
@@ -110,7 +141,7 @@ public class SecurityConfig {
                     .requestMatchers(PUBLIC_PATHS)
                     .permitAll()
                     .requestMatchers("/api/v1/admin/**")
-                    .hasRole("ADMIN")
+                    .access(adminAccess())
                     .anyRequest()
                     .authenticated())
         .exceptionHandling(

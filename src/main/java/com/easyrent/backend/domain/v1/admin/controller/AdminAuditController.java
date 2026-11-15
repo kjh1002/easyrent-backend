@@ -45,13 +45,10 @@ public class AdminAuditController {
     String ip = resolveClientIp(httpRequest);
     String userAgent = httpRequest.getHeader("User-Agent");
 
-    boolean recorded =
-        adminLogService.logPiiAccess(
-            req.targetType(), req.targetId(), req.fields(), adminName, ip, userAgent);
-
-    // 가용성 우선(PIPA 권고): 감사 기록이 실패하더라도 열람 자체는 막지 않고, 실패 사실만 응답으로 알린다.
-    // 실패 원인은 서버 로그(logPiiAccess)에서 추적한다.
-    return ResponseEntity.ok(Map.of("recorded", recorded));
+    // 기록 실패 시 예외(500)로 끝난다 — 화면은 블러를 풀지 않는다.
+    adminLogService.logPiiAccess(
+        req.targetType(), req.targetId(), req.fields(), adminName, ip, userAgent);
+    return ResponseEntity.ok(Map.of("recorded", true));
   }
 
   /**

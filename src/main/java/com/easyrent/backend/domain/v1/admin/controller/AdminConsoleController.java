@@ -69,16 +69,19 @@ public class AdminConsoleController {
 
   @GetMapping("/bootstrap")
   @Operation(summary = "어드민 SPA 부트스트랩 — members/transactions/contracts 한꺼번에")
-  public Map<String, Object> bootstrap() {
+  public Map<String, Object> bootstrap(@AuthenticationPrincipal AdminPrincipal principal) {
     List<AdminConsoleMemberResponse> members =
         userRepository.findAll().stream()
+            .filter(u -> !u.isRetentionOnly()) // 분리 보관 대상은 일반 조회에서 제외
             // 가입 완료된 회원만 노출 (OAuth 만 하고 가입 미완료인 pending 유저는 name/phone 이 null → 제외)
             .filter(u -> Boolean.TRUE.equals(u.getSignupCompleted()))
             .map(AdminConsoleMemberResponse::from)
             .collect(Collectors.toList());
 
     // 계좌번호 복호화/마스킹이 필요해 서비스에 위임 (전체 계좌번호는 응답에 포함되지 않음).
-    List<AdminConsoleContractResponse> contracts = adminFigmaService.listContracts();
+    // 단지 중간관리자는 계약서 검수 권한이 없다 — 계약 목록 자체를 내려주지 않는다.
+    List<AdminConsoleContractResponse> contracts =
+        isViewer(principal) ? List.of() : adminFigmaService.listContracts();
 
     Map<Long, TransferRequest> latestTransfers =
         transferRequestRepository.findAll().stream()
@@ -88,6 +91,7 @@ public class AdminConsoleController {
 
     List<AdminConsoleTransactionResponse> transactions =
         paymentRepository.findAll().stream()
+            .filter(p -> p.getUser() == null || !p.getUser().isRetentionOnly())
             .map(
                 p ->
                     AdminConsoleTransactionResponse.from(
@@ -98,6 +102,7 @@ public class AdminConsoleController {
             .collect(Collectors.toList());
 
     return Map.of(
+        "role", principal == null ? "" : principal.getRole(), // 화면 메뉴·버튼 표시용(권한 판정은 서버)
         "members", members,
         "transactions", transactions,
         "contracts", contracts);
@@ -108,13 +113,16 @@ public class AdminConsoleController {
       summary = "어드민 SPA 알림 피드 — 최근 계약 검수대기 / 결제 실패 / 신규 가입",
       description =
           "figma Header 의 Notification[] 형태로 반환. 별도 알림 저장소 없이 도메인 이벤트에서 파생하며 최신순 정렬, 최대 30건.")
-  public List<AdminConsoleNotificationResponse> notifications() {
+  public List<AdminConsoleNotificationResponse> notifications(
+      @AuthenticationPrincipal AdminPrincipal principal) {
     LocalDateTime now = LocalDateTime.now();
 
     Stream<AdminConsoleNotificationResponse> contracts =
-        contractRepository.findAll().stream()
-            .filter(c -> c.getStatus() == Contract.ContractStatus.REVIEW_PENDING)
-            .map(c -> AdminConsoleNotificationResponse.contract(c, now));
+        isViewer(principal)
+            ? Stream.empty()
+            : contractRepository.findAll().stream()
+                .filter(c -> c.getStatus() == Contract.ContractStatus.REVIEW_PENDING)
+                .map(c -> AdminConsoleNotificationResponse.contract(c, now));
 
     Stream<AdminConsoleNotificationResponse> payments =
         paymentRepository.findAll().stream()
@@ -134,6 +142,12 @@ public class AdminConsoleController {
                 Comparator.nullsLast(Comparator.reverseOrder())))
         .limit(30)
         .collect(Collectors.toList());
+  }
+
+  /** 최고·운영 관리자가 아니면 전부 조회 전용(단지 중간관리자)으로 본다 — SecurityConfig.adminAccess 와 같은 기준. */
+  private static boolean isViewer(AdminPrincipal principal) {
+    String role = principal == null ? null : principal.getRole();
+    return !"SUPER_ADMIN".equals(role) && !"OPERATOR".equals(role);
   }
 
   @PatchMapping("/members/{memberCode}/status")

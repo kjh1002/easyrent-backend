@@ -1,5 +1,9 @@
 package com.easyrent.backend.domain.v1.user.service;
 
+import com.easyrent.backend.domain.v1.contract.entity.Contract;
+import com.easyrent.backend.domain.v1.contract.repository.ContractRepository;
+import com.easyrent.backend.domain.v1.payment.entity.Payment;
+import com.easyrent.backend.domain.v1.payment.repository.PaymentRepository;
 import com.easyrent.backend.domain.v1.user.entity.BenefitGrant;
 import com.easyrent.backend.domain.v1.user.entity.BenefitGrant.BenefitType;
 import com.easyrent.backend.domain.v1.user.entity.User;
@@ -7,6 +11,7 @@ import com.easyrent.backend.domain.v1.user.entity.WithdrawalLog;
 import com.easyrent.backend.domain.v1.user.repository.BenefitGrantRepository;
 import com.easyrent.backend.domain.v1.user.repository.UserRepository;
 import com.easyrent.backend.domain.v1.user.repository.WithdrawalLogRepository;
+import com.easyrent.backend.global.util.OciUtil;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +39,43 @@ public class PrivacyPurgeService {
   private final PhoneHmacService phoneHmacService;
   private final UserRepository userRepository;
   private final BenefitGrantRepository benefitGrantRepository;
+  private final ContractRepository contractRepository;
+  private final PaymentRepository paymentRepository;
+  private final OciUtil ociUtil;
+
+  /**
+   * 법정 보존 기간이 끝난 분리 보관 거래 정보 파기 — 탈퇴 후 복구 기간을 넘긴 회원의 계약 중 cutoff(5년 전) 이후 변동이 없는 것의 계약서·이체확인증 파일을
+   * 지우고 계약·결제의 식별 정보를 지운다. 파일 삭제에 실패한 계약은 건드리지 않고 다음 실행에서 다시 시도한다.
+   *
+   * @return 파기한 계약 수
+   */
+  // ponytail: 계약·결제 본체만 파기. transfer_requests·알림 이력 등 부속 테이블과 버킷 버전 이력은 범위 밖 — 첫 만료(2031년) 전에 확장.
+  @Transactional
+  public int destroyRetentionExpired(
+      LocalDateTime cutoff, LocalDateTime recoveryCutoff, int chunkSize) {
+    LocalDateTime now = LocalDateTime.now();
+    int destroyed = 0;
+    for (Contract c :
+        contractRepository.findRetentionExpired(
+            cutoff, recoveryCutoff, PageRequest.of(0, chunkSize))) {
+      List<Payment> payments = paymentRepository.findByContractId(c.getId());
+      boolean filesGone =
+          ociUtil.deleteObject(c.getContractFileUrl())
+              & ociUtil.deleteObject(c.getExtensionFileUrl())
+              & ociUtil.deleteObject(c.getBusinessFileUrl());
+      for (Payment p : payments) {
+        filesGone &= ociUtil.deleteObject(p.getTransferReceiptUrl());
+      }
+      if (!filesGone) {
+        log.warn("[PrivacyPurge] 파일 삭제 실패 — 계약 파기 보류 contractId={}", c.getId());
+        continue;
+      }
+      payments.forEach(Payment::destroyPii);
+      c.destroyPii(now);
+      destroyed++;
+    }
+    return destroyed;
+  }
 
   /**
    * phone_hmac 이 비어있는 행을 chunkSize 만큼 채운다. 처리한 행 수를 반환하며, 0 이면 남은 대상이 없다는 뜻이다. 트랜잭션을 청크 단위로 끊어 중간에
