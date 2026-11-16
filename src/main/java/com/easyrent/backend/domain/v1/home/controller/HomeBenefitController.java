@@ -24,8 +24,12 @@ public class HomeBenefitController {
   @Operation(summary = "혜택 목록 조회", description = "홈 화면에 표시할 활성화된 혜택 목록을 조회합니다.")
   /** 운영 스위치 — 화면이 꺼진 기능의 안내 문구를 숨기는 데 쓴다. */
   @GetMapping("/features")
-  public java.util.Map<String, Boolean> features() {
-    return java.util.Map.of("preSettlementEnabled", preSettlementService.isEnabled());
+  public java.util.Map<String, Object> features() {
+    return java.util.Map.of(
+        "preSettlementEnabled",
+        preSettlementService.isEnabled(),
+        "earliestDueDate",
+        preSettlementService.earliestDueDate(java.time.LocalDate.now()).toString());
   }
 
   @GetMapping("/benefits")

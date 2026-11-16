@@ -49,6 +49,16 @@ class PreSettlementToggleTest {
   }
 
   @Test
+  void 꺼져_있으면_가장_이른_납부일은_다음_영업일이다() {
+    setting(List.of("false"));
+    // 금요일(11/20) 다음 영업일은 월요일(11/23)
+    assertThat(service.earliestDueDate(LocalDate.of(2026, 11, 20)))
+        .isEqualTo(LocalDate.of(2026, 11, 23));
+    setting(List.of("true"));
+    assertThat(service.earliestDueDate(MON)).isEqualTo(MON);
+  }
+
+  @Test
   void 영업일이_사이에_있는_일반_결제는_스위치와_무관하다() {
     setting(List.of("false"));
     var info = service.evaluate(MON, MON.plusDays(2));

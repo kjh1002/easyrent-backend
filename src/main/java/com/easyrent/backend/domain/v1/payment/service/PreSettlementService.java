@@ -65,6 +65,23 @@ public class PreSettlementService {
     return !holidayRepository.existsByDate(date);
   }
 
+  /** 안내 글(FAQ 등)의 요율 문구 — 선정산이 꺼져 있는 동안에는 선정산 요율을 빼고 보여 준다. 저장된 글은 그대로 둔다. */
+  public String feeNotice(String text) {
+    return text == null || isEnabled() ? text : text.replace(", 선정산 3.9%", "");
+  }
+
+  /** 오늘 결제할 때 고를 수 있는 가장 이른 납부일 — 선정산이 켜져 있으면 오늘, 꺼져 있으면 오늘 다음의 첫 영업일. */
+  public LocalDate earliestDueDate(LocalDate today) {
+    if (isEnabled()) {
+      return today;
+    }
+    LocalDate d = today.plusDays(1);
+    while (!isBusinessDay(d)) {
+      d = d.plusDays(1);
+    }
+    return d;
+  }
+
   /** 결제일(오늘)과 송금일로 선정산 여부/유형을 판정한다. 선정산이 꺼져 있으면 선정산 대상 결제는 '결제 불가(blocked)'로 돌려준다. */
   public PreSettlementInfo evaluate(LocalDate payDate, LocalDate transferDate) {
     PreSettlementInfo info = classify(payDate, transferDate);

@@ -20,6 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class FaqService {
 
   private final FaqRepository faqRepository;
+  private final com.easyrent.backend.domain.v1.payment.service.PreSettlementService
+      preSettlementService;
 
   /** 활성 FAQ를 카테고리별로 그룹핑하여 반환 */
   public List<FaqGroup> getActiveFaqsGrouped() {
@@ -59,7 +61,7 @@ public class FaqService {
         .categoryCode(faq.getCategoryCode())
         .categoryName(faq.getCategoryName())
         .title(faq.getTitle())
-        .content(faq.getContent())
+        .content(preSettlementService.feeNotice(faq.getContent()))
         .build();
   }
 }
