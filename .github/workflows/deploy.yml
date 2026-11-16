@@ -18,20 +18,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # 키 파일은 jar 에 넣지 않는다.
-      # 예전에는 src/main/resources 에 써서 bootJar 로 번들했는데, 그렇게 하면
-      # jar·도커 이미지·빌드 캐시·서버의 application 레이어에 비밀키가 영구히 남는다
-      # (러너에서 지워도 이미 만들어진 산출물에서는 사라지지 않는다).
-      # 지금은 각 노드의 secrets/ 로 전달해 컨테이너에 read-only 로 마운트한다.
-      - name: Prepare file secrets (노드 전송용 — jar 에 넣지 않음)
-        run: |
-          mkdir -p secrets
-          echo "${{ secrets.OCI_PRIVATE_KEY_PEM_B64 }}" | base64 -d > secrets/oci-private-key.pem
-          chmod 600 secrets/*
-          for f in secrets/oci-private-key.pem; do
-            if [ ! -s "$f" ]; then echo "비밀키 파일이 비어 있습니다: $f" >&2; exit 1; fi
-          done
-
       - uses: actions/setup-java@v4
         with:
           java-version: '21'
@@ -71,7 +57,7 @@ jobs:
       - name: Prepare runtime .env
         run: |
           cat > spring.env <<'ENVEOF'
-          OCI_KEY_FILE=file:/oci/private-key.pem
+          OCI_AUTH=instance_principal
           DB_URL=jdbc:mariadb://10.0.1.31:3306/easyrent?useUnicode=true&characterEncoding=utf8
           DB_USERNAME=${{ secrets.DB_USERNAME || 'root' }}
           DB_PASSWORD=${{ secrets.DB_PASSWORD }}
@@ -124,9 +110,7 @@ jobs:
           NAVER_OAUTH_CLIENT_ID=${{ secrets.NAVER_OAUTH_CLIENT_ID }}
           NAVER_OAUTH_CLIENT_SECRET=${{ secrets.NAVER_OAUTH_CLIENT_SECRET }}
           NAVER_REDIRECT_URI_PROD=${{ secrets.NAVER_REDIRECT_URI_PROD }}
-          OCI_FINGERPRINT=${{ secrets.OCI_FINGERPRINT }}
           OCI_TENANCY=${{ secrets.OCI_TENANCY }}
-          OCI_USER=${{ secrets.OCI_USER }}
           OCI_REGION=${{ secrets.OCI_REGION }}
           OCI_BUCKET_NAME=${{ secrets.OCI_BUCKET_NAME }}
           FSS_API_KEY=${{ secrets.FSS_API_KEY }}
@@ -199,11 +183,8 @@ jobs:
             esac
 
             # logs/ 는 compose 볼륨 마운트 대상. compose 가 자동 생성하지만 소유자가 root 가 되는 걸 피하려 미리 만든다.
-            ssh $NODE "mkdir -p ~/easyrent-spring/logs ~/easyrent-spring/layers ~/easyrent-spring/secrets && chmod 700 ~/easyrent-spring/secrets"
-
-            # 0) 비밀키 — jar 이 아니라 노드 파일로 두고 컨테이너에 read-only 마운트한다.
-            scp secrets/oci-private-key.pem $NODE:~/easyrent-spring/secrets/
-            ssh $NODE "chmod 600 ~/easyrent-spring/secrets/*"
+            # OCI 는 VM 자격(인스턴스 프린시펄)으로 인증하므로 노드에 키 파일을 두지 않는다.
+            ssh $NODE "mkdir -p ~/easyrent-spring/logs ~/easyrent-spring/layers"
 
             # 1) 라이브러리 레이어 — 지문이 다를 때만 전송한다(의존성이 안 바뀐 평소 배포에선 생략).
             REMOTE_HASH=$(ssh $NODE "cat ~/easyrent-spring/layers/.deps-hash 2>/dev/null || true")

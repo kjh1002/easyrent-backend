@@ -70,9 +70,10 @@ def check_watch():
     """OCI 알람이 존재하고 켜져 있는지, 알림을 받을 곳이 있는지."""
     import oci
 
-    c = oci.config.from_file()
-    t = c["tenancy"]
-    mon = oci.monitoring.MonitoringClient(c)
+    # 키 파일 없이 이 서버(인스턴스) 자격으로 조회한다. 권한은 정책 easyrent-instances 가 읽기만 허용.
+    signer = oci.auth.signers.InstancePrincipalsSecurityTokenSigner()
+    c, kw, t = {}, {"signer": signer}, signer.tenancy_id
+    mon = oci.monitoring.MonitoringClient(c, **kw)
     alarms = {a.display_name: a for a in mon.list_alarms(t).data}
     states = {s.display_name: s.status for s in mon.list_alarms_status(t).data}
     problems, items = [], []
@@ -84,12 +85,12 @@ def check_watch():
         if not a.is_enabled:
             problems.append(name + " 알람 꺼짐")
         items.append({"name": name, "enabled": a.is_enabled, "state": states.get(name, "UNKNOWN")})
-    topics = [x for x in oci.ons.NotificationControlPlaneClient(c).list_topics(t).data if x.name == TOPIC]
+    topics = [x for x in oci.ons.NotificationControlPlaneClient(c, **kw).list_topics(t).data if x.name == TOPIC]
     active = 0
     if not topics:
         problems.append("알림 토픽 없음")
     else:
-        subs = oci.ons.NotificationDataPlaneClient(c).list_subscriptions(t, topic_id=topics[0].topic_id).data
+        subs = oci.ons.NotificationDataPlaneClient(c, **kw).list_subscriptions(t, topic_id=topics[0].topic_id).data
         active = sum(1 for s in subs if s.lifecycle_state == "ACTIVE")
         if active == 0:
             problems.append("알림 받을 곳이 등록되지 않음")

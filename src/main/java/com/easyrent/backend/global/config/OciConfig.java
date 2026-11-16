@@ -1,8 +1,9 @@
 package com.easyrent.backend.global.config;
 
 import com.oracle.bmc.ConfigFileReader;
-import com.oracle.bmc.auth.AuthenticationDetailsProvider;
+import com.oracle.bmc.auth.BasicAuthenticationDetailsProvider;
 import com.oracle.bmc.auth.ConfigFileAuthenticationDetailsProvider;
+import com.oracle.bmc.auth.InstancePrincipalsAuthenticationDetailsProvider;
 import com.oracle.bmc.auth.SimpleAuthenticationDetailsProvider;
 import com.oracle.bmc.objectstorage.ObjectStorage;
 import com.oracle.bmc.objectstorage.ObjectStorageClient;
@@ -17,7 +18,12 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.core.io.Resource;
 
-/** OCI Object Storage 클라이언트 설정 - API Key 인증 */
+/**
+ * OCI Object Storage 클라이언트 설정.
+ *
+ * <p>운영은 {@code oci.config.auth=instance_principal} — 서버에 키 파일을 두지 않고 VM 자체 자격(임시 토큰)으로 인증한다. 권한은
+ * OCI 정책(easyrent-instances)이 계약서·로그 버킷으로만 한정한다. 로컬 개발은 기본값 api_key.
+ */
 @Slf4j
 @Configuration
 public class OciConfig {
@@ -37,8 +43,15 @@ public class OciConfig {
   @Value("${oci.config.key-file:}")
   private String keyFile;
 
+  @Value("${oci.config.auth:api_key}")
+  private String auth;
+
   @Bean
-  public AuthenticationDetailsProvider authenticationDetailsProvider() throws Exception {
+  public BasicAuthenticationDetailsProvider authenticationDetailsProvider() throws Exception {
+    if ("instance_principal".equalsIgnoreCase(auth)) {
+      log.info("OCI 인증: 인스턴스 자격(키 파일 없음)");
+      return InstancePrincipalsAuthenticationDetailsProvider.builder().build();
+    }
     if (fingerprint == null
         || fingerprint.isBlank()
         || tenancy == null
@@ -66,7 +79,7 @@ public class OciConfig {
   }
 
   @Bean
-  public ObjectStorage objectStorageClient(AuthenticationDetailsProvider provider) {
+  public ObjectStorage objectStorageClient(BasicAuthenticationDetailsProvider provider) {
     return ObjectStorageClient.builder()
         .region(com.oracle.bmc.Region.fromRegionId(region))
         .build(provider);
