@@ -138,6 +138,9 @@ public class SecurityConfig {
             auth ->
                 auth.requestMatchers(ACTUATOR_PATHS)
                     .access(privateNetworkOnly())
+                    // 모니터링 수집기 전용 내부 경로 — 액추에이터와 같은 기준(사설망 직접 호출만)
+                    .requestMatchers("/internal/**")
+                    .access(privateNetworkOnly())
                     .requestMatchers(PUBLIC_PATHS)
                     .permitAll()
                     .requestMatchers("/api/v1/admin/**")

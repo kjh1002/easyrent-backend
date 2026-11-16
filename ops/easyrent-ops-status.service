@@ -1,0 +1,13 @@
+# 로드밸런서(모니터링 서버)에 설치: /etc/systemd/system/easyrent-ops-status.service
+[Unit]
+Description=EasyRent ops status pusher (Prometheus summary -> backend)
+After=network-online.target docker.service
+
+[Service]
+User=ubuntu
+ExecStart=/usr/bin/python3 /home/ubuntu/easyrent-monitoring/ops_status_pusher.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
