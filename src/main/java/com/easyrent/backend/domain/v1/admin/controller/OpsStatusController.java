@@ -67,13 +67,15 @@ public class OpsStatusController {
     return Map.of("stored", true);
   }
 
-  /** 관리자 화면용. 수집이 끊겨 값이 만료됐으면 {@code {"stale": true}}. */
-  @GetMapping("/api/v1/admin/ops/status")
-  public JsonNode status() throws Exception {
+  /**
+   * 관리자 화면용. 수집이 끊겨 값이 만료됐으면 {@code {"stale": true}}.
+   *
+   * <p>저장해 둔 JSON 글자를 그대로 내려준다. JsonNode 로 돌려주면 응답 변환기가 내용 대신 객체 속성을 내보낸다.
+   */
+  @GetMapping(value = "/api/v1/admin/ops/status", produces = "application/json;charset=UTF-8")
+  public String status() {
     String body = redisTemplate.opsForValue().get(KEY);
-    return body == null
-        ? objectMapper.createObjectNode().put("stale", true)
-        : objectMapper.readTree(body);
+    return body == null ? "{\"stale\":true}" : body;
   }
 
   /** 수집기가 한 번이라도 붙은 뒤 값이 끊기면 알린다(모니터링 서버·수집기 장애). 중복 알림은 AlertNotifier 가 묶는다. */

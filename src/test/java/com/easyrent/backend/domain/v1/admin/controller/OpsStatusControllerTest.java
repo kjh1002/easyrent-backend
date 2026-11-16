@@ -53,6 +53,8 @@ class OpsStatusControllerTest {
     assertThatThrownBy(() -> controller.push("not json {")).isInstanceOf(CustomException.class);
 
     when(ops.get(OpsStatusController.KEY)).thenReturn(null);
-    assertThat(controller.status().path("stale").asBoolean()).isTrue();
+    assertThat(controller.status()).isEqualTo("{\"stale\":true}");
+    when(ops.get(OpsStatusController.KEY)).thenReturn("{\"ts\":1}");
+    assertThat(controller.status()).isEqualTo("{\"ts\":1}");
   }
 }
