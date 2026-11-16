@@ -55,6 +55,10 @@ public class ContractResponse {
 
   // 선정산(당일/주말·공휴일·연휴 결제) — getContract 에서 PreSettlementService 로 채움
   private Boolean isPreSettlement;
+
+  /** 선정산이 꺼져 있어 지금은 결제할 수 없는 계약(당일 송금·납부일까지 영업일 없음). */
+  private Boolean paymentBlocked;
+
   private String preSettlementType;
   private BigDecimal preSettlementFeeRate;
   private BigDecimal preSettlementFee;

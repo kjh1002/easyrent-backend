@@ -112,6 +112,10 @@ public enum ErrorCode {
       "결제 준비 후 임대인 정보 또는 금액이 변경되었습니다. 처음부터 다시 시도해주세요."),
   SAME_DAY_PAYMENT_CLOSED(
       HttpStatus.BAD_REQUEST, "SAME_DAY_PAYMENT_CLOSED", "당일 송금 마감 시간(23:30)이 지나 결제할 수 없습니다."),
+  PRESETTLEMENT_UNAVAILABLE(
+      HttpStatus.BAD_REQUEST,
+      "PRESETTLEMENT_UNAVAILABLE",
+      "납부일 당일이거나 납부일까지 은행 영업일이 없어 결제할 수 없습니다. 납부일 전 영업일까지 결제해 주세요."),
   PAYMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "PAYMENT_NOT_FOUND", "결제를 찾을 수 없습니다."),
   RECEIPT_NOT_FOUND(HttpStatus.NOT_FOUND, "RECEIPT_NOT_FOUND", "영수증이 생성되지 않았습니다."),
   INVALID_POINT_AMOUNT(HttpStatus.BAD_REQUEST, "INVALID_POINT_AMOUNT", "포인트는 100원 단위로만 사용 가능합니다."),

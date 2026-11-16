@@ -7,6 +7,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 /**
@@ -33,7 +34,28 @@ public class PreSettlementService {
   /** 당일 송금 마감 시각 — 납부일 당일 23:30 이후엔 당일(SAME_DAY) 결제 불가. */
   private static final LocalTime SAME_DAY_CUTOFF = LocalTime.of(23, 30);
 
+  static final String ENABLED_KEY = "presettlement_enabled";
+
   private final HolidayRepository holidayRepository;
+  private final JdbcTemplate jdbcTemplate;
+
+  /**
+   * 선정산 운영 스위치 — app_settings 의 presettlement_enabled 값이 'true' 일 때만 켜진다. 값이 없거나 읽지 못하면 꺼진 것으로 본다.
+   * 다시 켜려면 그 값만 'true' 로 바꾸면 된다(배포 불필요).
+   */
+  public boolean isEnabled() {
+    try {
+      return jdbcTemplate
+          .queryForList(
+              "SELECT setting_value FROM app_settings WHERE setting_key = ?",
+              String.class,
+              ENABLED_KEY)
+          .stream()
+          .anyMatch("true"::equalsIgnoreCase);
+    } catch (RuntimeException e) {
+      return false;
+    }
+  }
 
   public boolean isBusinessDay(LocalDate date) {
     DayOfWeek dow = date.getDayOfWeek();
@@ -43,8 +65,13 @@ public class PreSettlementService {
     return !holidayRepository.existsByDate(date);
   }
 
-  /** 결제일(오늘)과 송금일로 선정산 여부/유형을 판정한다. */
+  /** 결제일(오늘)과 송금일로 선정산 여부/유형을 판정한다. 선정산이 꺼져 있으면 선정산 대상 결제는 '결제 불가(blocked)'로 돌려준다. */
   public PreSettlementInfo evaluate(LocalDate payDate, LocalDate transferDate) {
+    PreSettlementInfo info = classify(payDate, transferDate);
+    return info.applicable() && !isEnabled() ? PreSettlementInfo.unavailable() : info;
+  }
+
+  private PreSettlementInfo classify(LocalDate payDate, LocalDate transferDate) {
     if (payDate == null || transferDate == null || transferDate.isBefore(payDate)) {
       return PreSettlementInfo.none();
     }
@@ -87,14 +114,19 @@ public class PreSettlementService {
   }
 
   /** 선정산 판정 결과. */
-  public record PreSettlementInfo(boolean applicable, PreSettlementType type) {
+  public record PreSettlementInfo(boolean applicable, PreSettlementType type, boolean blocked) {
 
     public static PreSettlementInfo none() {
-      return new PreSettlementInfo(false, null);
+      return new PreSettlementInfo(false, null, false);
     }
 
     public static PreSettlementInfo applied(PreSettlementType type) {
-      return new PreSettlementInfo(true, type);
+      return new PreSettlementInfo(true, type, false);
+    }
+
+    /** 선정산이 꺼져 있어 지금은 결제할 수 없는 건(당일 송금, 납부일까지 영업일 없음). */
+    public static PreSettlementInfo unavailable() {
+      return new PreSettlementInfo(false, null, true);
     }
   }
 }

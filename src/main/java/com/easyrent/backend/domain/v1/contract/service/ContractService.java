@@ -615,6 +615,7 @@ public class ContractService {
     PreSettlementService.PreSettlementInfo info =
         preSettlementService.evaluate(LocalDate.now(), contract.getNextPaymentDate());
     response.setIsPreSettlement(info.applicable());
+    response.setPaymentBlocked(info.blocked());
     response.setPreSettlementType(info.type() != null ? info.type().name() : null);
     response.setPreSettlementFeeRate(preSettlementService.feeRatePercent());
     response.setPreSettlementFee(

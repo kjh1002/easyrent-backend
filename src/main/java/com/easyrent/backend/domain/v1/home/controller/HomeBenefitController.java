@@ -18,8 +18,16 @@ import org.springframework.web.bind.annotation.RestController;
 public class HomeBenefitController {
 
   private final HomeBenefitService homeBenefitService;
+  private final com.easyrent.backend.domain.v1.payment.service.PreSettlementService
+      preSettlementService;
 
   @Operation(summary = "혜택 목록 조회", description = "홈 화면에 표시할 활성화된 혜택 목록을 조회합니다.")
+  /** 운영 스위치 — 화면이 꺼진 기능의 안내 문구를 숨기는 데 쓴다. */
+  @GetMapping("/features")
+  public java.util.Map<String, Boolean> features() {
+    return java.util.Map.of("preSettlementEnabled", preSettlementService.isEnabled());
+  }
+
   @GetMapping("/benefits")
   public ResponseEntity<List<BenefitResponse>> getBenefits() {
     List<BenefitResponse> benefits = homeBenefitService.getActiveBenefits();

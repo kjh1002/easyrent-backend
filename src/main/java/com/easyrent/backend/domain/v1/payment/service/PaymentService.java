@@ -225,6 +225,9 @@ public class PaymentService {
     PreSettlementService.PreSettlementInfo preSettlement =
         preSettlementService.evaluate(LocalDate.now(), contract.getNextPaymentDate());
 
+    if (preSettlement.blocked()) {
+      throw new CustomException(ErrorCode.PRESETTLEMENT_UNAVAILABLE);
+    }
     // 당일 송금은 납부일 당일 23:30 마감 — 이후엔 당일 결제 불가.
     if (preSettlement.type() == PreSettlementService.PreSettlementType.SAME_DAY
         && preSettlementService.isSameDayCutoffPassed(LocalTime.now())) {
@@ -371,6 +374,9 @@ public class PaymentService {
     // 당일 송금은 납부일 당일 23:30 마감 — 결제창을 띄운 채 마감을 넘겨 승인이 들어와도 거절.
     PreSettlementService.PreSettlementInfo approvalPreSettlement =
         preSettlementService.evaluate(LocalDate.now(), payment.getContract().getNextPaymentDate());
+    if (approvalPreSettlement.blocked()) {
+      throw new CustomException(ErrorCode.PRESETTLEMENT_UNAVAILABLE);
+    }
     if (approvalPreSettlement.type() == PreSettlementService.PreSettlementType.SAME_DAY
         && preSettlementService.isSameDayCutoffPassed(LocalTime.now())) {
       throw new CustomException(ErrorCode.SAME_DAY_PAYMENT_CLOSED);
