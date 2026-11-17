@@ -82,6 +82,9 @@ public class TransferService {
   @Value("${bigs.presettlement-disbursement-account-id:}")
   private Long preSettlementDisbursementAccountId;
 
+  @Value("${bigs.firm-bank-id:}")
+  private String firmBankId;
+
   @Value("${bigs.user-id:}")
   private String bigsUserId;
 
@@ -90,8 +93,8 @@ public class TransferService {
 
   /** 빅스 연동값이 전부 채워져 결제 플로우에 이체 페어링을 붙일 수 있는 상태인지. false 면 결제 승인/취소는 빅스 없이 기존(수동 운영) 동작을 유지한다. */
   public boolean isEnabled() {
-    return disbursementAccountId != null
-        && preSettlementDisbursementAccountId != null
+    return (!firmBankId.isBlank()
+            || (disbursementAccountId != null && preSettlementDisbursementAccountId != null))
         && !bigsUserId.isBlank()
         && bigsTransferClient.isTransferConfigured();
   }
@@ -268,12 +271,16 @@ public class TransferService {
       Payment payment, Contract contract, LocalDateTime reservedAt, String userId) {
     BigsTransferItem item = buildItem(payment, contract, reservedAt);
 
+    boolean direct = !firmBankId.isBlank();
     BigsTransferRegisterRequest request =
         BigsTransferRegisterRequest.builder()
+            .firmBankId(direct ? firmBankId : null)
             .disbursementAccountId(
-                payment.isPreSettlement()
-                    ? preSettlementDisbursementAccountId
-                    : disbursementAccountId)
+                direct
+                    ? null
+                    : payment.isPreSettlement()
+                        ? preSettlementDisbursementAccountId
+                        : disbursementAccountId)
             .userId(userId)
             .transfers(List.of(item))
             .build();

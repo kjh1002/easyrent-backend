@@ -75,6 +75,7 @@ class TransferServicePairingTest {
             mock(ReferralRewardService.class));
     ReflectionTestUtils.setField(transferService, "disbursementAccountId", 123L);
     ReflectionTestUtils.setField(transferService, "preSettlementDisbursementAccountId", 456L);
+    ReflectionTestUtils.setField(transferService, "firmBankId", "");
     ReflectionTestUtils.setField(transferService, "bigsUserId", "user-1");
     ReflectionTestUtils.setField(transferService, "operatorsConfig", "김준혁:ta-1, 최선규:ta-2");
     when(bigsTransferClient.isTransferConfigured()).thenReturn(true);
@@ -160,6 +161,20 @@ class TransferServicePairingTest {
     assertThatThrownBy(() -> transferService.releaseForPayment(1L))
         .isInstanceOf(CustomException.class)
         .hasFieldOrPropertyWithValue("errorCode", ErrorCode.TRANSFER_NOT_RELEASABLE);
+  }
+
+  @Test
+  void registerReservedForPayment_usesFirmBankInsteadOfAccountWhenConfigured() {
+    ReflectionTestUtils.setField(transferService, "firmBankId", "firm-1");
+    stubReservedRegistration();
+
+    transferService.registerReservedForPayment(payment);
+
+    ArgumentCaptor<BigsTransferRegisterRequest> captor =
+        ArgumentCaptor.forClass(BigsTransferRegisterRequest.class);
+    verify(bigsTransferClient).registerReservedTransfers(captor.capture());
+    assertThat(captor.getValue().getFirmBankId()).isEqualTo("firm-1");
+    assertThat(captor.getValue().getDisbursementAccountId()).isNull();
   }
 
   @Test

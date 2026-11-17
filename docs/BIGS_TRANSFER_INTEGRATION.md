@@ -64,6 +64,7 @@
 | `BIGS_API_BASE_URL` | 운영계/개발계 Public API 도메인 | `https://api.{tenant-url}` 형식, 테넌트별 제공 |
 | `BIGS_API_TRANSFER_KEY` | 이체 등록용 API Key | 다중/예약 이체 등록·취소·예약 조회 |
 | `BIGS_API_INQUIRY_KEY` | 거래/영수증 조회용 API Key | 이체 확인증 조회 |
+| `BIGS_FIRM_BANK_ID` | 펌뱅킹 직접 출금 ID (명세 v1.2) | 값이 있으면 지급계좌 ID 대신 이 값을 보내 펌뱅킹 계좌에서 바로 출금한다. 일반·선정산 구분 없이 동일 계좌. `노드코퍼레이션_헥토` |
 | `BIGS_DISBURSEMENT_ACCOUNT_ID` | 일반정산 출금 지급계좌 ID (양의 정수, 은행 계좌번호 아님) | 일반 결제 건의 이체에 사용. `[일] 노드_지급계좌` |
 | `BIGS_PRESETTLEMENT_DISBURSEMENT_ACCOUNT_ID` | 선정산 출금 지급계좌 ID | 선정산 결제 건(`payments.pre_settlement`)의 이체에 사용. `[선] 노드_지급계좌` |
 | `BIGS_USER_ID` | 테넌트 소속 활성 TA 사용자 ID (로그인 아이디가 아닌 내부 ID) | 결제 승인 시 자동 예약 이체의 요청자 |
