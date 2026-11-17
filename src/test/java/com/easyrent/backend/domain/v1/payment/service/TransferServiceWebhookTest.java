@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.easyrent.backend.domain.v1.contract.entity.Contract;
 import com.easyrent.backend.domain.v1.contract.entity.Contract.ContractStatus;
+import com.easyrent.backend.domain.v1.notification.alimtalk.AlimTalkService;
 import com.easyrent.backend.domain.v1.payment.client.BigsTransferClient;
 import com.easyrent.backend.domain.v1.payment.dto.bigs.BigsWebhookAck;
 import com.easyrent.backend.domain.v1.payment.dto.bigs.BigsWebhookRequest;
@@ -48,6 +49,7 @@ class TransferServiceWebhookTest {
   private TransferRequestRepository transferRequestRepository;
   private BigsTransferClient bigsTransferClient;
   private AlertNotifier alertNotifier;
+  private AlimTalkService alimTalkService;
   private TransferService transferService;
 
   private Payment payment;
@@ -58,6 +60,7 @@ class TransferServiceWebhookTest {
     transferRequestRepository = mock(TransferRequestRepository.class);
     bigsTransferClient = mock(BigsTransferClient.class);
     alertNotifier = mock(AlertNotifier.class);
+    alimTalkService = mock(AlimTalkService.class);
     transferService =
         new TransferService(
             mock(PaymentRepository.class),
@@ -65,7 +68,8 @@ class TransferServiceWebhookTest {
             bigsTransferClient,
             mock(EncryptionService.class),
             alertNotifier,
-            mock(ReferralRewardService.class));
+            mock(ReferralRewardService.class),
+            alimTalkService);
 
     payment = mock(Payment.class);
     contract = mock(Contract.class);
@@ -148,6 +152,7 @@ class TransferServiceWebhookTest {
     assertThat(row.getCertificateUrl()).isEqualTo("https://cert.example/1");
     verify(payment).setTransferredAt(any());
     verify(contract).setStatus(ContractStatus.PAID);
+    verify(alimTalkService).sendTransferComplete(payment);
     verify(payment).attachTransferReceipt("https://cert.example/1", TRX_ID);
   }
 
@@ -198,6 +203,7 @@ class TransferServiceWebhookTest {
     assertThat(ack.getCode()).isEqualTo(BigsWebhookAck.CODE_SUCCESS);
     assertThat(row.getStatus()).isEqualTo(TransferStatus.SUCCESS);
     verify(payment, never()).setTransferredAt(any());
+    verify(alimTalkService, never()).sendTransferComplete(any());
     verify(contract, never()).setStatus(any());
     verify(payment).attachTransferReceipt(null, TRX_ID);
   }

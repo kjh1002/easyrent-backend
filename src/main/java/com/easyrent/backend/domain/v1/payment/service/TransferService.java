@@ -2,6 +2,7 @@ package com.easyrent.backend.domain.v1.payment.service;
 
 import com.easyrent.backend.domain.v1.contract.entity.Contract;
 import com.easyrent.backend.domain.v1.contract.entity.Contract.ContractStatus;
+import com.easyrent.backend.domain.v1.notification.alimtalk.AlimTalkService;
 import com.easyrent.backend.domain.v1.payment.client.BigsTransferClient;
 import com.easyrent.backend.domain.v1.payment.dto.bigs.BigsReservationItemsResponse;
 import com.easyrent.backend.domain.v1.payment.dto.bigs.BigsTransferItem;
@@ -75,6 +76,7 @@ public class TransferService {
   private final EncryptionService encryptionService;
   private final AlertNotifier alertNotifier;
   private final ReferralRewardService referralRewardService;
+  private final AlimTalkService alimTalkService;
 
   @Value("${bigs.disbursement-account-id:}")
   private Long disbursementAccountId;
@@ -452,6 +454,11 @@ public class TransferService {
             || contract.getStatus() == ContractStatus.SCHEDULED)) {
       payment.setTransferredAt(LocalDateTime.now());
       contract.setStatus(ContractStatus.PAID);
+      try {
+        alimTalkService.sendTransferComplete(payment);
+      } catch (Exception e) {
+        log.warn("송금완료 알림톡 발송 실패: paymentId={}", payment.getId(), e);
+      }
       // [혜택 종료 2026-10] 친구 초대 보상 지급 중단
       // referralRewardService.grantOnFirstTransfer(payment);
     } else {

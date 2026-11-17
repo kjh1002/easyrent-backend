@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.easyrent.backend.domain.v1.contract.entity.Contract;
+import com.easyrent.backend.domain.v1.notification.alimtalk.AlimTalkService;
 import com.easyrent.backend.domain.v1.payment.client.BigsTransferClient;
 import com.easyrent.backend.domain.v1.payment.dto.bigs.BigsReservationItemsResponse;
 import com.easyrent.backend.domain.v1.payment.dto.bigs.BigsResult;
@@ -72,7 +73,8 @@ class TransferServicePairingTest {
             bigsTransferClient,
             encryptionService,
             mock(AlertNotifier.class),
-            mock(ReferralRewardService.class));
+            mock(ReferralRewardService.class),
+            mock(AlimTalkService.class));
     ReflectionTestUtils.setField(transferService, "disbursementAccountId", 123L);
     ReflectionTestUtils.setField(transferService, "preSettlementDisbursementAccountId", 456L);
     ReflectionTestUtils.setField(transferService, "firmBankId", "");
