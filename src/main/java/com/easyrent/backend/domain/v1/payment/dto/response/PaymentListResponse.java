@@ -31,6 +31,9 @@ public class PaymentListResponse {
   @JsonProperty("property_address_detail")
   private String propertyAddressDetail;
 
+  @JsonProperty("property_address_alias")
+  private String propertyAddressAlias;
+
   @JsonProperty("final_amount")
   private BigDecimal finalAmount;
 
@@ -82,6 +85,7 @@ public class PaymentListResponse {
       Long contractId,
       String propertyAddress,
       String propertyAddressDetail,
+      String propertyAddressAlias,
       BigDecimal finalAmount,
       String method,
       String cardCompany,
@@ -100,6 +104,7 @@ public class PaymentListResponse {
     this.contractId = contractId;
     this.propertyAddress = propertyAddress;
     this.propertyAddressDetail = propertyAddressDetail;
+    this.propertyAddressAlias = propertyAddressAlias;
     this.finalAmount = finalAmount;
     this.method = method;
     this.cardCompany = cardCompany;

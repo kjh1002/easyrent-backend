@@ -763,6 +763,7 @@ public class PaymentService {
                             .contractId(p.getContract().getId())
                             .propertyAddress(p.getContract().getPropertyAddress())
                             .propertyAddressDetail(p.getContract().getPropertyAddressDetail())
+                            .propertyAddressAlias(p.getContract().getPropertyAddressAlias())
                             .finalAmount(p.getFinalAmount())
                             .method(p.getMethod().name())
                             .cardCompany(p.getCardCompany())
