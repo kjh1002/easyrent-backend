@@ -55,6 +55,7 @@ class TransferServicePairingTest {
   private BigsTransferClient bigsTransferClient;
   private EncryptionService encryptionService;
   private PaymentRepository paymentRepository;
+  private final AlertNotifier alertNotifier = mock(AlertNotifier.class);
   private TransferService transferService;
 
   private Payment payment;
@@ -72,7 +73,7 @@ class TransferServicePairingTest {
             transferRequestRepository,
             bigsTransferClient,
             encryptionService,
-            mock(AlertNotifier.class),
+            alertNotifier,
             mock(ReferralRewardService.class),
             mock(AlimTalkService.class));
     ReflectionTestUtils.setField(transferService, "disbursementAccountId", 123L);
@@ -195,6 +196,20 @@ class TransferServicePairingTest {
     verify(bigsTransferClient).registerTransfers(captor.capture());
     assertThat(captor.getValue().getUserId()).isEqualTo("ta-2");
     assertThat(transferService.operatorNames()).containsExactly("김준혁", "최선규");
+  }
+
+  @Test
+  void registerForPayment_alertsOperatorsToExecute() {
+    stubReservedRegistration();
+    when(bigsTransferClient.registerTransfers(any()))
+        .thenAnswer(inv -> bigsTransferClient.registerReservedTransfers(inv.getArgument(0)));
+    when(paymentRepository.findById(1L)).thenReturn(java.util.Optional.of(payment));
+    when(payment.getStatus()).thenReturn(Payment.PaymentStatus.COMPLETED);
+    when(contract.getStatus()).thenReturn(Contract.ContractStatus.TRANSFERRING);
+
+    transferService.registerForPayment(1L, null);
+
+    verify(alertNotifier).send(any(), any(), anyString(), anyString(), any(), anyString());
   }
 
   @Test

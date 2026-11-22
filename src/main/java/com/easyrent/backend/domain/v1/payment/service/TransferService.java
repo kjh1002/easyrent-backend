@@ -158,6 +158,17 @@ public class TransferService {
     }
 
     TransferRequest transferRequest = register(payment, contract, null, userId);
+    try {
+      alertNotifier.send(
+          AlertChannel.PAYMENT,
+          AlertLevel.INFO,
+          "임대인 이체 등록 — 빅스에서 실행 필요",
+          "어드민에서 임대인 이체가 등록됐습니다. 빅스 관리 화면(계좌 > API 이체)에서 실행하세요. 주문=" + payment.getOrderId(),
+          Map.of("결제ID", String.valueOf(payment.getId()), "orderId", payment.getOrderId()),
+          "transfer-registered:" + payment.getOrderId());
+    } catch (Exception e) {
+      log.warn("이체 등록 알림 발송 실패: paymentId={}", payment.getId(), e);
+    }
 
     Map<String, Object> result = new HashMap<>();
     result.put("message", "이체가 등록되었습니다. 결과는 웹훅으로 확정됩니다.");
