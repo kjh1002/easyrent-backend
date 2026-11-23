@@ -65,4 +65,51 @@ class ContractUpdateLockTest {
         .isEqualTo(ErrorCode.CONTRACT_PAYOUT_LOCKED);
     assertThat(contract.getTenantName()).isEqualTo("before");
   }
+
+  @org.junit.jupiter.api.Test
+  @DisplayName("송금 실패한 결제를 취소하기 전에는 계약 수정 차단, 취소 후에는 허용 단계로 넘어감")
+  void updateBlockedUntilFailedPaymentCancelled() {
+    ContractRepository contracts = mock(ContractRepository.class);
+    PaymentRepository payments = mock(PaymentRepository.class);
+    ContractService service =
+        new ContractService(
+            contracts,
+            mock(ContractFileVersionRepository.class),
+            mock(UserRepository.class),
+            payments,
+            mock(OciUtil.class),
+            mock(EncryptionService.class),
+            mock(AlertNotifier.class),
+            mock(NotificationService.class),
+            mock(AlimTalkService.class),
+            mock(PreSettlementService.class));
+
+    Contract contract = mock(Contract.class, org.mockito.Answers.CALLS_REAL_METHODS);
+    ReflectionTestUtils.setField(contract, "id", 1L);
+    ReflectionTestUtils.setField(contract, "status", ContractStatus.REGISTERED);
+    ReflectionTestUtils.setField(contract, "payoutFixRequired", true);
+    ReflectionTestUtils.setField(contract, "tenantName", "before");
+    when(contracts.findByIdAndUserIdAndDeletedFalse(1L, 7L)).thenReturn(Optional.of(contract));
+    when(payments.findUncancelledTransferFailedPaymentId(1L)).thenReturn(Optional.of(5L));
+
+    UpdateContractRequest request = new UpdateContractRequest();
+    request.setTenantName("after");
+
+    assertThatThrownBy(() -> service.update(7L, 1L, request))
+        .isInstanceOf(CustomException.class)
+        .extracting(e -> ((CustomException) e).getErrorCode())
+        .isEqualTo(ErrorCode.CONTRACT_PAYOUT_CANCEL_REQUIRED);
+    assertThat(contract.getTenantName()).isEqualTo("before");
+
+    // 취소(또는 취소 요청)를 마치면 이 차단은 풀린다.
+    when(payments.findUncancelledTransferFailedPaymentId(1L)).thenReturn(Optional.empty());
+    try {
+      service.update(7L, 1L, request);
+    } catch (CustomException e) {
+      assertThat(e.getErrorCode()).isNotEqualTo(ErrorCode.CONTRACT_PAYOUT_CANCEL_REQUIRED);
+    } catch (RuntimeException ignored) {
+      // 목 객체로는 수정 이후 단계까지 완주하지 못한다 — 차단 지점을 지났는지만 본다.
+    }
+    assertThat(contract.getTenantName()).isEqualTo("after");
+  }
 }

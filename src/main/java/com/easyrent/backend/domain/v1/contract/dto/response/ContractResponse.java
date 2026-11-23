@@ -53,6 +53,9 @@ public class ContractResponse {
   private String businessFileUrl;
   private boolean transferFailed;
 
+  /** 송금 실패 후 아직 취소하지 않은 결제 id — 값이 있으면 계좌 수정 전에 이 결제를 먼저 취소해야 한다. */
+  private Long cancelRequiredPaymentId;
+
   // 선정산(당일/주말·공휴일·연휴 결제) — getContract 에서 PreSettlementService 로 채움
   private Boolean isPreSettlement;
 

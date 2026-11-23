@@ -587,7 +587,10 @@ public class ContractService {
                   Long paymentId = latestPaymentIdByContract.get(c.getId());
                   Payment latestPayment =
                       paymentId != null ? latestPaymentById.get(paymentId) : null;
-                  return ContractListResponse.from(c, paymentId, latestPayment);
+                  ContractListResponse response =
+                      ContractListResponse.from(c, paymentId, latestPayment);
+                  response.setCancelRequiredPaymentId(cancelRequiredPaymentId(c));
+                  return response;
                 })
             .toList();
 
@@ -650,6 +653,10 @@ public class ContractService {
         || contract.getStatus() == ContractStatus.TRANSFERRING
         || contract.getStatus() == ContractStatus.PAID) {
       throw new CustomException(ErrorCode.CONTRACT_PAYOUT_LOCKED);
+    }
+    // 송금 실패한 결제를 취소하지 않은 채 계좌만 고치면 재결제로 이중 결제가 된다 — 취소가 먼저.
+    if (cancelRequiredPaymentId(contract) != null) {
+      throw new CustomException(ErrorCode.CONTRACT_PAYOUT_CANCEL_REQUIRED);
     }
 
     // 변경 전 임대인 계좌 정보 스냅샷 (E1 알림톡: 실제 변경 시에만 발송하기 위함)
@@ -1003,7 +1010,16 @@ public class ContractService {
     response.setLandlordAccountNumber(
         encryptionService.decrypt(contract.getLandlordAccountNumber()));
     response.setTransferFailed(contract.isPayoutFixRequired());
+    response.setCancelRequiredPaymentId(cancelRequiredPaymentId(contract));
     return response;
+  }
+
+  /** 송금 실패 후 사용자가 아직 취소(요청)하지 않은 결제 id. 있으면 계좌 수정보다 결제 취소가 먼저다. */
+  private Long cancelRequiredPaymentId(Contract contract) {
+    if (!contract.isPayoutFixRequired()) {
+      return null;
+    }
+    return paymentRepository.findUncancelledTransferFailedPaymentId(contract.getId()).orElse(null);
   }
 
   /** 파일 URL이 새로 지정되었고 기존 값과 다른 경우 true */

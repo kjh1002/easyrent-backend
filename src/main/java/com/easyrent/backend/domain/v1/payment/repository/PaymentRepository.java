@@ -32,6 +32,14 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
           + "GROUP BY p.contract.id")
   List<Object[]> findLatestPaymentIdsByContractIds(@Param("contractIds") List<Long> contractIds);
 
+  /** 송금 실패 후 사용자가 아직 취소(요청)하지 않은 결제 id — 계좌 수정보다 결제 취소가 먼저 필요한 건. */
+  @Query(
+      "SELECT MAX(p.id) FROM Payment p "
+          + "WHERE p.contract.id = :contractId "
+          + "AND p.transferFailedAt IS NOT NULL AND p.transferredAt IS NULL "
+          + "AND p.cancelledAt IS NULL AND p.cancelRequestedAt IS NULL")
+  Optional<Long> findUncancelledTransferFailedPaymentId(@Param("contractId") Long contractId);
+
   // 사용자 결제 내역 조회 — PENDING/FAILED 는 노출 제외 (결제창 중단 등은 사용자 입장에서 "시도 안 함").
   // 운영/감사용 조회는 findAllForAdmin 사용.
   @Query(

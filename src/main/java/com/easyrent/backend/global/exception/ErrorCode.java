@@ -59,6 +59,10 @@ public enum ErrorCode {
       HttpStatus.BAD_REQUEST,
       "CONTRACT_PAYOUT_FIX_REQUIRED",
       "임대인 계좌로 송금하지 못했어요. 계좌 정보를 확인하고 수정해 주세요."),
+  CONTRACT_PAYOUT_CANCEL_REQUIRED(
+      HttpStatus.BAD_REQUEST,
+      "CONTRACT_PAYOUT_CANCEL_REQUIRED",
+      "송금하지 못한 결제를 먼저 취소한 뒤 계좌 정보를 수정해 주세요."),
   PAYMENT_ALREADY_IN_PROGRESS(
       HttpStatus.BAD_REQUEST,
       "PAYMENT_ALREADY_IN_PROGRESS",

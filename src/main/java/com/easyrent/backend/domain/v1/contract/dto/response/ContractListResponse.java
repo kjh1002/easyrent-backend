@@ -42,6 +42,9 @@ public class ContractListResponse {
 
   private boolean transferFailed;
 
+  /** 송금 실패 후 아직 취소하지 않은 결제 id — 값이 있으면 계좌 수정 전에 이 결제를 먼저 취소해야 한다. */
+  private Long cancelRequiredPaymentId;
+
   private static final DateTimeFormatter NEXT_PAY_DATE_FORMAT =
       DateTimeFormatter.ofPattern("yyyy.MM.dd", Locale.KOREA);
 
