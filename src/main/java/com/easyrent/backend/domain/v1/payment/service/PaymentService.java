@@ -61,6 +61,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -749,7 +750,8 @@ public class PaymentService {
       PaymentStatus status,
       int page,
       int size) {
-    Pageable pageable = PageRequest.of(page, size);
+    // 정렬을 주지 않으면 DB가 오래된 순(PK 순)으로 내려준다 — 최신 결제가 먼저 오게 한다.
+    Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"));
     Page<Payment> paymentPage =
         paymentRepository.findByUserIdWithFilters(userId, startDate, endDate, status, pageable);
 
