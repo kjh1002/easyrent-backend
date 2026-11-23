@@ -237,7 +237,7 @@ public class AdminPaymentService {
         payment.getUser(),
         NotificationType.PAYMENT_CHANGE,
         "임대인 송금에 실패했어요",
-        "입력하신 임대인 계좌로 송금하지 못했어요. 계좌 정보를 확인하고 수정해 주세요.",
+        "입력하신 임대인 계좌로 송금하지 못했어요. 결제 취소 후 계좌 정보를 수정해 주세요.",
         contract.getId(),
         "CONTRACT");
 
