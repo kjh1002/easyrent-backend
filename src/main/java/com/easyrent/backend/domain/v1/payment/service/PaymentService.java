@@ -645,14 +645,16 @@ public class PaymentService {
     }
 
     // PG 호출 생략은 사용자 취소 요청이 보류된 건에만 허용 — 일반 결제를 PG 취소 없이 취소 처리하는 실수를 막는다.
-    if (pgAlreadyCanceled && !payment.isCancelPending()) {
+    if (pgAlreadyCanceled && !payment.isCancelPending() && payment.getTransferFailedAt() == null) {
       throw new CustomException(ErrorCode.PAYMENT_NOT_CANCELABLE);
     }
 
     String cancelReason =
         (reason != null && !reason.isBlank())
             ? reason
-            : payment.isCancelPending() ? "사용자 취소 요청" : "관리자 강제 취소";
+            : payment.getTransferFailedAt() != null
+                ? "임대인 송금 실패"
+                : payment.isCancelPending() ? "사용자 취소 요청" : "관리자 강제 취소";
     boolean wasCaptured = payment.getStatus() == PaymentStatus.COMPLETED;
 
     // 빅스 예약이체 취소 — 반드시 다날보다 먼저(사용자 취소와 동일한 페어링 규칙). 캡처 전 결제는 예약이 없어 no-op.
