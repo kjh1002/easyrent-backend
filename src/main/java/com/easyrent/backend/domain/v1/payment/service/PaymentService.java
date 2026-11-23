@@ -540,7 +540,7 @@ public class PaymentService {
     if (payment.isCancelPending()) {
       return cancelPendingResponse(payment);
     }
-    // 정책: 선정산 건은 취소 불가, 일반정산 건은 납부일 전날 23:00까지만 취소 가능.
+    // 정책: 선정산 건은 취소 불가, 일반정산 건은 납부일 전날 23:00까지만 취소 가능. 송금 실패 건은 언제든 가능.
     if (!isUserCancelable(payment, LocalDateTime.now())) {
       throw new CustomException(ErrorCode.PAYMENT_NOT_CANCELABLE);
     }
@@ -865,8 +865,7 @@ public class PaymentService {
                 contract.getPaymentType() != null ? contract.getPaymentType().name() : null)
             .build();
     detail.setCancelRequested(payment.isCancelPending());
-    detail.setTransferFailed(
-        payment.getTransferredAt() == null && payment.getTransferFailedAt() != null);
+    detail.setTransferFailed(isTransferFailed(payment));
     return detail;
   }
 
@@ -929,14 +928,22 @@ public class PaymentService {
   }
 
   private static PaymentListResponse markTransferFailed(PaymentListResponse r, Payment p) {
-    r.setTransferFailed(p.getTransferredAt() == null && p.getTransferFailedAt() != null);
+    r.setTransferFailed(isTransferFailed(p));
     r.setCancelRequested(p.isCancelPending());
     return r;
   }
 
+  /** 송금 실패로 보여줄지 — 사용자가 취소를 마친 건은 '결제 취소'로 보여야 하므로 제외한다. */
+  static boolean isTransferFailed(Payment p) {
+    return p.getTransferredAt() == null
+        && p.getTransferFailedAt() != null
+        && p.getCancelledAt() == null;
+  }
+
   static boolean isUserCancelable(Payment payment, LocalDateTime now) {
+    // 송금 실패 건은 임대인에게 돈이 나가지 않았으므로 마감·선정산과 무관하게 사용자가 직접 취소한다.
     if (payment.getTransferFailedAt() != null) {
-      return false;
+      return true;
     }
     if (payment.isPreSettlement()) {
       return false;

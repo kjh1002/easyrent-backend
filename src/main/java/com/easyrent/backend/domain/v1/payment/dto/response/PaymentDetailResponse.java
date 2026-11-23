@@ -63,7 +63,10 @@ public class PaymentDetailResponse {
   /** 수수료 부가세 (기본+선정산 수수료의 10%, 포인트 차감 전). */
   private BigDecimal vat;
 
-  /** 사용자가 지금 취소할 수 있는지 — 선정산 불가, 일반정산은 납부일 전날 23:00까지 (PaymentService.isUserCancelable). */
+  /**
+   * 사용자가 지금 취소할 수 있는지 — 선정산 불가, 일반정산은 납부일 전날 23:00까지, 송금 실패 건은 항상 가능
+   * (PaymentService.isUserCancelable).
+   */
   private boolean cancelable;
 
   @JsonProperty("final_amount")

@@ -102,5 +102,16 @@ class FeePolicyTest {
         .isFalse();
     assertThat(PaymentService.isUserCancelable(preSettled, LocalDateTime.of(2026, 10, 1, 9, 0)))
         .isFalse();
+
+    // 송금 실패 건은 마감이 지났어도, 선정산이어도 사용자가 직접 취소할 수 있다.
+    Payment failed = mock(Payment.class);
+    when(failed.getTransferFailedAt()).thenReturn(LocalDateTime.of(2026, 10, 10, 10, 0));
+    when(failed.isPreSettlement()).thenReturn(true);
+    assertThat(PaymentService.isUserCancelable(failed, LocalDateTime.of(2026, 10, 11, 9, 0)))
+        .isTrue();
+    assertThat(PaymentService.isTransferFailed(failed)).isTrue();
+    // 취소를 마치면 '송금 실패'가 아니라 '결제 취소'로 보인다.
+    when(failed.getCancelledAt()).thenReturn(LocalDateTime.of(2026, 10, 11, 9, 1));
+    assertThat(PaymentService.isTransferFailed(failed)).isFalse();
   }
 }

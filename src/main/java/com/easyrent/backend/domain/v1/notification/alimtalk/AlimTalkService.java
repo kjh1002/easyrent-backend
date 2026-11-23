@@ -144,6 +144,7 @@ public class AlimTalkService {
     vars.put("#{납부일}", date(contract.getNextPaymentDate()));
     vars.put("#{임대인명}", nvl(contract.getLandlordName()));
     vars.put("#{원금}", won(nz(payment.getBaseAmount())));
+    vars.put("#{실패사유}", nvl(payment.getTransferFailReason()));
 
     enqueue(user, AlimTalkType.TRANSFER_FAILED, vars);
   }
