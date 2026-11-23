@@ -222,6 +222,7 @@ public class AdminPaymentService {
       throw new CustomException(ErrorCode.PAYMENT_NOT_TRANSFERABLE);
     }
 
+    transferService.failGeneralForPayment(paymentId, reason);
     transferService.cancelReservedForPayment(payment);
 
     LocalDateTime now = LocalDateTime.now();

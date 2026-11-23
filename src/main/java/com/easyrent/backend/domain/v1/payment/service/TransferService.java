@@ -186,6 +186,17 @@ public class TransferService {
    * <p>{@link #isEnabled()} 가 true 일 때만 호출할 것.
    */
   @Transactional
+  public int failGeneralForPayment(Long paymentId, String reason) {
+    List<TransferRequest> general =
+        transferRequestRepository.findByPaymentIdOrderByIdDesc(paymentId).stream()
+            .filter(r -> r.getStatus() == TransferStatus.REGISTERED)
+            .filter(r -> r.getReservedTransferAt() == null)
+            .toList();
+    general.forEach(r -> r.markFailed(null, reason));
+    return general.size();
+  }
+
+  @Transactional
   public int releaseForPayment(Long paymentId) {
     List<TransferRequest> releasable =
         transferRequestRepository.findByPaymentIdOrderByIdDesc(paymentId).stream()

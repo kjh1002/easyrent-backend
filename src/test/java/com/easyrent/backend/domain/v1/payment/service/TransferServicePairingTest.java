@@ -142,6 +142,18 @@ class TransferServicePairingTest {
   }
 
   @Test
+  void failGeneralForPayment_marksGeneralRowFailedSoReservationCancelSkipsIt() {
+    TransferRequest general = registeredRow();
+    when(transferRequestRepository.findByPaymentIdOrderByIdDesc(1L)).thenReturn(List.of(general));
+
+    assertThat(transferService.failGeneralForPayment(1L, "계좌번호 오류")).isEqualTo(1);
+    assertThat(general.getStatus()).isEqualTo(TransferStatus.FAILED);
+    assertThat(general.getFailReason()).isEqualTo("계좌번호 오류");
+    assertThat(transferService.cancelReservedForPayment(payment)).isFalse();
+    verify(bigsTransferClient, never()).listReservationItems(anyString());
+  }
+
+  @Test
   void releaseForPayment_cancelsOnlyGeneralRegistrations() {
     TransferRequest general = registeredRow();
     TransferRequest reserved =
