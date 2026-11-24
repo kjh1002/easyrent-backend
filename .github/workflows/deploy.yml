@@ -61,6 +61,7 @@ jobs:
           DB_URL=jdbc:mariadb://10.0.1.31:3306/easyrent?useUnicode=true&characterEncoding=utf8
           DB_USERNAME=${{ secrets.DB_USERNAME || 'root' }}
           DB_PASSWORD=${{ secrets.DB_PASSWORD }}
+          DDL_AUTO=validate
           REDIS_HOST=10.0.1.31
           REDIS_PORT=6379
           REDIS_PASSWORD=${{ secrets.REDIS_PASSWORD }}
