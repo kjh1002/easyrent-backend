@@ -14,7 +14,11 @@ import org.springframework.test.util.ReflectionTestUtils;
 class AdminAccountControllerTest {
 
   private final AdminAuthService service = mock(AdminAuthService.class);
-  private final AdminAccountController controller = new AdminAccountController(service);
+  private final AdminAccountController controller =
+      new AdminAccountController(
+          service,
+          org.mockito.Mockito.mock(
+              com.easyrent.backend.domain.v1.admin.repository.ComplexRepository.class));
 
   @Test
   void 자기_계정은_끄거나_권한을_바꿀_수_없다() {

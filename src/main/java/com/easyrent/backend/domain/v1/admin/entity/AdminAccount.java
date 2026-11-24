@@ -56,6 +56,13 @@ public class AdminAccount extends BaseTimeEntity {
   @Column(name = "last_login_at")
   private LocalDateTime lastLoginAt;
 
+  @Column(name = "complex_id")
+  private Long complexId;
+
+  public void assignComplex(Long complexId) {
+    this.complexId = complexId;
+  }
+
   @Builder
   public AdminAccount(String username, String password, String name, AdminRole role) {
     this.username = username;

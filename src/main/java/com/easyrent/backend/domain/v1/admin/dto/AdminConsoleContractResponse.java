@@ -39,6 +39,7 @@ public class AdminConsoleContractResponse {
       DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
   private String id;
+  private Long complexId;
   private String memberCode;
   private String contractType; // lease | extension | business
   private String lessorName;
@@ -121,6 +122,7 @@ public class AdminConsoleContractResponse {
     String mapped = mapStatus(c.getStatus(), c.getReviewStage());
     return AdminConsoleContractResponse.builder()
         .id("C" + String.format("%08d", c.getId()))
+        .complexId(c.getComplexId())
         .memberCode(c.getUser() != null ? c.getUser().getMemberCode() : null)
         .contractType(mapType(c.getIsCorporate(), c.getIsExtended()))
         .lessorName(c.getLandlordName())

@@ -112,6 +112,7 @@ public class AdminLog extends BaseTimeEntity {
 
     public static final String ADMIN_ACCOUNT_CREATE = "ADMIN_ACCOUNT_CREATE";
     public static final String ADMIN_ROLE_CHANGE = "ADMIN_ROLE_CHANGE";
+    public static final String COMPLEX_CHANGE = "COMPLEX_CHANGE";
     public static final String ADMIN_ENABLED_CHANGE = "ADMIN_ENABLED_CHANGE";
     public static final String ADMIN_PASSWORD_RESET = "ADMIN_PASSWORD_RESET";
 

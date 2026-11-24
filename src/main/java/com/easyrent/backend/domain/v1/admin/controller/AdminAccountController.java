@@ -1,6 +1,8 @@
 package com.easyrent.backend.domain.v1.admin.controller;
 
+import com.easyrent.backend.domain.v1.admin.entity.AdminAccount;
 import com.easyrent.backend.domain.v1.admin.entity.AdminRole;
+import com.easyrent.backend.domain.v1.admin.repository.ComplexRepository;
 import com.easyrent.backend.domain.v1.admin.service.AdminAuthService;
 import com.easyrent.backend.global.exception.CustomException;
 import com.easyrent.backend.global.exception.ErrorCode;
@@ -31,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminAccountController {
 
   private final AdminAuthService adminAuthService;
+  private final ComplexRepository complexRepository;
 
   @GetMapping
   @Operation(summary = "관리자 계정 목록")
@@ -53,9 +56,30 @@ public class AdminAccountController {
     if (isBlank(req.getUsername()) || isBlank(req.getName())) {
       throw new CustomException(ErrorCode.INVALID_INPUT);
     }
-    return AdminAuthController.adminSummary(
+    AdminAccount created =
         adminAuthService.createAdmin(
-            req.getUsername(), req.getPassword(), req.getName(), AdminRole.valueOf(req.getRole())));
+            req.getUsername(), req.getPassword(), req.getName(), AdminRole.valueOf(req.getRole()));
+    if (req.getComplexId() != null) {
+      assignComplex(created.getId(), req.getComplexId());
+    }
+    return AdminAuthController.adminSummary(adminAuthService.get(created.getId()));
+  }
+
+  @PatchMapping("/{id}/complex")
+  @Operation(summary = "담당 단지 지정 — 조회 전용 관리자가 볼 수 있는 단지")
+  public Map<String, Object> updateComplex(@PathVariable Long id, @RequestBody ComplexRequest req) {
+    assignComplex(id, req.getComplexId());
+    Map<String, Object> body = new java.util.HashMap<>();
+    body.put("id", id);
+    body.put("complexId", req.getComplexId());
+    return body;
+  }
+
+  private void assignComplex(Long adminId, Long complexId) {
+    if (complexId != null && !complexRepository.existsById(complexId)) {
+      throw new CustomException(ErrorCode.RESOURCE_NOT_FOUND);
+    }
+    adminAuthService.assignComplex(adminId, complexId);
   }
 
   @PatchMapping("/{id}/role")
@@ -112,6 +136,12 @@ public class AdminAccountController {
     @NotBlank private String password;
     @NotBlank private String name;
     @NotBlank private String role; // SUPER_ADMIN | OPERATOR | VIEWER
+    private Long complexId;
+  }
+
+  @Getter
+  public static class ComplexRequest {
+    private Long complexId;
   }
 
   @Getter

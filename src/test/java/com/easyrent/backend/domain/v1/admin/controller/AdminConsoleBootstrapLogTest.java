@@ -8,6 +8,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.easyrent.backend.domain.v1.admin.entity.AdminLog;
+import com.easyrent.backend.domain.v1.admin.repository.AdminAccountRepository;
+import com.easyrent.backend.domain.v1.admin.repository.ComplexRepository;
 import com.easyrent.backend.domain.v1.admin.service.AdminConsoleService;
 import com.easyrent.backend.domain.v1.admin.service.AdminContractService;
 import com.easyrent.backend.domain.v1.admin.service.AdminLogService;
@@ -38,6 +40,8 @@ class AdminConsoleBootstrapLogTest {
             mock(PaymentRepository.class),
             mock(TransferRequestRepository.class),
             mock(AdminConsoleService.class),
+            mock(AdminAccountRepository.class),
+            mock(ComplexRepository.class),
             mock(AdminContractService.class),
             adminLogs);
     User member = mock(User.class);

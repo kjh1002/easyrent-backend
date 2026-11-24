@@ -8,7 +8,11 @@ import com.easyrent.backend.domain.v1.admin.dto.AdminConsoleNotificationResponse
 import com.easyrent.backend.domain.v1.admin.dto.AdminConsoleTransactionResponse;
 import com.easyrent.backend.domain.v1.admin.dto.AdminContractReviewApproveRequest;
 import com.easyrent.backend.domain.v1.admin.dto.AdminContractReviewRejectRequest;
+import com.easyrent.backend.domain.v1.admin.entity.AdminAccount;
 import com.easyrent.backend.domain.v1.admin.entity.AdminLog;
+import com.easyrent.backend.domain.v1.admin.entity.Complex;
+import com.easyrent.backend.domain.v1.admin.repository.AdminAccountRepository;
+import com.easyrent.backend.domain.v1.admin.repository.ComplexRepository;
 import com.easyrent.backend.domain.v1.admin.service.AdminConsoleService;
 import com.easyrent.backend.domain.v1.admin.service.AdminContractService;
 import com.easyrent.backend.domain.v1.admin.service.AdminLogService;
@@ -31,6 +35,8 @@ import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -65,6 +71,8 @@ public class AdminConsoleController {
   private final PaymentRepository paymentRepository;
   private final TransferRequestRepository transferRequestRepository;
   private final AdminConsoleService adminFigmaService;
+  private final AdminAccountRepository adminAccountRepository;
+  private final ComplexRepository complexRepository;
 
   /** 다날 일반정산 가맹점 ID(CPID) — '취소 요청' 건의 다날 메일 양식에만 내려준다(선정산은 취소 불가). */
   @org.springframework.beans.factory.annotation.Value("${danal.merchant-id}")
@@ -78,8 +86,15 @@ public class AdminConsoleController {
   @GetMapping("/bootstrap")
   @Operation(summary = "어드민 SPA 부트스트랩 — members/transactions/contracts 한꺼번에")
   public Map<String, Object> bootstrap(@AuthenticationPrincipal AdminPrincipal principal) {
+    boolean viewer = isViewer(principal);
+    Long complexId = viewer ? viewerComplexId(principal) : null;
+    List<Contract> scoped = viewer ? complexContracts(complexId) : List.of();
+    Set<Long> contractIds = scoped.stream().map(Contract::getId).collect(Collectors.toSet());
+    Set<Long> userIds = scoped.stream().map(c -> c.getUser().getId()).collect(Collectors.toSet());
+
     List<AdminConsoleMemberResponse> members =
         userRepository.findAll().stream()
+            .filter(u -> !viewer || userIds.contains(u.getId()))
             .filter(u -> !u.isRetentionOnly()) // 분리 보관 대상은 일반 조회에서 제외
             // 가입 완료된 회원만 노출 (OAuth 만 하고 가입 미완료인 pending 유저는 name/phone 이 null → 제외)
             .filter(u -> Boolean.TRUE.equals(u.getSignupCompleted()))
@@ -87,9 +102,10 @@ public class AdminConsoleController {
             .collect(Collectors.toList());
 
     // 계좌번호 복호화/마스킹이 필요해 서비스에 위임 (전체 계좌번호는 응답에 포함되지 않음).
-    // 단지 중간관리자는 계약서 검수 권한이 없다 — 계약 목록 자체를 내려주지 않는다.
     List<AdminConsoleContractResponse> contracts =
-        isViewer(principal) ? List.of() : adminFigmaService.listContracts();
+        adminFigmaService.listContracts().stream()
+            .filter(c -> !viewer || (complexId != null && complexId.equals(c.getComplexId())))
+            .collect(Collectors.toList());
 
     Map<Long, TransferRequest> latestTransfers =
         transferRequestRepository.findAll().stream()
@@ -99,6 +115,7 @@ public class AdminConsoleController {
 
     List<AdminConsoleTransactionResponse> transactions =
         paymentRepository.findAll().stream()
+            .filter(p -> !viewer || inContracts(p, contractIds))
             .filter(p -> p.getUser() == null || !p.getUser().isRetentionOnly())
             .map(
                 p ->
@@ -129,7 +146,43 @@ public class AdminConsoleController {
         "role", principal == null ? "" : principal.getRole(), // 화면 메뉴·버튼 표시용(권한 판정은 서버)
         "members", members,
         "transactions", transactions,
-        "contracts", contracts);
+        "contracts", contracts,
+        "complexes",
+            complexRepository.findAll().stream()
+                .filter(c -> !viewer || c.getId().equals(complexId))
+                .map(AdminConsoleController::complexSummary)
+                .collect(Collectors.toList()));
+  }
+
+  static Map<String, Object> complexSummary(Complex c) {
+    Map<String, Object> m = new java.util.HashMap<>();
+    m.put("id", c.getId());
+    m.put("name", c.getName());
+    m.put("address", c.getAddress());
+    return m;
+  }
+
+  private Long viewerComplexId(AdminPrincipal principal) {
+    return principal == null
+        ? null
+        : adminAccountRepository
+            .findById(principal.getId())
+            .map(AdminAccount::getComplexId)
+            .orElse(null);
+  }
+
+  private List<Contract> complexContracts(Long complexId) {
+    if (complexId == null) {
+      return List.of();
+    }
+    return contractRepository.findAll().stream()
+        .filter(c -> !Boolean.TRUE.equals(c.getDeleted()))
+        .filter(c -> Objects.equals(complexId, c.getComplexId()))
+        .collect(Collectors.toList());
+  }
+
+  private static boolean inContracts(Payment p, Set<Long> contractIds) {
+    return p.getContract() != null && contractIds.contains(p.getContract().getId());
   }
 
   @GetMapping("/notifications")
@@ -140,9 +193,13 @@ public class AdminConsoleController {
   public List<AdminConsoleNotificationResponse> notifications(
       @AuthenticationPrincipal AdminPrincipal principal) {
     LocalDateTime now = LocalDateTime.now();
+    boolean viewer = isViewer(principal);
+    List<Contract> scoped = viewer ? complexContracts(viewerComplexId(principal)) : List.of();
+    Set<Long> contractIds = scoped.stream().map(Contract::getId).collect(Collectors.toSet());
+    Set<Long> userIds = scoped.stream().map(c -> c.getUser().getId()).collect(Collectors.toSet());
 
     Stream<AdminConsoleNotificationResponse> contracts =
-        isViewer(principal)
+        viewer
             ? Stream.empty()
             : contractRepository.findAll().stream()
                 .filter(c -> c.getStatus() == Contract.ContractStatus.REVIEW_PENDING)
@@ -151,11 +208,13 @@ public class AdminConsoleController {
     Stream<AdminConsoleNotificationResponse> payments =
         paymentRepository.findAll().stream()
             .filter(p -> p.getStatus() == Payment.PaymentStatus.FAILED)
+            .filter(p -> !viewer || inContracts(p, contractIds))
             .map(p -> AdminConsoleNotificationResponse.payment(p, now));
 
     Stream<AdminConsoleNotificationResponse> members =
         userRepository.findAll().stream()
             .filter(u -> !Boolean.TRUE.equals(u.getDeleted()))
+            .filter(u -> !viewer || userIds.contains(u.getId()))
             .map(u -> AdminConsoleNotificationResponse.member(u, now));
 
     List<AdminConsoleNotificationResponse> feed =

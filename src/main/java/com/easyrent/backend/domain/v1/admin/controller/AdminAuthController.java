@@ -181,6 +181,7 @@ public class AdminAuthController {
     m.put("name", a.getName());
     m.put("role", a.getRole().name());
     m.put("totpEnabled", a.isTotpEnabled());
+    m.put("complexId", a.getComplexId());
     return m;
   }
 

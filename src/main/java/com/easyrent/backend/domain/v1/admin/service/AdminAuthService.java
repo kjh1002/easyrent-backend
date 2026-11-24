@@ -370,6 +370,15 @@ public class AdminAuthService {
   }
 
   @Transactional
+  public void assignComplex(Long adminId, Long complexId) {
+    get(adminId).assignComplex(complexId);
+    logAccountChange(
+        AdminLog.ActionType.COMPLEX_CHANGE,
+        adminId,
+        "관리자 담당 단지 변경: " + (complexId == null ? "없음" : "단지 " + complexId));
+  }
+
+  @Transactional
   public void updateRole(Long adminId, AdminRole role) {
     get(adminId).updateRole(role);
     securityAuditLogger.event(
