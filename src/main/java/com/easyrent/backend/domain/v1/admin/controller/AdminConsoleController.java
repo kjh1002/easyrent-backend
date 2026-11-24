@@ -147,14 +147,17 @@ public class AdminConsoleController {
             .filter(u -> !Boolean.TRUE.equals(u.getDeleted()))
             .map(u -> AdminConsoleNotificationResponse.member(u, now));
 
-    return Stream.of(contracts, payments, members)
-        .flatMap(s -> s)
-        .sorted(
-            Comparator.comparing(
-                AdminConsoleNotificationResponse::getOccurredAt,
-                Comparator.nullsLast(Comparator.reverseOrder())))
-        .limit(30)
-        .collect(Collectors.toList());
+    List<AdminConsoleNotificationResponse> feed =
+        Stream.of(contracts, payments, members)
+            .flatMap(s -> s)
+            .sorted(
+                Comparator.comparing(
+                    AdminConsoleNotificationResponse::getOccurredAt,
+                    Comparator.nullsLast(Comparator.reverseOrder())))
+            .limit(30)
+            .collect(Collectors.toList());
+    adminLogService.log(AdminLog.ActionType.CONSOLE_DATA_VIEW, "콘솔 알림 조회: " + feed.size() + "건");
+    return feed;
   }
 
   /** 최고·운영 관리자가 아니면 전부 조회 전용(단지 중간관리자)으로 본다 — SecurityConfig.adminAccess 와 같은 기준. */
