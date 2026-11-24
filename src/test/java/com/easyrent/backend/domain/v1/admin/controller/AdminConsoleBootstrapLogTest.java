@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
 class AdminConsoleBootstrapLogTest {
 
   @Test
-  @DisplayName("부트스트랩 조회는 호출마다 반환 건수와 함께 접속기록 1건을 남긴다")
+  @DisplayName("부트스트랩 조회는 반환 건수와 함께 접속기록을 남기되 10분 안의 반복 호출은 1건만 남긴다")
   void bootstrapWritesOneLog() {
     UserRepository users = mock(UserRepository.class);
     AdminLogService adminLogs = mock(AdminLogService.class);
@@ -44,6 +44,7 @@ class AdminConsoleBootstrapLogTest {
     when(member.getSignupCompleted()).thenReturn(true);
     when(users.findAll()).thenReturn(List.of(member));
 
+    controller.bootstrap(new AdminPrincipal(7L, "op", "OPERATOR", Instant.now(), Instant.now()));
     controller.bootstrap(new AdminPrincipal(7L, "op", "OPERATOR", Instant.now(), Instant.now()));
 
     verify(adminLogs, times(1))

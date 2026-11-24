@@ -25,10 +25,13 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -69,6 +72,8 @@ public class AdminConsoleController {
 
   private final AdminContractService adminContractService;
   private final AdminLogService adminLogService;
+  private static final Duration BOOTSTRAP_LOG_INTERVAL = Duration.ofMinutes(10);
+  private final Map<Long, Instant> lastBootstrapLog = new ConcurrentHashMap<>();
 
   @GetMapping("/bootstrap")
   @Operation(summary = "어드민 SPA 부트스트랩 — members/transactions/contracts 한꺼번에")
@@ -104,15 +109,21 @@ public class AdminConsoleController {
                         danalMerchantId))
             .collect(Collectors.toList());
 
-    adminLogService.log(
-        AdminLog.ActionType.CONSOLE_DATA_VIEW,
-        "콘솔 데이터 조회: 회원 "
-            + members.size()
-            + "명, 거래 "
-            + transactions.size()
-            + "건, 계약 "
-            + contracts.size()
-            + "건");
+    Instant now = Instant.now();
+    Long adminId = principal == null ? 0L : principal.getId();
+    Instant last = lastBootstrapLog.get(adminId);
+    if (last == null || last.plus(BOOTSTRAP_LOG_INTERVAL).isBefore(now)) {
+      lastBootstrapLog.put(adminId, now);
+      adminLogService.log(
+          AdminLog.ActionType.CONSOLE_DATA_VIEW,
+          "콘솔 데이터 조회: 회원 "
+              + members.size()
+              + "명, 거래 "
+              + transactions.size()
+              + "건, 계약 "
+              + contracts.size()
+              + "건");
+    }
 
     return Map.of(
         "role", principal == null ? "" : principal.getRole(), // 화면 메뉴·버튼 표시용(권한 판정은 서버)
