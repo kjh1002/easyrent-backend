@@ -1,5 +1,7 @@
 package com.easyrent.backend.global.security;
 
+import com.easyrent.backend.domain.v1.admin.entity.AdminAccount;
+import com.easyrent.backend.domain.v1.admin.repository.AdminAccountRepository;
 import io.jsonwebtoken.ExpiredJwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -7,6 +9,7 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -32,6 +35,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
   private final JwtTokenProvider jwtTokenProvider;
   private final CustomUserDetailsService userDetailsService;
+  private final AdminAccountRepository adminAccountRepository;
 
   @Override
   protected void doFilterInternal(
@@ -47,12 +51,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
           // 관리자 토큰 — 단, 보호 자원 접근은 ACCESS 타입만(MFA_CHALLENGE 는 OTP 검증 전용이라 제외).
           if ("ACCESS".equals(claims.get("type", String.class))) {
             Long adminId = Long.parseLong(claims.getSubject());
+            AdminAccount admin =
+                adminAccountRepository
+                    .findById(adminId)
+                    .filter(AdminAccount::isEnabled)
+                    .orElseThrow(() -> new IllegalArgumentException("Admin account disabled"));
+            Long loginAt = claims.get("loginAt", Long.class);
             var principal =
                 new AdminPrincipal(
                     adminId,
-                    claims.get("username", String.class),
-                    claims.get("role", String.class),
-                    claims.getExpiration().toInstant());
+                    admin.getUsername(),
+                    admin.getRole().name(),
+                    claims.getExpiration().toInstant(),
+                    loginAt == null ? null : Instant.ofEpochMilli(loginAt));
             var authentication =
                 new UsernamePasswordAuthenticationToken(
                     principal, null, principal.getAuthorities());

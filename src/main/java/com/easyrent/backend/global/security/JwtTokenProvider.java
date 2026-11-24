@@ -20,6 +20,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class JwtTokenProvider {
 
+  public static final long ADMIN_SESSION_MAX_MS = 8 * 60 * 60 * 1000L;
+
   private final SecretKey secretKey;
   private final long accessTokenExpiration;
   private final long refreshTokenExpiration;
@@ -50,15 +52,19 @@ public class JwtTokenProvider {
   }
 
   /** 관리자 액세스 토큰 — principal=ADMIN 으로 사용자 토큰과 구분. subject=adminId. */
-  public String createAdminAccessToken(Long adminId, String username, String role) {
+  public String createAdminAccessToken(Long adminId, String username, String role, Date loginAt) {
     Date now = new Date();
-    Date expiryDate = new Date(now.getTime() + accessTokenExpiration);
+    Date expiryDate =
+        new Date(
+            Math.min(
+                now.getTime() + accessTokenExpiration, loginAt.getTime() + ADMIN_SESSION_MAX_MS));
     return Jwts.builder()
         .subject(String.valueOf(adminId))
         .claim("principal", "ADMIN")
         .claim("username", username)
         .claim("role", role)
         .claim("type", "ACCESS")
+        .claim("loginAt", loginAt.getTime())
         .issuedAt(now)
         .expiration(expiryDate)
         .signWith(secretKey)

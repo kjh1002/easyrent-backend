@@ -46,7 +46,9 @@ public class AdminAuthController {
 
   @PostMapping("/logout")
   @Operation(summary = "관리자 로그아웃 — access_token 쿠키 제거")
-  public Map<String, Object> logout(HttpServletResponse response) {
+  public Map<String, Object> logout(
+      @AuthenticationPrincipal AdminPrincipal principal, HttpServletResponse response) {
+    adminAuthService.logLogout(principal.getId(), principal.getUsername());
     boolean isProd = Arrays.asList(environment.getActiveProfiles()).contains("prod");
     ResponseCookie cleared =
         ResponseCookie.from(ACCESS_TOKEN_COOKIE_NAME, "")
@@ -97,7 +99,7 @@ public class AdminAuthController {
   @Operation(summary = "로그인 연장 — 남은 시간을 다시 1시간으로 초기화")
   public Map<String, Object> extend(
       @AuthenticationPrincipal AdminPrincipal principal, HttpServletResponse response) {
-    String token = adminAuthService.extendSession(principal.getId());
+    String token = adminAuthService.extendSession(principal.getId(), principal.getLoginAt());
     setAdminAccessCookie(response, token);
     return Map.of("sessionExpiresAt", expiresAtOf(token));
   }

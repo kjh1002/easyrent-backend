@@ -5,6 +5,11 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.easyrent.backend.domain.v1.admin.entity.AdminAccount;
+import com.easyrent.backend.domain.v1.admin.entity.AdminRole;
+import com.easyrent.backend.domain.v1.admin.repository.AdminAccountRepository;
+import java.util.Date;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -22,8 +27,9 @@ class JwtAuthenticationFilterTokenTypeTest {
       new JwtTokenProvider(
           "test-secret-key-for-access-token-type-check-0123456789", 3600000, 604800000);
   private final CustomUserDetailsService userDetailsService = mock(CustomUserDetailsService.class);
+  private final AdminAccountRepository adminAccounts = mock(AdminAccountRepository.class);
   private final JwtAuthenticationFilter filter =
-      new JwtAuthenticationFilter(jwt, userDetailsService);
+      new JwtAuthenticationFilter(jwt, userDetailsService, adminAccounts);
 
   @AfterEach
   void clear() {
@@ -47,6 +53,26 @@ class JwtAuthenticationFilterTokenTypeTest {
           .isEqualTo(JwtAuthenticationFilter.AUTH_ERROR_INVALID);
       SecurityContextHolder.clearContext();
     }
+  }
+
+  @Test
+  void adminTokenFollowsCurrentAccountState() throws Exception {
+    AdminAccount admin =
+        AdminAccount.builder().username("op").password("hash").role(AdminRole.OPERATOR).build();
+    when(adminAccounts.findById(7L)).thenReturn(Optional.of(admin));
+    String token = jwt.createAdminAccessToken(7L, "op", "SUPER_ADMIN", new Date());
+
+    run(token);
+    assertThat(SecurityContextHolder.getContext().getAuthentication().getAuthorities())
+        .extracting(Object::toString)
+        .containsExactlyInAnyOrder("ROLE_ADMIN", "ROLE_OPERATOR");
+    SecurityContextHolder.clearContext();
+
+    admin.setEnabled(false);
+    MockHttpServletRequest request = run(token);
+    assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    assertThat(request.getAttribute(JwtAuthenticationFilter.AUTH_ERROR_ATTRIBUTE))
+        .isEqualTo(JwtAuthenticationFilter.AUTH_ERROR_INVALID);
   }
 
   private MockHttpServletRequest run(String token) throws Exception {

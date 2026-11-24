@@ -8,8 +8,10 @@ import com.easyrent.backend.domain.v1.admin.dto.AdminConsoleNotificationResponse
 import com.easyrent.backend.domain.v1.admin.dto.AdminConsoleTransactionResponse;
 import com.easyrent.backend.domain.v1.admin.dto.AdminContractReviewApproveRequest;
 import com.easyrent.backend.domain.v1.admin.dto.AdminContractReviewRejectRequest;
+import com.easyrent.backend.domain.v1.admin.entity.AdminLog;
 import com.easyrent.backend.domain.v1.admin.service.AdminConsoleService;
 import com.easyrent.backend.domain.v1.admin.service.AdminContractService;
+import com.easyrent.backend.domain.v1.admin.service.AdminLogService;
 import com.easyrent.backend.domain.v1.contract.entity.Contract;
 import com.easyrent.backend.domain.v1.contract.repository.ContractRepository;
 import com.easyrent.backend.domain.v1.payment.entity.Payment;
@@ -66,6 +68,7 @@ public class AdminConsoleController {
   private String danalMerchantId;
 
   private final AdminContractService adminContractService;
+  private final AdminLogService adminLogService;
 
   @GetMapping("/bootstrap")
   @Operation(summary = "어드민 SPA 부트스트랩 — members/transactions/contracts 한꺼번에")
@@ -100,6 +103,16 @@ public class AdminConsoleController {
                         latestTransfers.get(p.getId()),
                         danalMerchantId))
             .collect(Collectors.toList());
+
+    adminLogService.log(
+        AdminLog.ActionType.CONSOLE_DATA_VIEW,
+        "콘솔 데이터 조회: 회원 "
+            + members.size()
+            + "명, 거래 "
+            + transactions.size()
+            + "건, 계약 "
+            + contracts.size()
+            + "건");
 
     return Map.of(
         "role", principal == null ? "" : principal.getRole(), // 화면 메뉴·버튼 표시용(권한 판정은 서버)

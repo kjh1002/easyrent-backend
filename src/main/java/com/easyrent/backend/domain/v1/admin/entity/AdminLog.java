@@ -106,6 +106,10 @@ public class AdminLog extends BaseTimeEntity {
     /** 관리자 접속 및 권한 부여·변경·말소 기록 (접속 1년, 권한 3년 이상 보관 대상 — 이 테이블은 삭제하지 않는다). */
     public static final String ADMIN_LOGIN = "ADMIN_LOGIN";
 
+    public static final String ADMIN_LOGIN_FAIL = "ADMIN_LOGIN_FAIL";
+    public static final String ADMIN_LOGOUT = "ADMIN_LOGOUT";
+    public static final String CONSOLE_DATA_VIEW = "CONSOLE_DATA_VIEW";
+
     public static final String ADMIN_ACCOUNT_CREATE = "ADMIN_ACCOUNT_CREATE";
     public static final String ADMIN_ROLE_CHANGE = "ADMIN_ROLE_CHANGE";
     public static final String ADMIN_ENABLED_CHANGE = "ADMIN_ENABLED_CHANGE";

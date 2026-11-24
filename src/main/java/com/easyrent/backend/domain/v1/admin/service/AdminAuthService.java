@@ -12,7 +12,9 @@ import com.easyrent.backend.global.logging.SecurityAuditLogger;
 import com.easyrent.backend.global.security.JwtTokenProvider;
 import com.easyrent.backend.global.util.TotpService;
 import io.jsonwebtoken.Claims;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.Date;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
@@ -44,12 +46,12 @@ public class AdminAuthService {
   private String totpIssuer;
 
   /** 1차 로그인(아이디/비번). 2FA 켜져 있으면 OTP 챌린지 토큰만 발급. */
-  @Transactional
+  @Transactional(noRollbackFor = CustomException.class)
   public LoginResult login(String username, String rawPassword) {
     String failKey = LOGIN_FAIL_PREFIX + username;
-    assertNotLocked(username, failKey);
-    AdminAccount admin =
-        repository.findByUsername(username).filter(AdminAccount::isEnabled).orElse(null);
+    AdminAccount account = repository.findByUsername(username).orElse(null);
+    assertNotLocked(username, failKey, account);
+    AdminAccount admin = account != null && account.isEnabled() ? account : null;
     if (admin == null || !passwordEncoder.matches(rawPassword, admin.getPassword())) {
       // 비밀번호 원문은 절대 남기지 않는다 — 아이디/결과만.
       securityAuditLogger.event(
@@ -58,11 +60,10 @@ public class AdminAuthService {
           "ADMIN_ACCOUNT",
           admin != null ? admin.getId() : null,
           SecurityAuditLogger.RESULT_FAILURE);
+      logLoginFailure(account, account != null && !account.isEnabled() ? "비활성 계정" : "비밀번호 불일치");
       recordLoginFailure(username, failKey);
       throw new CustomException(ErrorCode.ADMIN_LOGIN_FAILED);
     }
-    // 로그인 성공 → 실패 카운터 초기화
-    redisTemplate.delete(failKey);
     if (admin.isTotpEnabled()) {
       securityAuditLogger.event(
           "admin_login_password_ok",
@@ -73,6 +74,7 @@ public class AdminAuthService {
           java.util.Map.of("next", "MFA_CHALLENGE"));
       return LoginResult.mfa(jwtTokenProvider.createAdminMfaChallengeToken(admin.getId()));
     }
+    redisTemplate.delete(failKey);
     // 2FA 미설정 → 첫 로그인 2FA 강제 등록. access 토큰 대신 셋업 토큰 반환(보호자원 접근 불가).
     securityAuditLogger.event(
         "admin_login_password_ok",
@@ -85,9 +87,10 @@ public class AdminAuthService {
   }
 
   /** 무차별 대입 방어: 실패 {@value #MAX_LOGIN_ATTEMPTS}회 도달 시 {@value #LOCKOUT_SECONDS}초 잠금. */
-  private void assertNotLocked(String username, String failKey) {
+  private void assertNotLocked(String username, String failKey, AdminAccount account) {
     String count = redisTemplate.opsForValue().get(failKey);
     if (count != null && Integer.parseInt(count) >= MAX_LOGIN_ATTEMPTS) {
+      logLoginFailure(account, "계정 잠금");
       securityAuditLogger.event(
           "admin_login_locked",
           username,
@@ -140,7 +143,7 @@ public class AdminAuthService {
   }
 
   /** 2차(OTP) 검증 후 액세스 토큰 발급. */
-  @Transactional
+  @Transactional(noRollbackFor = CustomException.class)
   public LoginResult verifyOtp(String challengeToken, String otp) {
     Claims claims;
     try {
@@ -156,6 +159,8 @@ public class AdminAuthService {
             .findById(Long.parseLong(claims.getSubject()))
             .filter(AdminAccount::isEnabled)
             .orElseThrow(() -> new CustomException(ErrorCode.ADMIN_LOGIN_FAILED));
+    String failKey = LOGIN_FAIL_PREFIX + admin.getUsername();
+    assertNotLocked(admin.getUsername(), failKey, admin);
     if (!admin.isTotpEnabled() || !totpService.verify(admin.getTotpSecret(), otp)) {
       // OTP 값 자체는 절대 남기지 않는다.
       securityAuditLogger.event(
@@ -164,8 +169,11 @@ public class AdminAuthService {
           "ADMIN_ACCOUNT",
           admin.getId(),
           SecurityAuditLogger.RESULT_FAILURE);
+      logLoginFailure(admin, "OTP 불일치");
+      recordLoginFailure(admin.getUsername(), failKey);
       throw new CustomException(ErrorCode.ADMIN_OTP_INVALID);
     }
+    redisTemplate.delete(failKey);
     admin.updateLastLogin(LocalDateTime.now());
     securityAuditLogger.event(
         "admin_login_success",
@@ -175,7 +183,7 @@ public class AdminAuthService {
         SecurityAuditLogger.RESULT_SUCCESS,
         java.util.Map.of("role", admin.getRole() == null ? "-" : admin.getRole().name()));
     logLogin(admin);
-    return LoginResult.success(issueAccess(admin), admin);
+    return LoginResult.success(issueAccess(admin, new Date()), admin);
   }
 
   // ── 2FA 설정 ──────────────────────────────────────────────────────────────
@@ -272,7 +280,7 @@ public class AdminAuthService {
         SecurityAuditLogger.RESULT_SUCCESS,
         java.util.Map.of("via", "FIRST_2FA_SETUP"));
     logLogin(admin);
-    return LoginResult.success(issueAccess(admin), admin);
+    return LoginResult.success(issueAccess(admin, new Date()), admin);
   }
 
   /** 접속기록(DB) — security.jsonl 은 보관 기간이 짧아, 1년 이상 보관 대상인 접속기록은 admin_logs 에도 남긴다. */
@@ -283,6 +291,29 @@ public class AdminAuthService {
         "ADMIN_ACCOUNT",
         admin.getId(),
         "관리자 로그인: " + admin.getUsername(),
+        null);
+  }
+
+  private void logLoginFailure(AdminAccount account, String reason) {
+    if (account == null) {
+      return;
+    }
+    adminLogService.logAs(
+        account.getId(),
+        AdminLog.ActionType.ADMIN_LOGIN_FAIL,
+        "ADMIN_ACCOUNT",
+        account.getId(),
+        "관리자 로그인 실패(" + reason + "): " + account.getUsername(),
+        null);
+  }
+
+  public void logLogout(Long adminId, String username) {
+    adminLogService.logAs(
+        adminId,
+        AdminLog.ActionType.ADMIN_LOGOUT,
+        "ADMIN_ACCOUNT",
+        adminId,
+        "관리자 로그아웃: " + username,
         null);
   }
 
@@ -377,7 +408,11 @@ public class AdminAuthService {
 
   /** 세션 연장 — 비활성화된 계정은 거절하고, 현재 역할로 1시간짜리 토큰을 새로 발급한다. */
   @Transactional(readOnly = true)
-  public String extendSession(Long adminId) {
+  public String extendSession(Long adminId, Instant loginAt) {
+    if (loginAt == null
+        || !Instant.now().isBefore(loginAt.plusMillis(JwtTokenProvider.ADMIN_SESSION_MAX_MS))) {
+      throw new CustomException(ErrorCode.ADMIN_SESSION_LIMIT);
+    }
     AdminAccount admin =
         repository
             .findById(adminId)
@@ -389,7 +424,7 @@ public class AdminAuthService {
         "ADMIN_ACCOUNT",
         admin.getId(),
         SecurityAuditLogger.RESULT_SUCCESS);
-    return issueAccess(admin);
+    return issueAccess(admin, Date.from(loginAt));
   }
 
   public AdminAccount get(Long adminId) {
@@ -398,9 +433,9 @@ public class AdminAuthService {
         .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
   }
 
-  private String issueAccess(AdminAccount admin) {
+  private String issueAccess(AdminAccount admin, Date loginAt) {
     return jwtTokenProvider.createAdminAccessToken(
-        admin.getId(), admin.getUsername(), admin.getRole().name());
+        admin.getId(), admin.getUsername(), admin.getRole().name(), loginAt);
   }
 
   /**

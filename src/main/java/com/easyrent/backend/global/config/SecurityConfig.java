@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -65,6 +66,16 @@ public class SecurityConfig {
   /** Prometheus 스크레이프가 접근하는 액추에이터 경로. 이 3개 외에는 노출 자체를 하지 않는다. */
   private static final String[] ACTUATOR_PATHS = {
     "/actuator/health", "/actuator/prometheus", "/actuator/info",
+  };
+
+  private static final String[] UNUSED_ADMIN_PII_PATHS = {
+    "/api/v1/admin/users/**",
+    "/api/v1/admin/payments",
+    "/api/v1/admin/contracts",
+    "/api/v1/admin/contracts/pending-review",
+    "/api/v1/admin/contracts/*/file-url",
+    "/api/v1/admin/contracts/*/file-versions",
+    "/api/v1/admin/refunds",
   };
 
   private final JwtAuthenticationFilter jwtAuthenticationFilter;
@@ -143,6 +154,8 @@ public class SecurityConfig {
                     .access(privateNetworkOnly())
                     .requestMatchers(PUBLIC_PATHS)
                     .permitAll()
+                    .requestMatchers(HttpMethod.GET, UNUSED_ADMIN_PII_PATHS)
+                    .denyAll()
                     .requestMatchers("/api/v1/admin/**")
                     .access(adminAccess())
                     .anyRequest()

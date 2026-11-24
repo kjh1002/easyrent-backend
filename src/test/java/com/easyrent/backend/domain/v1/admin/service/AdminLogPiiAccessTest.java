@@ -34,7 +34,7 @@ class AdminLogPiiAccessTest {
   }
 
   private void loginAsAdmin() {
-    AdminPrincipal admin = new AdminPrincipal(7L, "op", "OPERATOR", Instant.now());
+    AdminPrincipal admin = new AdminPrincipal(7L, "op", "OPERATOR", Instant.now(), Instant.now());
     SecurityContextHolder.getContext()
         .setAuthentication(
             new UsernamePasswordAuthenticationToken(admin, null, admin.getAuthorities()));

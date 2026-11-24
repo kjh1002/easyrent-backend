@@ -41,6 +41,8 @@ public enum ErrorCode {
       "열람 기록을 남기지 못해 정보를 표시할 수 없습니다. 잠시 후 다시 시도해주세요."),
   ADMIN_LOGIN_LOCKED(
       HttpStatus.TOO_MANY_REQUESTS, "ADMIN_LOGIN_LOCKED", "로그인 시도 횟수를 초과했습니다. 잠시 후 다시 시도하세요."),
+  ADMIN_SESSION_LIMIT(
+      HttpStatus.FORBIDDEN, "ADMIN_SESSION_LIMIT", "로그인 후 8시간이 지나 연장할 수 없습니다. 다시 로그인해 주세요."),
   ADMIN_OTP_INVALID(HttpStatus.UNAUTHORIZED, "ADMIN_OTP_INVALID", "인증 코드가 올바르지 않습니다."),
   ADMIN_USERNAME_TAKEN(HttpStatus.CONFLICT, "ADMIN_USERNAME_TAKEN", "이미 사용 중인 관리자 아이디입니다."),
   ADMIN_2FA_NOT_READY(HttpStatus.BAD_REQUEST, "ADMIN_2FA_NOT_READY", "2단계 인증 설정이 시작되지 않았습니다."),

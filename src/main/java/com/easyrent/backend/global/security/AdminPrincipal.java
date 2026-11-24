@@ -22,13 +22,16 @@ public class AdminPrincipal implements UserDetails {
   /** 이 요청을 인증한 토큰의 만료 시각 — 관리자 화면의 세션 남은 시간 표시용. */
   private final Instant expiresAt;
 
+  private final Instant loginAt;
+
   private final Collection<? extends GrantedAuthority> authorities;
 
-  public AdminPrincipal(Long id, String username, String role, Instant expiresAt) {
+  public AdminPrincipal(Long id, String username, String role, Instant expiresAt, Instant loginAt) {
     this.id = id;
     this.username = username;
     this.role = role;
     this.expiresAt = expiresAt;
+    this.loginAt = loginAt;
     this.authorities =
         List.of(
             new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ROLE_" + role));
