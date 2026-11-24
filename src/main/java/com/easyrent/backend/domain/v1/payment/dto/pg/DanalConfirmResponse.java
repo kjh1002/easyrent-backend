@@ -18,6 +18,10 @@ public class DanalConfirmResponse {
   private String message;
   private String transactionId;
   private String orderId;
+  private String cardName;
+  private String cardNo;
+  private String approveNo;
+  private String installmentMonths;
 
   public boolean isSuccess() {
     return SUCCESS_CODE.equalsIgnoreCase(code);

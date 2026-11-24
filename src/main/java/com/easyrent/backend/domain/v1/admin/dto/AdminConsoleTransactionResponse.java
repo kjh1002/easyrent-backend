@@ -47,6 +47,7 @@ public class AdminConsoleTransactionResponse {
   // ── 거래 상세 모달 확장 필드 ───────────────────────────────────────────────
   private String paymentType; // "정기 결제 (매월 자동)" | "일반 결제" | "환불"
   private String approvalNumber; // PG 승인번호
+  private String cardApprovalNumber;
   private String paymentMethod; // "하나은행 신용카드"
   private String paymentDay; // "매월 5일"
   private String nextPaymentDate; // "yyyy-MM-dd"
@@ -135,6 +136,7 @@ public class AdminConsoleTransactionResponse {
         .type(isRefund ? "refund" : "payment")
         .paymentType(mapPaymentType(isRefund, c))
         .approvalNumber(p.getPgTransactionId())
+        .cardApprovalNumber(p.getApprovalNumber())
         .paymentMethod(buildPaymentMethod(p))
         .paymentDay(buildPaymentDay(c))
         .nextPaymentDate(

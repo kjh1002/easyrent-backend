@@ -62,6 +62,24 @@ public class Payment extends BaseTimeEntity {
   @Column(length = 20, name = "card_number")
   private String cardNumber;
 
+  @Column(length = 50, name = "approval_number")
+  private String approvalNumber;
+
+  public void applyCardApproval(String cardNo, String cardName, String approveNo, String months) {
+    if (cardNo != null && !cardNo.isBlank()) {
+      this.cardNumber = cardNo.length() > 20 ? cardNo.substring(cardNo.length() - 20) : cardNo;
+    }
+    if (cardName != null && !cardName.isBlank()) {
+      this.cardCompany = cardName.length() > 50 ? cardName.substring(0, 50) : cardName;
+    }
+    if (approveNo != null && !approveNo.isBlank()) {
+      this.approvalNumber = approveNo.length() > 50 ? approveNo.substring(0, 50) : approveNo;
+    }
+    if (months != null && months.matches("\\d{1,2}")) {
+      this.installmentMonths = Integer.parseInt(months);
+    }
+  }
+
   @Column(length = 50, name = "card_company")
   private String cardCompany;
 
@@ -208,6 +226,7 @@ public class Payment extends BaseTimeEntity {
   public void destroyPii() {
     this.orderName = null;
     this.cardNumber = null;
+    this.approvalNumber = null;
     this.cardCompany = null;
     this.receiptUrl = null;
     this.transferReceiptUrl = null;

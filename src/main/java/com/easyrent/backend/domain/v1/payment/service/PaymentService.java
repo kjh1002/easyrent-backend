@@ -12,6 +12,7 @@ import com.easyrent.backend.domain.v1.notification.service.NotificationService;
 import com.easyrent.backend.domain.v1.payment.client.DanalPaymentClient;
 import com.easyrent.backend.domain.v1.payment.dto.pg.DanalCancelRequest;
 import com.easyrent.backend.domain.v1.payment.dto.pg.DanalConfirmRequest;
+import com.easyrent.backend.domain.v1.payment.dto.pg.DanalConfirmResponse;
 import com.easyrent.backend.domain.v1.payment.dto.request.PaymentFailCallbackRequest;
 import com.easyrent.backend.domain.v1.payment.dto.request.PaymentPrepareRequest;
 import com.easyrent.backend.domain.v1.payment.dto.request.PaymentSuccessCallbackRequest;
@@ -424,17 +425,19 @@ public class PaymentService {
     }
 
     // (알림만 얹고 예외는 그대로 다시 던진다 — 기존 동작 불변.)
+    DanalConfirmResponse confirmed;
     try {
       // 다날 서버 승인 — 위/변조된 transactionId·amount 차단.
       // 실패 시 예외 전파로 트랜잭션 롤백 → 결제는 PENDING 으로 유지되어 재시도/fail 콜백에서 정리한다.
-      danalPaymentClient.confirm(
-          DanalConfirmRequest.builder()
-              .method(request.getMethod())
-              .transactionId(request.getTransactionId())
-              .orderId(request.getOrderId())
-              .amount(request.getAmount())
-              .build(),
-          payment.isPreSettlement());
+      confirmed =
+          danalPaymentClient.confirm(
+              DanalConfirmRequest.builder()
+                  .method(request.getMethod())
+                  .transactionId(request.getTransactionId())
+                  .orderId(request.getOrderId())
+                  .amount(request.getAmount())
+                  .build(),
+              payment.isPreSettlement());
     } catch (CustomException e) {
       notifyPaymentFailure(payment, e.getErrorCode() != null ? e.getErrorCode().name() : "UNKNOWN");
       throw e;
@@ -449,6 +452,13 @@ public class PaymentService {
     payment.setMethod(
         "CARD".equals(request.getMethod()) ? PaymentMethod.CARD : PaymentMethod.TRANSFER);
     payment.setApprovedAt(LocalDateTime.now());
+    if (confirmed != null) {
+      payment.applyCardApproval(
+          confirmed.getCardNo(),
+          confirmed.getCardName(),
+          confirmed.getApproveNo(),
+          confirmed.getInstallmentMonths());
+    }
     paymentRepository.save(payment);
 
     // nextPaymentDate 는 변경하지 않는다. 사이클 전이 스케줄러(ContractCycleScheduler)가
