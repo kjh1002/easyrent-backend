@@ -14,8 +14,10 @@
 ## 1. 설계 요약
 
 - **코드는 키를 생성하지 않는다.** 키는 운영자가 만들어 시크릿(환경변수)으로 주입한다.
-- **이중키 복호화**: 암호화는 항상 현재 키(`ENCRYPTION_KEY`)로 한다. 복호화는 현재 키로 먼저 시도하고,
-  실패하면 이전 키(`ENCRYPTION_PREVIOUS_KEY`, 설정된 경우)로 재시도한다.
+- **암호화 방식**: AES-256-GCM(`Encryptors.delux`). 예전에 AES-256-CBC 로 저장된 값도 읽을 수 있고,
+  `ENCRYPTION_KEY_VERSION` 을 1 올려 배포하면 배치가 키는 그대로 둔 채 전부 GCM 으로 다시 암호화한다.
+- **이중키 복호화**: 암호화는 항상 현재 키(`ENCRYPTION_KEY`)로 한다. 복호화는 현재 키 GCM → 이전 키 GCM →
+  현재 키 CBC → 이전 키 CBC 순으로 시도한다(이전 키는 `ENCRYPTION_PREVIOUS_KEY` 가 설정된 경우만).
   → 키를 교체해도 재암호화가 끝나기 전까지 서비스는 정상 동작한다.
 - **키 버전**: 각 행에 `key_version` 을 기록한다. 배치는 `key_version` 이 현재 버전(`ENCRYPTION_KEY_VERSION`)과
   다른 행만 골라 복호화 → 현재 키로 재암호화 → `key_version` 갱신을 수행한다. `key_version IS NULL` 은 1 로 간주한다.
@@ -187,8 +189,8 @@ GROUP BY COALESCE(key_version, 1);
 
 | 파일 | 역할 |
 |---|---|
-| `global/config/EncryptionConfig.java` | `textEncryptor`(현재 키, @Primary) / `previousTextEncryptor`(이전 키, previous-key 설정 시에만 등록) |
-| `global/service/EncryptionService.java` | 암호화(현재 키) · 복호화(현재 키 → 이전 키 폴백), `getCurrentKeyVersion()` |
+| `global/config/EncryptionConfig.java` | `textEncryptor`(현재 키 GCM, @Primary) |
+| `global/service/EncryptionService.java` | 암호화(현재 키 GCM) · 복호화(이전 키·CBC 폴백), `getCurrentKeyVersion()` |
 | `global/batch/KeyRotationBatch.java` | 재암호화 배치 (`rotate()` 는 처리/실패 건수를 반환) |
 | `domain/v1/user/entity/BankAccount.java` | `key_version` (NOT NULL, 기본 1) |
 | `domain/v1/contract/entity/Contract.java` | `key_version` (NULL 허용, NULL = 1) |

@@ -2,10 +2,11 @@ package com.easyrent.backend.global.service;
 
 import com.easyrent.backend.global.exception.CustomException;
 import com.easyrent.backend.global.exception.ErrorCode;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.crypto.encrypt.Encryptors;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.stereotype.Service;
 
@@ -14,9 +15,9 @@ import org.springframework.stereotype.Service;
  *
  * <p>계좌번호 등 DB 저장 시 암호화, 조회 시 복호화.
  *
- * <p><b>이중키 정책</b>: 암호화는 항상 현재 키({@code encryption.key})로 한다. 복호화는 현재 키로 먼저 시도하고, 실패하면 이전 키({@code
- * encryption.previous-key}, 설정된 경우)로 재시도한다. 덕분에 키를 교체해도 기존 데이터를 읽을 수 있고, KeyRotationBatch 가 백그라운드로
- * 현재 키 재암호화를 진행한다. 마이그레이션이 끝나면 previous-key 를 제거한다.
+ * <p><b>복호화 순서</b>: 암호화는 항상 현재 키의 AES-256-GCM 으로 한다. 복호화는 현재 키 GCM → 이전 키 GCM → 현재 키 CBC → 이전 키 CBC
+ * 순으로 시도한다. GCM 은 인증 태그가 맞지 않으면 반드시 실패하므로 앞 단계가 다른 형식의 데이터를 잘못 풀어내는 일이 없다. CBC 는 예전에 저장된 데이터를 읽기 위한
+ * 것으로, KeyRotationBatch 가 전부 GCM 으로 다시 암호화하면 더는 쓰이지 않는다.
  */
 @Slf4j
 @Service
@@ -24,20 +25,33 @@ public class EncryptionService {
 
   private final TextEncryptor textEncryptor;
 
-  /** 이전 키 복호화기. previous-key 미설정 시 null. */
-  private final TextEncryptor previousTextEncryptor;
+  /** 현재 키 GCM 으로 풀리지 않을 때 차례로 시도하는 복호화기. */
+  private final List<TextEncryptor> fallbackDecryptors = new ArrayList<>();
+
+  private final boolean hasPreviousKey;
 
   /** 현재 키 버전. 키 교체 시 운영자가 ENCRYPTION_KEY_VERSION 을 1 증가시킨다. */
   private final int currentKeyVersion;
 
   public EncryptionService(
       TextEncryptor textEncryptor,
-      @Qualifier("previousTextEncryptor")
-          ObjectProvider<TextEncryptor> previousTextEncryptorProvider,
+      @Value("${encryption.key:}") String key,
+      @Value("${encryption.salt:}") String salt,
+      @Value("${encryption.previous-key:}") String previousKey,
       @Value("${encryption.key-version:1}") int currentKeyVersion) {
     this.textEncryptor = textEncryptor;
-    this.previousTextEncryptor = previousTextEncryptorProvider.getIfAvailable();
     this.currentKeyVersion = currentKeyVersion;
+    boolean configured = key != null && !key.isBlank() && salt != null && !salt.isBlank();
+    this.hasPreviousKey = configured && previousKey != null && !previousKey.isBlank();
+    if (hasPreviousKey) {
+      fallbackDecryptors.add(Encryptors.delux(previousKey, salt));
+    }
+    if (configured) {
+      fallbackDecryptors.add(Encryptors.text(key, salt));
+    }
+    if (hasPreviousKey) {
+      fallbackDecryptors.add(Encryptors.text(previousKey, salt));
+    }
   }
 
   /** 현재 암호화 키 버전. 신규/재암호화 데이터에 기록한다. */
@@ -47,7 +61,7 @@ public class EncryptionService {
 
   /** 이전 키가 설정되어 있는지 여부(로테이션 진행 중 여부 판단용). */
   public boolean hasPreviousKey() {
-    return previousTextEncryptor != null;
+    return hasPreviousKey;
   }
 
   /**
@@ -69,7 +83,7 @@ public class EncryptionService {
   }
 
   /**
-   * 암호화된 문자열을 복호화하여 평문 반환. 현재 키 → (실패 시) 이전 키 순으로 시도한다.
+   * 암호화된 문자열을 복호화하여 평문 반환.
    *
    * @param encryptedText 암호화된 문자열
    * @return 평문
@@ -81,15 +95,11 @@ public class EncryptionService {
     try {
       return textEncryptor.decrypt(encryptedText);
     } catch (Exception currentKeyFailure) {
-      // 구키로 암호화된 데이터일 수 있으므로 이전 키로 재시도. 평문/키/암호문은 로깅하지 않는다.
-      if (previousTextEncryptor != null) {
+      for (TextEncryptor fallback : fallbackDecryptors) {
         try {
-          return previousTextEncryptor.decrypt(encryptedText);
-        } catch (Exception previousKeyFailure) {
-          log.error(
-              "Decryption failed with both current and previous key: {}",
-              previousKeyFailure.getClass().getSimpleName());
-          throw new CustomException(ErrorCode.INTERNAL_SERVER_ERROR);
+          return fallback.decrypt(encryptedText);
+        } catch (Exception ignored) {
+          continue;
         }
       }
       log.error("Decryption failed: {}", currentKeyFailure.getClass().getSimpleName());
