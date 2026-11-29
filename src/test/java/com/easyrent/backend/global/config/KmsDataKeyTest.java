@@ -42,4 +42,32 @@ class KmsDataKeyTest {
     assertThatThrownBy(() -> KmsDataKey.resolve(() -> "w", w -> {}, () -> "w", w -> ""))
         .isInstanceOf(IllegalStateException.class);
   }
+
+  @Test
+  @DisplayName("일시적인 실패는 다시 시도해 넘기고, 계속 실패하면 마지막 예외를 던진다")
+  void retriesTransientFailure() {
+    AtomicInteger calls = new AtomicInteger();
+    String key =
+        KmsDataKey.withRetry(
+            () -> {
+              if (calls.incrementAndGet() < 3) {
+                throw new IllegalStateException("unknown host");
+              }
+              return "key";
+            },
+            5,
+            1L);
+    assertThat(key).isEqualTo("key");
+    assertThat(calls.get()).isEqualTo(3);
+
+    assertThatThrownBy(
+            () ->
+                KmsDataKey.withRetry(
+                    () -> {
+                      throw new IllegalStateException("down");
+                    },
+                    2,
+                    1L))
+        .hasMessage("down");
+  }
 }

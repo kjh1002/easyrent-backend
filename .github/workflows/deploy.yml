@@ -221,7 +221,7 @@ jobs:
             # 노드별 .env 에 LOG_NODE_NAME 을 덧붙인다(be1/be2 구분 → 업로드 객체 키 충돌 방지).
             ssh $NODE "cd ~/easyrent-spring && mv -f spring.env .env && echo 'LOG_NODE_NAME=$NODE' >> .env && chmod 600 .env && docker compose up -d --build spring && docker compose ps"
 
-            # 3) 기동 확인 — 최대 60초 대기. 실패하면 여기서 죽어서 be2 배포를 막는다.
+            # 3) 기동 확인 — 최대 120초 대기(KMS 재시도 시간 포함). 실패하면 여기서 죽어서 be2 배포를 막는다.
             #
             # 1차 게이트는 HTTP 가 아니라 기동 완료 로그다. SecurityConfig 가 /actuator/** 를
             # "출발지 IP 가 10.0.0.0/8" 일 때만 허용하는데, 노드에서 자기 공개포트로 curl 하면
@@ -232,7 +232,7 @@ jobs:
             ssh $NODE "
               cd ~/easyrent-spring
               ok=0
-              for i in \$(seq 1 30); do
+              for i in \$(seq 1 60); do
                 logs=\$(docker compose logs --no-color spring 2>/dev/null || true)
                 if echo \"\$logs\" | grep -q 'Started BackendApplication'; then
                   echo \"OK: $NODE 기동 완료 (\$((i * 2))s)\"
@@ -267,7 +267,7 @@ jobs:
               }
 
               if [ \"\$ok\" != 1 ]; then
-                echo 'FAIL: $NODE 이 60초 안에 기동되지 않음 — 최근 로그:'
+                echo 'FAIL: $NODE 이 120초 안에 기동되지 않음 — 최근 로그:'
                 docker compose logs --tail=80 spring
                 rollback
                 exit 1

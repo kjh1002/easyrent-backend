@@ -29,6 +29,9 @@ public class KmsDataKey {
 
   static final String SETTING_KEY = "encryption_wrapped_dek";
 
+  private static final int ATTEMPTS = 5;
+  private static final long RETRY_DELAY_MILLIS = 12_000L;
+
   private final JdbcTemplate jdbcTemplate;
   private final BasicAuthenticationDetailsProvider authProvider;
   private final String keyId;
@@ -49,11 +52,39 @@ public class KmsDataKey {
     return keyId != null && !keyId.isBlank();
   }
 
-  /** KMS 로 푼 데이터 키(base64). KMS 미사용이면 null. KMS 를 쓰는데 실패하면 예외로 기동을 막는다. */
+  /**
+   * KMS 로 푼 데이터 키(base64). KMS 미사용이면 null. 실패하면 간격을 두고 다시 시도하고(VCN DNS 가 Vault 주소를 일시적으로 못 찾는 일이
+   * 있다), 끝내 실패하면 예외로 기동을 막는다. 간격은 JVM 의 DNS 실패 캐시(10초)보다 길게 둔다.
+   */
   public String resolve() {
     if (!isEnabled()) {
       return null;
     }
+    return withRetry(this::resolveOnce, ATTEMPTS, RETRY_DELAY_MILLIS);
+  }
+
+  static <T> T withRetry(Supplier<T> action, int attempts, long delayMillis) {
+    RuntimeException last = null;
+    for (int attempt = 1; attempt <= attempts; attempt++) {
+      try {
+        return action.get();
+      } catch (RuntimeException e) {
+        last = e;
+        log.warn("OCI KMS 데이터 키 풀기 실패 {}/{}: {}", attempt, attempts, e.getMessage());
+        if (attempt < attempts) {
+          try {
+            Thread.sleep(delayMillis);
+          } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            break;
+          }
+        }
+      }
+    }
+    throw last;
+  }
+
+  private String resolveOnce() {
     try (KmsCryptoClient client =
         KmsCryptoClient.builder().endpoint(cryptoEndpoint).build(authProvider)) {
       String key =
