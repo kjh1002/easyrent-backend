@@ -32,7 +32,7 @@ public enum ErrorCode {
   INVALID_VERIFY_TOKEN(HttpStatus.BAD_REQUEST, "INVALID_VERIFY_TOKEN", "전화번호 인증이 필요합니다."),
   SMS_SEND_FAILED(HttpStatus.BAD_GATEWAY, "SMS_SEND_FAILED", "인증번호 발송에 실패했습니다. 잠시 후 다시 시도해주세요."),
   USER_NOT_FOUND(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "가입되지 않은 사용자입니다."),
-  USER_DELETED(HttpStatus.FORBIDDEN, "USER_DELETED", "탈퇴한 계정입니다. 복구를 원하시면 고객센터로 문의하세요."),
+  USER_DELETED(HttpStatus.FORBIDDEN, "USER_DELETED", "탈퇴한 계정입니다."),
   USER_SUSPENDED(HttpStatus.FORBIDDEN, "USER_SUSPENDED", "정지된 계정입니다. 자세한 내용은 고객센터로 문의하세요."),
   ADMIN_LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "ADMIN_LOGIN_FAILED", "아이디 또는 비밀번호가 올바르지 않습니다."),
   AUDIT_LOG_FAILED(
@@ -159,9 +159,10 @@ public enum ErrorCode {
   COUPON_CODE_ALREADY_EXISTS(
       HttpStatus.CONFLICT, "COUPON_CODE_ALREADY_EXISTS", "이미 존재하는 쿠폰 코드입니다."),
 
-  // 탈퇴/복구
+  // 탈퇴
   WITHDRAWAL_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "WITHDRAWAL_NOT_ALLOWED", "탈퇴할 수 없습니다."),
-  RESTORE_PERIOD_EXPIRED(HttpStatus.GONE, "RESTORE_PERIOD_EXPIRED", "복구 가능 기간(30일)이 지났습니다."),
+  WITHDRAWN_USER_NOT_RESTORABLE(
+      HttpStatus.CONFLICT, "WITHDRAWN_USER_NOT_RESTORABLE", "탈퇴한 회원은 다시 활성화할 수 없습니다."),
   REJOIN_BLOCKED(
       HttpStatus.FORBIDDEN, "REJOIN_BLOCKED", "탈퇴 이력이 있는 번호로는 재가입할 수 없습니다. 고객센터로 문의해 주세요."),
   ACTIVE_CONTRACT_EXISTS(

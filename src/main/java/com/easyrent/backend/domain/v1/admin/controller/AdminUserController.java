@@ -17,7 +17,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -56,13 +55,6 @@ public class AdminUserController {
   @Operation(summary = "사용자 상세", description = "사용자 상세 조회 (계약/결제 내역 포함)")
   public ResponseEntity<AdminUserDetailResponse> getUserDetail(@PathVariable Long id) {
     AdminUserDetailResponse response = adminUserService.getUserDetail(id);
-    return ResponseEntity.ok(response);
-  }
-
-  @PostMapping("/{id}/restore")
-  @Operation(summary = "사용자 복구", description = "탈퇴한 사용자 복구")
-  public ResponseEntity<Map<String, Object>> restoreUser(@PathVariable Long id) {
-    Map<String, Object> response = adminUserService.restoreUser(id);
     return ResponseEntity.ok(response);
   }
 

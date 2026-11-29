@@ -12,10 +12,10 @@ import com.easyrent.backend.domain.v1.payment.repository.PaymentRepository;
 import com.easyrent.backend.domain.v1.point.entity.Point;
 import com.easyrent.backend.domain.v1.point.repository.PointRepository;
 import com.easyrent.backend.domain.v1.user.entity.User;
-import com.easyrent.backend.domain.v1.user.entity.UserPhoneHmacListener;
 import com.easyrent.backend.domain.v1.user.entity.WithdrawalLog;
 import com.easyrent.backend.domain.v1.user.repository.UserRepository;
 import com.easyrent.backend.domain.v1.user.repository.WithdrawalLogRepository;
+import com.easyrent.backend.domain.v1.user.service.PhoneHmacService;
 import com.easyrent.backend.global.exception.CustomException;
 import com.easyrent.backend.global.exception.ErrorCode;
 import com.easyrent.backend.global.util.MaskingUtil;
@@ -26,7 +26,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -36,8 +35,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class AdminUserService {
-
-  private static final int RECOVERY_DAYS = 30;
 
   /** 활성 계약으로 집계되는 상태 집합 (DRAFT/REVIEW_PENDING/CANCELLED 제외). */
   private static final Set<ContractStatus> ACTIVE_STATUSES =
@@ -53,6 +50,7 @@ public class AdminUserService {
   private final PaymentRepository paymentRepository;
   private final PointRepository pointRepository;
   private final WithdrawalLogRepository withdrawalLogRepository;
+  private final PhoneHmacService phoneHmacService;
 
   public Page<AdminUserListResponse> getUsers(String search, String provider, int page, int size) {
     String searchParam = (search != null && !search.isBlank()) ? search : null;
@@ -222,68 +220,7 @@ public class AdminUserService {
                 .deleted(true)
                 .deletedAt(user.getDeletedAt())
                 .withdrawalReason(user.getWithdrawalReason())
-                .recoverableUntil(
-                    user.getDeletedAt() != null
-                        ? user.getDeletedAt().plusDays(RECOVERY_DAYS)
-                        : null)
                 .build());
-  }
-
-  @Transactional
-  public Map<String, Object> restoreUser(Long userId) {
-    User user =
-        userRepository
-            .findById(userId)
-            .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
-
-    if (!user.getDeleted()) {
-      throw new CustomException(ErrorCode.RESOURCE_NOT_FOUND);
-    }
-
-    WithdrawalLog withdrawalLog =
-        withdrawalLogRepository.findFirstByUser_IdOrderByCreatedAtDesc(userId).orElse(null);
-    if (withdrawalLog == null) {
-      throw new CustomException(ErrorCode.RESTORE_PERIOD_EXPIRED);
-    }
-
-    LocalDateTime deletedAt = user.getDeletedAt();
-    if (deletedAt == null || deletedAt.plusDays(RECOVERY_DAYS).isBefore(LocalDateTime.now())) {
-      throw new CustomException(ErrorCode.RESTORE_PERIOD_EXPIRED);
-    }
-
-    // 탈퇴 기간에 다른 회원이 이 번호를 쓰게 됐으면 복구 불가 (활성 번호는 한 계정만 — users.phone_hmac UNIQUE)
-    if (withdrawalLog.getPhone() != null
-        && userRepository
-            .findByPhoneAndDeletedFalse(withdrawalLog.getPhone())
-            .filter(other -> !other.getId().equals(user.getId()))
-            .isPresent()) {
-      throw new CustomException(ErrorCode.PHONE_ALREADY_EXISTS);
-    }
-
-    user.setDeleted(false);
-    user.setStatus(com.easyrent.backend.domain.v1.user.entity.UserStatus.ACTIVE);
-    user.setDeletedAt(null);
-    user.setWithdrawalReason(null);
-    user.setEmail(withdrawalLog.getEmail());
-    user.setPhone(withdrawalLog.getPhone());
-    user.setName(withdrawalLog.getName());
-    try {
-      userRepository.saveAndFlush(user);
-    } catch (DataIntegrityViolationException e) {
-      if (UserPhoneHmacListener.isDuplicatePhone(e)) {
-        throw new CustomException(ErrorCode.PHONE_ALREADY_EXISTS);
-      }
-      throw e;
-    }
-
-    adminLogService.log(
-        com.easyrent.backend.domain.v1.admin.entity.AdminLog.ActionType.USER_RESTORE,
-        "USER",
-        userId,
-        "탈퇴 사용자 복구",
-        Map.of("userId", userId));
-
-    return Map.of("message", "사용자가 복구되었습니다.", "userId", userId, "restoredAt", LocalDateTime.now());
   }
 
   @Transactional
@@ -302,14 +239,12 @@ public class AdminUserService {
 
     LocalDateTime now = LocalDateTime.now();
     String originalPhone = user.getPhone();
-    String originalEmail = user.getEmail();
-    String originalName = user.getName();
     Integer pointBalance = user.getPointBalance();
 
     user.setDeleted(true);
     user.setDeletedAt(now);
     user.setWithdrawalReason(request.getReason());
-    user.setEmail(MaskingUtil.maskEmail(originalEmail));
+    user.setEmail(MaskingUtil.maskEmail(user.getEmail()));
     user.setPhone(MaskingUtil.maskPhone(originalPhone));
     user.setName("탈퇴회원");
     user.setDeviceToken(null);
@@ -320,9 +255,7 @@ public class AdminUserService {
         WithdrawalLog.builder()
             .user(user)
             .reason(request.getReason())
-            .phone(originalPhone)
-            .email(originalEmail)
-            .name(originalName)
+            .phoneHmac(phoneHmacService.hmac(originalPhone))
             .pointBalance(pointBalance)
             .build());
 

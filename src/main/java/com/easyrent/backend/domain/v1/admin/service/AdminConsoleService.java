@@ -106,10 +106,8 @@ public class AdminConsoleService {
 
     switch (status == null ? "" : status) {
       case "active":
-        // 탈퇴(deleted=true) 상태면 status 변경만으로는 로그인 차단이 안 풀린다.
-        // 삭제 플래그 해제 + PII 원복(WithdrawalLog 기반)까지 기존 복구 흐름 재사용.
         if (Boolean.TRUE.equals(user.getDeleted())) {
-          adminUserService.restoreUser(user.getId());
+          throw new CustomException(ErrorCode.WITHDRAWN_USER_NOT_RESTORABLE);
         }
         user.setStatus(UserStatus.ACTIVE);
         userRepository.save(user);

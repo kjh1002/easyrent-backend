@@ -1,5 +1,6 @@
 package com.easyrent.backend.domain.v1.user.scheduler;
 
+import com.easyrent.backend.domain.v1.user.entity.User;
 import com.easyrent.backend.domain.v1.user.service.PrivacyPurgeService;
 import com.easyrent.backend.global.scheduling.ClusterJobLock;
 import java.time.LocalDateTime;
@@ -16,13 +17,14 @@ import org.springframework.stereotype.Component;
  *
  * <ol>
  *   <li>phone_hmac backfill — 원본 phone 이 아직 남아있는 과거 탈퇴 로그에 HMAC 을 채운다.
- *   <li>익명화 — 복구창(30일) 지난 {@code withdrawal_logs} 의 원본 PII(phone/email/name)를 null 로 파기한다.
+ *   <li>익명화 — 예전에 저장된 {@code withdrawal_logs} 의 원본 PII(phone/email/name)를 null 로 파기한다. 지금은 탈퇴할 때
+ *       원본을 저장하지 않는다.
  * </ol>
  *
  * <p>순서가 중요하다. 익명화가 먼저 돌면 phone 이 사라져 HMAC 을 만들 수 없으므로, 반드시 backfill 을 먼저 끝낸 뒤 익명화한다.
  *
- * <p>복구는 30일 내만 가능하므로 그 이후 원본 PII 는 불필요하다. {@code phone_hmac} 과 {@code user_id} 는 유지하여 다른 소셜 우회 재가입
- * 탐지와 같은 소셜 재가입 판정이 계속 동작하게 한다. FK/이력 보존을 위해 row 삭제 대신 필드만 파기한다.
+ * <p>탈퇴 회원 복구 기능은 없으므로 원본 PII 는 불필요하다. {@code phone_hmac} 과 {@code user_id} 는 유지하여 다른 소셜 우회 재가입 탐지와
+ * 같은 소셜 재가입 판정이 계속 동작하게 한다. FK/이력 보존을 위해 row 삭제 대신 필드만 파기한다.
  *
  * <p>파기 건수만 로깅하고 원본 PII 는 절대 로깅하지 않는다.
  *
@@ -36,9 +38,6 @@ import org.springframework.stereotype.Component;
 public class PrivacyPurgeScheduler {
 
   private final ClusterJobLock clusterJobLock;
-
-  /** WithdrawalService.RECOVERY_DAYS 와 동일하게 유지. */
-  private static final int RECOVERY_DAYS = 30;
 
   /** 재가입 방지 정보(탈퇴 로그 phone_hmac, 혜택 지급 이력) 보관기간. */
   private static final int RETENTION_YEARS = 1;
@@ -69,8 +68,8 @@ public class PrivacyPurgeScheduler {
       return;
     }
 
-    LocalDateTime cutoff = LocalDateTime.now().minusDays(RECOVERY_DAYS);
-    int logsAnonymized = privacyPurgeService.anonymizeExpired(cutoff);
+    LocalDateTime cutoff = LocalDateTime.now().minusDays(User.SEPARATION_DAYS);
+    int logsAnonymized = privacyPurgeService.anonymizeExpired(LocalDateTime.now());
     int retentionPurged =
         privacyPurgeService.purgeRetentionExpired(LocalDateTime.now().minusYears(RETENTION_YEARS));
 

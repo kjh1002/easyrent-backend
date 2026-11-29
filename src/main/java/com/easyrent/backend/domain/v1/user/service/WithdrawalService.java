@@ -1,6 +1,5 @@
 package com.easyrent.backend.domain.v1.user.service;
 
-import com.easyrent.backend.domain.v1.auth.service.SmsService;
 import com.easyrent.backend.domain.v1.contract.entity.Contract;
 import com.easyrent.backend.domain.v1.contract.entity.Contract.ContractStatus;
 import com.easyrent.backend.domain.v1.contract.repository.ContractRepository;
@@ -11,13 +10,10 @@ import com.easyrent.backend.domain.v1.payment.entity.Refund;
 import com.easyrent.backend.domain.v1.payment.entity.Refund.RefundStatus;
 import com.easyrent.backend.domain.v1.payment.repository.PaymentRepository;
 import com.easyrent.backend.domain.v1.payment.repository.RefundRepository;
-import com.easyrent.backend.domain.v1.user.dto.RestoreRequest;
-import com.easyrent.backend.domain.v1.user.dto.RestoreResponse;
 import com.easyrent.backend.domain.v1.user.dto.WithdrawalRequest;
 import com.easyrent.backend.domain.v1.user.dto.WithdrawalResponse;
 import com.easyrent.backend.domain.v1.user.dto.WithdrawalValidateResponse;
 import com.easyrent.backend.domain.v1.user.entity.User;
-import com.easyrent.backend.domain.v1.user.entity.UserPhoneHmacListener;
 import com.easyrent.backend.domain.v1.user.entity.WithdrawalLog;
 import com.easyrent.backend.domain.v1.user.repository.UserRepository;
 import com.easyrent.backend.domain.v1.user.repository.WithdrawalLogRepository;
@@ -30,16 +26,13 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 회원 탈퇴 검증, 탈퇴 처리, 30일 이내 복구 */
+/** 회원 탈퇴 검증, 탈퇴 처리 */
 @Service
 @RequiredArgsConstructor
 public class WithdrawalService {
-
-  private static final int RECOVERY_DAYS = 30;
 
   /** 탈퇴 차단 대상이 되는 활성 계약 상태 집합. */
   private static final Set<ContractStatus> ACTIVE_STATUSES =
@@ -55,7 +48,6 @@ public class WithdrawalService {
   private final RefundRepository refundRepository;
   private final WithdrawalLogRepository withdrawalLogRepository;
   private final UserCouponRepository userCouponRepository;
-  private final SmsService smsService;
   private final PhoneHmacService phoneHmacService;
 
   public WithdrawalValidateResponse validateWithdrawal(Long userId) {
@@ -124,16 +116,13 @@ public class WithdrawalService {
             .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
 
     LocalDateTime now = LocalDateTime.now();
-    LocalDateTime recoverableUntil = now.plusDays(RECOVERY_DAYS);
     String originalPhone = user.getPhone();
-    String originalEmail = user.getEmail();
-    String originalName = user.getName();
 
     user.setDeleted(true);
     user.setStatus(com.easyrent.backend.domain.v1.user.entity.UserStatus.WITHDRAWN);
     user.setDeletedAt(now);
     user.setWithdrawalReason(request.getReason());
-    // 개인정보 마스킹 후 저장 (복구 시 WithdrawalLog에서 원본 복원).
+    // 개인정보 마스킹 후 저장. 원본은 어디에도 남기지 않는다(재가입 탐지용 phone_hmac 만 WithdrawalLog 에 남긴다).
     // DB phone 유니크 제약은 폐지, 앱 단(status=ACTIVE)에서 enforce. 마스킹 충돌 무관.
     user.setEmail(MaskingUtil.maskEmail(user.getEmail()));
     user.setPhone(MaskingUtil.maskPhone(user.getPhone()));
@@ -159,79 +148,10 @@ public class WithdrawalService {
         WithdrawalLog.builder()
             .user(user)
             .reason(request.getReason())
-            .phone(originalPhone)
             .phoneHmac(phoneHmacService.hmac(originalPhone))
-            .email(originalEmail)
-            .name(originalName)
             .pointBalance(user.getPointBalance())
             .build());
 
-    return WithdrawalResponse.builder()
-        .message("회원 탈퇴가 완료되었습니다. 30일 이내 복구 가능합니다.")
-        .deletedAt(now)
-        .recoverableUntil(recoverableUntil)
-        .build();
-  }
-
-  @Transactional
-  public RestoreResponse restore(RestoreRequest request) {
-    smsService.validateVerifyToken(request.getVerifyToken());
-    String phone = smsService.getPhoneFromVerifyToken(request.getVerifyToken());
-
-    if (!phone.equals(request.getPhone())) {
-      throw new CustomException(ErrorCode.INVALID_VERIFY_TOKEN);
-    }
-
-    WithdrawalLog withdrawalLog =
-        withdrawalLogRepository
-            .findLatestByPhone(phone)
-            .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
-
-    User user = withdrawalLog.getUser();
-
-    LocalDateTime deletedAt = user.getDeletedAt();
-    if (deletedAt == null || deletedAt.plusDays(RECOVERY_DAYS).isBefore(LocalDateTime.now())) {
-      throw new CustomException(
-          ErrorCode.RESTORE_PERIOD_EXPIRED, java.util.Map.of("deletedAt", deletedAt));
-    }
-
-    // 탈퇴 기간에 다른 회원이 이 번호를 쓰게 됐으면 복구 불가 (활성 번호는 한 계정만 — users.phone_hmac UNIQUE)
-    Long restoringId = user.getId();
-    if (phone != null
-        && userRepository
-            .findByPhoneAndDeletedFalse(phone)
-            .filter(other -> !other.getId().equals(restoringId))
-            .isPresent()) {
-      throw new CustomException(ErrorCode.PHONE_ALREADY_EXISTS);
-    }
-
-    user.setDeleted(false);
-    user.setStatus(com.easyrent.backend.domain.v1.user.entity.UserStatus.ACTIVE);
-    user.setDeletedAt(null);
-    user.setWithdrawalReason(null);
-    user.setEmail(withdrawalLog.getEmail());
-    user.setPhone(phone);
-    user.setName(withdrawalLog.getName());
-    try {
-      user = userRepository.saveAndFlush(user);
-    } catch (DataIntegrityViolationException e) {
-      if (UserPhoneHmacListener.isDuplicatePhone(e)) {
-        throw new CustomException(ErrorCode.PHONE_ALREADY_EXISTS);
-      }
-      throw e;
-    }
-
-    LocalDateTime restoredAt = LocalDateTime.now();
-
-    return RestoreResponse.builder()
-        .message("계정이 복구되었습니다.")
-        .user(
-            RestoreResponse.RestoreUserDto.builder()
-                .id(user.getId())
-                .email(user.getEmail())
-                .name(user.getName())
-                .restoredAt(restoredAt)
-                .build())
-        .build();
+    return WithdrawalResponse.builder().message("회원 탈퇴가 완료되었습니다.").deletedAt(now).build();
   }
 }

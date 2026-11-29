@@ -192,16 +192,16 @@ public class User extends BaseTimeEntity {
     }
   }
 
-  /** 탈퇴 후 복구 가능 기간. WithdrawalService.RECOVERY_DAYS 와 동일하게 유지. */
-  public static final int RECOVERY_DAYS = 30;
+  /** 탈퇴 회원과 그 계약·결제를 관리자 일반 조회에 남겨 두는 기간. 지나면 분리 보관으로 넘어간다. */
+  public static final int SEPARATION_DAYS = 30;
 
   /**
-   * 탈퇴 후 복구 기간이 지나 법정 보존(전자상거래법·전자금융거래법 5년) 목적으로만 남아 있는 회원인지. 이 회원의 계약·결제는 분리 보관 대상이라 관리자 일반 조회에서
-   * 빠지고, 보존 기간이 끝나면 PrivacyPurgeService 가 파기한다.
+   * 탈퇴 후 SEPARATION_DAYS 가 지나 법정 보존(전자상거래법·전자금융거래법 5년) 목적으로만 남아 있는 회원인지. 이 회원의 계약·결제는 분리 보관 대상이라
+   * 관리자 일반 조회에서 빠지고, 보존 기간이 끝나면 PrivacyPurgeService 가 파기한다.
    */
   public boolean isRetentionOnly() {
     return Boolean.TRUE.equals(deleted)
         && deletedAt != null
-        && deletedAt.isBefore(LocalDateTime.now().minusDays(RECOVERY_DAYS));
+        && deletedAt.isBefore(LocalDateTime.now().minusDays(SEPARATION_DAYS));
   }
 }

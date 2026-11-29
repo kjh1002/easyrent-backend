@@ -9,8 +9,6 @@ import com.easyrent.backend.domain.v1.user.dto.NotificationSettingsResponse;
 import com.easyrent.backend.domain.v1.user.dto.NotificationSettingsUpdateResponse;
 import com.easyrent.backend.domain.v1.user.dto.ReferralCodeCheckResponse;
 import com.easyrent.backend.domain.v1.user.dto.ReferralResponse;
-import com.easyrent.backend.domain.v1.user.dto.RestoreRequest;
-import com.easyrent.backend.domain.v1.user.dto.RestoreResponse;
 import com.easyrent.backend.domain.v1.user.dto.UserMeResponse;
 import com.easyrent.backend.domain.v1.user.dto.UserUpdateRequest;
 import com.easyrent.backend.domain.v1.user.dto.WithdrawalRequest;
@@ -55,11 +53,6 @@ public interface UserControllerApi {
   @ApiResponse(responseCode = "200", description = "성공")
   @ApiResponse(responseCode = "400", description = "탈퇴 불가")
   ResponseEntity<WithdrawalResponse> withdraw(@Valid WithdrawalRequest request);
-
-  @Operation(summary = "계정 복구", description = "탈퇴 계정 복구 (30일 이내)")
-  @ApiResponse(responseCode = "200", description = "성공")
-  @ApiResponse(responseCode = "410", description = "복구 기간 만료")
-  ResponseEntity<RestoreResponse> restore(@Valid RestoreRequest request);
 
   @Operation(summary = "추천인 코드 조회", description = "내 추천 코드 및 추천 링크 조회")
   @ApiResponse(responseCode = "200", description = "성공")

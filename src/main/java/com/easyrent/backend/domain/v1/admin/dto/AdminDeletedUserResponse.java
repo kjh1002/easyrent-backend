@@ -29,10 +29,6 @@ public class AdminDeletedUserResponse {
   @JsonProperty("withdrawalReason")
   private String withdrawalReason;
 
-  @JsonProperty("recoverableUntil")
-  @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss'+09:00'")
-  private LocalDateTime recoverableUntil;
-
   @Builder
   public AdminDeletedUserResponse(
       Long id,
@@ -42,8 +38,7 @@ public class AdminDeletedUserResponse {
       String provider,
       Boolean deleted,
       LocalDateTime deletedAt,
-      String withdrawalReason,
-      LocalDateTime recoverableUntil) {
+      String withdrawalReason) {
     this.id = id;
     this.email = email;
     this.name = name;
@@ -52,6 +47,5 @@ public class AdminDeletedUserResponse {
     this.deleted = deleted;
     this.deletedAt = deletedAt;
     this.withdrawalReason = withdrawalReason;
-    this.recoverableUntil = recoverableUntil;
   }
 }

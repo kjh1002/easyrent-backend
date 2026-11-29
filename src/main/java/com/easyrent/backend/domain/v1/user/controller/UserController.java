@@ -9,8 +9,6 @@ import com.easyrent.backend.domain.v1.user.dto.NotificationSettingsResponse;
 import com.easyrent.backend.domain.v1.user.dto.NotificationSettingsUpdateResponse;
 import com.easyrent.backend.domain.v1.user.dto.ReferralCodeCheckResponse;
 import com.easyrent.backend.domain.v1.user.dto.ReferralResponse;
-import com.easyrent.backend.domain.v1.user.dto.RestoreRequest;
-import com.easyrent.backend.domain.v1.user.dto.RestoreResponse;
 import com.easyrent.backend.domain.v1.user.dto.UserMeResponse;
 import com.easyrent.backend.domain.v1.user.dto.UserUpdateRequest;
 import com.easyrent.backend.domain.v1.user.dto.WithdrawalRequest;
@@ -34,7 +32,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 사용자 API - 프로필, 알림 설정, 탈퇴/복구, 추천인 */
+/** 사용자 API - 프로필, 알림 설정, 탈퇴, 추천인 */
 @RestController
 @RequestMapping("/api/v1/users")
 @RequiredArgsConstructor
@@ -99,13 +97,6 @@ public class UserController implements UserControllerApi {
   public ResponseEntity<WithdrawalResponse> withdraw(
       @RequestBody @Valid WithdrawalRequest request) {
     WithdrawalResponse response = withdrawalService.withdraw(getCurrentUserId(), request);
-    return ResponseEntity.ok(response);
-  }
-
-  @Override
-  @PostMapping("/restore")
-  public ResponseEntity<RestoreResponse> restore(@RequestBody @Valid RestoreRequest request) {
-    RestoreResponse response = withdrawalService.restore(request);
     return ResponseEntity.ok(response);
   }
 

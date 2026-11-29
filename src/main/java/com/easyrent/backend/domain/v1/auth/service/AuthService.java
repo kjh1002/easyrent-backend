@@ -126,7 +126,7 @@ public class AuthService {
 
     // Tier 1b: Cross-social 탈퇴 이력 — 다른 user_id 의 WithdrawalLog 에 같은 폰 → 차단.
     //   (네이버로 가입·탈퇴 후 카카오로 우회 재가입 시도) 탐지는 HMAC 우선 — 원본 phone 은
-    //   복구창(30일) 후 PrivacyPurgeScheduler 가 파기하지만 phone_hmac 은 남아 계속 동작한다.
+    //   탈퇴할 때 저장하지 않지만 phone_hmac 은 남아 계속 동작한다.
     //   아직 backfill 되지 않은 과거 행을 위해 기존 평문 phone 조건도 OR 로 유지한다.
     if (withdrawalLogRepository.existsByPhoneHmacInAndUser_IdNot(
             phoneHmacService.lookupHmacs(phone), userId)
