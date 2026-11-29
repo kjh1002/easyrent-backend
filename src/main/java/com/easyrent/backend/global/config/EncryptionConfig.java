@@ -1,6 +1,7 @@
 package com.easyrent.backend.global.config;
 
 import java.util.Arrays;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,7 +18,7 @@ import org.springframework.security.crypto.encrypt.TextEncryptor;
  * <p>이전 키와 예전 CBC 형식 데이터의 복호화는 EncryptionService 가 맡는다. salt 는 모든 키가 공유하므로 절대 변경하면 안 된다.
  */
 @Configuration
-public class EncryptionConfig {
+public class EncryptionConfig implements SmartInitializingSingleton {
 
   private final Environment environment;
 
@@ -27,13 +28,33 @@ public class EncryptionConfig {
   @Value("${encryption.salt:}")
   private String encryptionSalt;
 
-  public EncryptionConfig(Environment environment) {
+  private final KmsDataKey kmsDataKey;
+  private TextEncryptor kmsEncryptor;
+
+  public EncryptionConfig(Environment environment, KmsDataKey kmsDataKey) {
     this.environment = environment;
+    this.kmsDataKey = kmsDataKey;
   }
 
   @Bean
   @Primary
   public TextEncryptor textEncryptor() {
+    if (kmsDataKey.isEnabled()) {
+      if (encryptionSalt == null || encryptionSalt.isBlank()) {
+        throw new IllegalStateException("encryption.salt 가 설정되지 않았습니다.");
+      }
+      return new TextEncryptor() {
+        @Override
+        public String encrypt(String text) {
+          return kmsEncryptor().encrypt(text);
+        }
+
+        @Override
+        public String decrypt(String encryptedText) {
+          return kmsEncryptor().decrypt(encryptedText);
+        }
+      };
+    }
     if (encryptionKey == null
         || encryptionKey.isBlank()
         || encryptionSalt == null
@@ -47,6 +68,21 @@ public class EncryptionConfig {
       return Encryptors.noOpText();
     }
     return Encryptors.delux(encryptionKey, encryptionSalt);
+  }
+
+  private synchronized TextEncryptor kmsEncryptor() {
+    if (kmsEncryptor == null) {
+      kmsEncryptor = Encryptors.delux(kmsDataKey.resolve(), encryptionSalt);
+    }
+    return kmsEncryptor;
+  }
+
+  /** 마이그레이션까지 끝난 뒤 KMS 데이터 키를 미리 풀어, 실패하면 요청을 받기 전에 기동을 멈춘다. */
+  @Override
+  public void afterSingletonsInstantiated() {
+    if (kmsDataKey.isEnabled()) {
+      kmsEncryptor();
+    }
   }
 
   private boolean isProdProfile() {

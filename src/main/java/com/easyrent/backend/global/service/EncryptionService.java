@@ -15,7 +15,8 @@ import org.springframework.stereotype.Service;
  *
  * <p>계좌번호 등 DB 저장 시 암호화, 조회 시 복호화.
  *
- * <p><b>복호화 순서</b>: 암호화는 항상 현재 키의 AES-256-GCM 으로 한다. 복호화는 현재 키 GCM → 이전 키 GCM → 현재 키 CBC → 이전 키 CBC
+ * <p><b>복호화 순서</b>: 암호화는 항상 현재 키의 AES-256-GCM 으로 한다. 현재 키는 OCI KMS 를 쓰면 KMS 로 푼 데이터 키, 아니면 {@code
+ * encryption.key} 다. 복호화는 현재 키 GCM → encryption.key GCM → 이전 키 GCM → encryption.key CBC → 이전 키 CBC
  * 순으로 시도한다. GCM 은 인증 태그가 맞지 않으면 반드시 실패하므로 앞 단계가 다른 형식의 데이터를 잘못 풀어내는 일이 없다. CBC 는 예전에 저장된 데이터를 읽기 위한
  * 것으로, KeyRotationBatch 가 전부 GCM 으로 다시 암호화하면 더는 쓰이지 않는다.
  */
@@ -43,6 +44,9 @@ public class EncryptionService {
     this.currentKeyVersion = currentKeyVersion;
     boolean configured = key != null && !key.isBlank() && salt != null && !salt.isBlank();
     this.hasPreviousKey = configured && previousKey != null && !previousKey.isBlank();
+    if (configured) {
+      fallbackDecryptors.add(Encryptors.delux(key, salt));
+    }
     if (hasPreviousKey) {
       fallbackDecryptors.add(Encryptors.delux(previousKey, salt));
     }

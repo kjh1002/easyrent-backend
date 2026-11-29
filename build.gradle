@@ -74,6 +74,7 @@ dependencies {
 
     // OCI Object Storage (Presigned URL 방식)
     implementation 'com.oracle.oci.sdk:oci-java-sdk-objectstorage:3.79.0'
+    implementation 'com.oracle.oci.sdk:oci-java-sdk-keymanagement:3.79.0'
     implementation 'com.oracle.oci.sdk:oci-java-sdk-common-httpclient-jersey3:3.79.0'
 
     // Solapi SMS

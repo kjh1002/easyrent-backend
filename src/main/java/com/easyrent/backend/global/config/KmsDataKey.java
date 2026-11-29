@@ -1,0 +1,130 @@
+package com.easyrent.backend.global.config;
+
+import com.oracle.bmc.auth.BasicAuthenticationDetailsProvider;
+import com.oracle.bmc.keymanagement.KmsCryptoClient;
+import com.oracle.bmc.keymanagement.model.DecryptDataDetails;
+import com.oracle.bmc.keymanagement.model.GenerateKeyDetails;
+import com.oracle.bmc.keymanagement.model.KeyShape;
+import com.oracle.bmc.keymanagement.requests.DecryptRequest;
+import com.oracle.bmc.keymanagement.requests.GenerateDataEncryptionKeyRequest;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+/**
+ * OCI KMS 봉투 암호화의 데이터 키 공급자.
+ *
+ * <p>마스터 키는 OCI Vault(HSM) 밖으로 나오지 않는다. 데이터 키는 마스터 키로 감싼 형태로만 {@code app_settings} 에 저장하고, 기동할 때 한
+ * 번 KMS 로 풀어 메모리에만 둔다. 감싼 키가 아직 없으면 KMS 에서 새로 만들어 저장한다. {@code encryption.kms.key-id} 가 비어 있으면 쓰지
+ * 않는다.
+ */
+@Slf4j
+@Component
+public class KmsDataKey {
+
+  static final String SETTING_KEY = "encryption_wrapped_dek";
+
+  private final JdbcTemplate jdbcTemplate;
+  private final BasicAuthenticationDetailsProvider authProvider;
+  private final String keyId;
+  private final String cryptoEndpoint;
+
+  public KmsDataKey(
+      JdbcTemplate jdbcTemplate,
+      BasicAuthenticationDetailsProvider authProvider,
+      @Value("${encryption.kms.key-id:}") String keyId,
+      @Value("${encryption.kms.crypto-endpoint:}") String cryptoEndpoint) {
+    this.jdbcTemplate = jdbcTemplate;
+    this.authProvider = authProvider;
+    this.keyId = keyId;
+    this.cryptoEndpoint = cryptoEndpoint;
+  }
+
+  public boolean isEnabled() {
+    return keyId != null && !keyId.isBlank();
+  }
+
+  /** KMS 로 푼 데이터 키(base64). KMS 미사용이면 null. KMS 를 쓰는데 실패하면 예외로 기동을 막는다. */
+  public String resolve() {
+    if (!isEnabled()) {
+      return null;
+    }
+    try (KmsCryptoClient client =
+        KmsCryptoClient.builder().endpoint(cryptoEndpoint).build(authProvider)) {
+      String key =
+          resolve(
+              this::loadWrapped,
+              this::saveWrappedIfAbsent,
+              () -> generateWrapped(client),
+              wrapped -> unwrap(client, wrapped));
+      log.info("암호화 데이터 키를 OCI KMS 로 풀었습니다.");
+      return key;
+    }
+  }
+
+  static String resolve(
+      Supplier<String> load,
+      Consumer<String> saveIfAbsent,
+      Supplier<String> generate,
+      Function<String, String> unwrap) {
+    String wrapped = load.get();
+    if (wrapped == null) {
+      saveIfAbsent.accept(generate.get());
+      wrapped = load.get();
+    }
+    String key = unwrap.apply(wrapped);
+    if (key == null || key.isBlank()) {
+      throw new IllegalStateException("OCI KMS 가 빈 데이터 키를 돌려주었습니다.");
+    }
+    return key;
+  }
+
+  private String loadWrapped() {
+    List<String> rows =
+        jdbcTemplate.queryForList(
+            "SELECT setting_value FROM app_settings WHERE setting_key = ?",
+            String.class,
+            SETTING_KEY);
+    return rows.isEmpty() ? null : rows.get(0);
+  }
+
+  private void saveWrappedIfAbsent(String wrapped) {
+    jdbcTemplate.update(
+        "INSERT INTO app_settings (setting_key, setting_value) VALUES (?, ?) "
+            + "ON DUPLICATE KEY UPDATE setting_value = setting_value",
+        SETTING_KEY,
+        wrapped);
+  }
+
+  private String generateWrapped(KmsCryptoClient client) {
+    return client
+        .generateDataEncryptionKey(
+            GenerateDataEncryptionKeyRequest.builder()
+                .generateKeyDetails(
+                    GenerateKeyDetails.builder()
+                        .keyId(keyId)
+                        .includePlaintextKey(false)
+                        .keyShape(
+                            KeyShape.builder().algorithm(KeyShape.Algorithm.Aes).length(32).build())
+                        .build())
+                .build())
+        .getGeneratedKey()
+        .getCiphertext();
+  }
+
+  private String unwrap(KmsCryptoClient client, String wrapped) {
+    return client
+        .decrypt(
+            DecryptRequest.builder()
+                .decryptDataDetails(
+                    DecryptDataDetails.builder().keyId(keyId).ciphertext(wrapped).build())
+                .build())
+        .getDecryptedData()
+        .getPlaintext();
+  }
+}

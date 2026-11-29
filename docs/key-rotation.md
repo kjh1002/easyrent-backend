@@ -14,6 +14,11 @@
 ## 1. 설계 요약
 
 - **코드는 키를 생성하지 않는다.** 키는 운영자가 만들어 시크릿(환경변수)으로 주입한다.
+- **키 보관(OCI KMS 봉투 암호화)**: `ENCRYPTION_KMS_KEY_ID`·`ENCRYPTION_KMS_CRYPTO_ENDPOINT`(GitHub 변수)가 설정돼 있으면
+  데이터 키를 OCI Vault `easyrent-vault` 의 마스터 키 `easyrent-account-master`(HSM)로 감싸 `app_settings.encryption_wrapped_dek`
+  에 저장하고, 기동할 때 KMS 로 풀어 메모리에만 둔다. 서버 권한은 정책 `easyrent-kms`(동적 그룹 `easyrent-be`, 이 키만 사용).
+  이때 `ENCRYPTION_KEY` 는 예전 데이터 복호화에만 쓰인다. 마스터 키 교체는 OCI 콘솔에서 키를 회전한 뒤 감싼 키 행을 지우고
+  `ENCRYPTION_KEY_VERSION` 을 올리는 절차가 필요하다(지우기 전에 재암호화가 끝났는지 확인).
 - **암호화 방식**: AES-256-GCM(`Encryptors.delux`). 예전에 AES-256-CBC 로 저장된 값도 읽을 수 있고,
   `ENCRYPTION_KEY_VERSION` 을 1 올려 배포하면 배치가 키는 그대로 둔 채 전부 GCM 으로 다시 암호화한다.
 - **이중키 복호화**: 암호화는 항상 현재 키(`ENCRYPTION_KEY`)로 한다. 복호화는 현재 키 GCM → 이전 키 GCM →
