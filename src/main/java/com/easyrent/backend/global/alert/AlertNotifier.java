@@ -98,6 +98,12 @@ public class AlertNotifier {
   @Value("${alert.discord.webhook.contract:}")
   private String contractWebhook;
 
+  @Value("${alert.telegram.bot-token:}")
+  private String telegramBotToken;
+
+  @Value("${alert.telegram.chat-id:}")
+  private String telegramChatId;
+
   @Value("${alert.enabled:true}")
   private boolean enabled;
 
@@ -142,7 +148,11 @@ public class AlertNotifier {
     if (!isEnabled()) {
       log.info("[Alert] Discord 알림 비활성 — webhook 미설정 또는 alert.enabled=false");
     } else {
-      log.info("[Alert] Discord 알림 활성 node={} throttleSeconds={}", resolvedNode, throttleSeconds);
+      log.info(
+          "[Alert] Discord 알림 활성 node={} throttleSeconds={} telegram={}",
+          resolvedNode,
+          throttleSeconds,
+          telegramEnabled());
     }
   }
 
@@ -348,7 +358,23 @@ public class AlertNotifier {
       String body,
       Map<String, String> context) {
     String payload = buildPayload(level, title, body, context);
-    String url = webhookFor(channel);
+    submit(webhookFor(channel), payload);
+    if (telegramTarget(channel)) {
+      submit(
+          "https://api.telegram.org/bot" + telegramBotToken.trim() + "/sendMessage",
+          buildTelegramPayload(level, title, body, context));
+    }
+  }
+
+  boolean telegramTarget(AlertChannel channel) {
+    return telegramEnabled() && channel != AlertChannel.SYSTEM;
+  }
+
+  private boolean telegramEnabled() {
+    return !isBlank(telegramBotToken) && !isBlank(telegramChatId);
+  }
+
+  private void submit(String url, String payload) {
     executor.execute(
         () -> {
           DISPATCHING.set(Boolean.TRUE);
@@ -356,7 +382,7 @@ public class AlertNotifier {
             post(url, payload);
           } catch (Exception e) {
             // 여기서 죽으면 스레드풀 스레드가 사라지므로 무조건 삼킨다.
-            log.warn("[Alert] Discord 발송 중 예외: {}", e.getMessage());
+            log.warn("[Alert] 발송 중 예외: {}", e.getClass().getSimpleName());
           } finally {
             DISPATCHING.remove();
           }
@@ -365,6 +391,7 @@ public class AlertNotifier {
 
   /** 5초 타임아웃, 실패 시 1회 재시도. 429 면 Retry-After(최대 5초)만큼 기다렸다 재시도한다. */
   private void post(String url, String payload) {
+    String target = url.contains("api.telegram.org") ? "Telegram" : "Discord";
     for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       try {
         HttpRequest request =
@@ -379,7 +406,8 @@ public class AlertNotifier {
           return;
         }
         log.warn(
-            "[Alert] Discord 응답 오류 status={} attempt={}/{}",
+            "[Alert] {} 응답 오류 status={} attempt={}/{}",
+            target,
             response.statusCode(),
             attempt,
             MAX_ATTEMPTS);
@@ -390,7 +418,12 @@ public class AlertNotifier {
         Thread.currentThread().interrupt();
         return;
       } catch (Exception e) {
-        log.warn("[Alert] Discord 전송 실패 attempt={}/{}: {}", attempt, MAX_ATTEMPTS, e.getMessage());
+        log.warn(
+            "[Alert] {} 전송 실패 attempt={}/{}: {}",
+            target,
+            attempt,
+            MAX_ATTEMPTS,
+            e.getClass().getSimpleName());
       }
     }
   }
@@ -439,6 +472,24 @@ public class AlertNotifier {
       // Jackson 직렬화가 실패할 일은 사실상 없지만, 실패해도 알림 하나는 나가게 최소 페이로드로 대체.
       return "{\"content\":\"" + level.emoji() + " alert serialize failed\"}";
     }
+  }
+
+  String buildTelegramPayload(
+      AlertLevel level, String title, String body, Map<String, String> context) {
+    StringBuilder text =
+        new StringBuilder(level.emoji()).append(' ').append(AlertSanitizer.text(title, 150));
+    if (!isBlank(body)) {
+      text.append("\n\n").append(AlertSanitizer.text(body, BODY_MAX));
+    }
+    text.append("\n\n노드: ").append(node());
+    if (context != null) {
+      context.forEach((key, value) -> text.append('\n').append(key).append(": ").append(value));
+    }
+    ObjectNode root = objectMapper.createObjectNode();
+    root.put("chat_id", telegramChatId.trim());
+    root.put("text", truncate(text.toString(), 4_000));
+    root.put("disable_web_page_preview", true);
+    return root.toString();
   }
 
   private static void addField(ArrayNode fields, String name, String value) {

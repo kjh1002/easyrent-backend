@@ -42,4 +42,38 @@ class AlertNotifierDiscordTest {
                 ReflectionTestUtils.invokeMethod(notifier, "webhookFor", AlertChannel.CONTRACT))
         .isEqualTo("https://discord.test/system");
   }
+
+  @Test
+  @DisplayName("텔레그램은 설정돼 있을 때 결제·계약서 알림만 받고, 본문은 서식 없는 글로 보낸다")
+  void telegramPayloadAndRouting() throws Exception {
+    AlertNotifier notifier = new AlertNotifier(new AlertThrottle());
+    ReflectionTestUtils.setField(notifier, "nodeName", "be1");
+
+    assertThat(notifier.telegramTarget(AlertChannel.PAYMENT)).isFalse();
+
+    ReflectionTestUtils.setField(notifier, "telegramBotToken", "test-token");
+    ReflectionTestUtils.setField(notifier, "telegramChatId", " -1001234 ");
+
+    assertThat(notifier.telegramTarget(AlertChannel.PAYMENT)).isTrue();
+    assertThat(notifier.telegramTarget(AlertChannel.CONTRACT)).isTrue();
+    assertThat(notifier.telegramTarget(AlertChannel.SYSTEM)).isFalse();
+
+    JsonNode root =
+        new ObjectMapper()
+            .readTree(
+                notifier.buildTelegramPayload(
+                    AlertLevel.CRITICAL, "결제 승인 실패", "<b>상세</b>", Map.of("paymentId", "17")));
+    assertThat(root.get("chat_id").asText()).isEqualTo("-1001234");
+    assertThat(root.has("parse_mode")).isFalse();
+    assertThat(root.get("text").asText())
+        .startsWith("🔴 결제 승인 실패")
+        .contains("<b>상세</b>")
+        .contains("노드: be1")
+        .contains("paymentId: 17");
+    assertThat(
+            notifier
+                .buildTelegramPayload(AlertLevel.CRITICAL, "t", "가".repeat(1_200), Map.of())
+                .length())
+        .isLessThan(4_500);
+  }
 }
