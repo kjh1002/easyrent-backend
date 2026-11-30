@@ -1,5 +1,8 @@
 package com.easyrent.backend;
 
+import com.easyrent.backend.global.alert.StartupFailureAlert;
+import com.easyrent.backend.global.config.KmsPreflight;
+import java.util.Arrays;
 import java.util.TimeZone;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -14,6 +17,15 @@ public class BackendApplication {
 
   public static void main(String[] args) {
     TimeZone.setDefault(TimeZone.getTimeZone("Asia/Seoul"));
-    SpringApplication.run(BackendApplication.class, args);
+    if (Arrays.asList(args).contains(KmsPreflight.FLAG)) {
+      System.exit(KmsPreflight.run());
+    }
+    try {
+      SpringApplication.run(BackendApplication.class, args);
+      StartupFailureAlert.clear();
+    } catch (RuntimeException | Error e) {
+      StartupFailureAlert.send(e);
+      throw e;
+    }
   }
 }

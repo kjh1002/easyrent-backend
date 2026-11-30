@@ -2,6 +2,7 @@ package com.easyrent.backend.global.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.fail;
 
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -69,5 +70,22 @@ class KmsDataKeyTest {
                     2,
                     1L))
         .hasMessage("down");
+  }
+
+  @Test
+  @DisplayName("사전 점검은 감싼 키를 풀어 보기만 하고, 키가 아직 없으면 통과하며, 풀지 못하면 실패한다")
+  void verifyOnlyUnwraps() {
+    assertThat(KmsDataKey.verify(() -> "wrapped", wrapped -> "plain")).contains("성공");
+    assertThat(KmsDataKey.verify(() -> null, wrapped -> fail("풀기를 호출하면 안 된다"))).contains("없음");
+    assertThatThrownBy(() -> KmsDataKey.verify(() -> "wrapped", wrapped -> ""))
+        .isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(
+            () ->
+                KmsDataKey.verify(
+                    () -> "wrapped",
+                    wrapped -> {
+                      throw new IllegalStateException("kms down");
+                    }))
+        .hasMessage("kms down");
   }
 }

@@ -221,7 +221,22 @@ jobs:
               && rm -f app-layer.tgz app.jar"
 
             # 노드별 .env 에 LOG_NODE_NAME 을 덧붙인다(be1/be2 구분 → 업로드 객체 키 충돌 방지).
-            ssh $NODE "cd ~/easyrent-spring && mv -f spring.env .env && echo 'LOG_NODE_NAME=$NODE' >> .env && chmod 600 .env && docker compose up -d --build spring && docker compose ps"
+            ssh $NODE "cd ~/easyrent-spring && { [ -f .env ] && cp -p .env .env.prev || true; } && mv -f spring.env .env && echo 'LOG_NODE_NAME=$NODE' >> .env && chmod 600 .env && docker compose build spring"
+
+            # 사전 점검 — 돌고 있는 컨테이너를 건드리기 전에, 새 이미지로 OCI KMS 에서 데이터 키를 풀 수 있는지 먼저 본다.
+            # 서버는 키를 못 풀면 기동하지 않고 이전 버전도 같은 키가 필요하므로, 여기서 막지 않으면 되돌릴 곳 없이 노드가 내려간다
+            # (2026-11-30 장애). 실패하면 코드 레이어·.env·이미지를 원래대로 돌려놓고 중단한다. 기존 컨테이너는 그대로 서비스한다.
+            if ! ssh $NODE "cd ~/easyrent-spring && docker rm -f spring-preflight >/dev/null 2>&1; timeout 180 docker compose run --rm --no-deps -T --name spring-preflight -e LOG_DIR=/tmp/preflight-logs spring --kms-preflight 2>&1 | grep -E 'PREFLIGHT|풀기 실패|권한 네임서버' ; exit \${PIPESTATUS[0]}"; then
+              echo "FAIL: $NODE 사전 점검 실패 — 기존 컨테이너는 건드리지 않고 배포를 중단합니다"
+              ssh $NODE "cd ~/easyrent-spring \
+                && { [ -d layers/application.prev ] && rm -rf layers/application && mv layers/application.prev layers/application || true; } \
+                && { [ -f .env.prev ] && mv -f .env.prev .env || true; } \
+                && { docker compose build spring >/dev/null 2>&1 || true; } \
+                && docker compose ps"
+              exit 1
+            fi
+
+            ssh $NODE "cd ~/easyrent-spring && rm -f .env.prev && docker compose up -d spring && docker compose ps"
 
             # 3) 기동 확인 — 최대 120초 대기(KMS 재시도 시간 포함). 실패하면 여기서 죽어서 be2 배포를 막는다.
             #

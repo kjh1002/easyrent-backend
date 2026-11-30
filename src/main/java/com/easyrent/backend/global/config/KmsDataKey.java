@@ -91,15 +91,7 @@ public class KmsDataKey {
   }
 
   private String resolveOnce() {
-    try (KmsCryptoClient client =
-        KmsCryptoClient.builder()
-            .endpoint(cryptoEndpoint)
-            .additionalClientConfigurator(
-                builder ->
-                    builder.property(
-                        ApacheClientProperties.CONNECTION_MANAGER,
-                        connectionManager(new KmsDnsResolver())))
-            .build(authProvider)) {
+    try (KmsCryptoClient client = newClient()) {
       String key =
           resolve(
               this::loadWrapped,
@@ -109,6 +101,43 @@ public class KmsDataKey {
       log.info("암호화 데이터 키를 OCI KMS 로 풀었습니다.");
       return key;
     }
+  }
+
+  public String verify() {
+    if (!isEnabled()) {
+      return "KMS 미사용";
+    }
+    return withRetry(
+        () -> {
+          try (KmsCryptoClient client = newClient()) {
+            return verify(this::loadWrapped, wrapped -> unwrap(client, wrapped));
+          }
+        },
+        ATTEMPTS,
+        RETRY_DELAY_MILLIS);
+  }
+
+  static String verify(Supplier<String> load, Function<String, String> unwrap) {
+    String wrapped = load.get();
+    if (wrapped == null) {
+      return "감싼 데이터 키가 아직 없음(첫 기동 때 생성)";
+    }
+    String key = unwrap.apply(wrapped);
+    if (key == null || key.isBlank()) {
+      throw new IllegalStateException("OCI KMS 가 빈 데이터 키를 돌려주었습니다.");
+    }
+    return "데이터 키 풀기 성공";
+  }
+
+  private KmsCryptoClient newClient() {
+    return KmsCryptoClient.builder()
+        .endpoint(cryptoEndpoint)
+        .additionalClientConfigurator(
+            builder ->
+                builder.property(
+                    ApacheClientProperties.CONNECTION_MANAGER,
+                    connectionManager(new KmsDnsResolver())))
+        .build(authProvider);
   }
 
   static PoolingHttpClientConnectionManager connectionManager(DnsResolver dnsResolver) {
