@@ -1,6 +1,7 @@
 package com.easyrent.backend.global.config;
 
 import com.oracle.bmc.auth.BasicAuthenticationDetailsProvider;
+import com.oracle.bmc.http.client.jersey3.ApacheClientProperties;
 import com.oracle.bmc.keymanagement.KmsCryptoClient;
 import com.oracle.bmc.keymanagement.model.DecryptDataDetails;
 import com.oracle.bmc.keymanagement.model.GenerateKeyDetails;
@@ -12,6 +13,11 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.http.config.RegistryBuilder;
+import org.apache.http.conn.DnsResolver;
+import org.apache.http.conn.socket.ConnectionSocketFactory;
+import org.apache.http.conn.ssl.SSLConnectionSocketFactory;
+import org.apache.http.impl.conn.PoolingHttpClientConnectionManager;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -53,8 +59,8 @@ public class KmsDataKey {
   }
 
   /**
-   * KMS 로 푼 데이터 키(base64). KMS 미사용이면 null. 실패하면 간격을 두고 다시 시도하고(VCN DNS 가 Vault 주소를 일시적으로 못 찾는 일이
-   * 있다), 끝내 실패하면 예외로 기동을 막는다. 간격은 JVM 의 DNS 실패 캐시(10초)보다 길게 둔다.
+   * KMS 로 푼 데이터 키(base64). KMS 미사용이면 null. 실패하면 간격을 두고 다시 시도하고, 끝내 실패하면 예외로 기동을 막는다. DNS 가 Vault
+   * 주소를 못 찾는 경우는 {@link KmsDnsResolver} 가 권한 네임서버에 직접 물어 넘긴다.
    */
   public String resolve() {
     if (!isEnabled()) {
@@ -86,7 +92,14 @@ public class KmsDataKey {
 
   private String resolveOnce() {
     try (KmsCryptoClient client =
-        KmsCryptoClient.builder().endpoint(cryptoEndpoint).build(authProvider)) {
+        KmsCryptoClient.builder()
+            .endpoint(cryptoEndpoint)
+            .additionalClientConfigurator(
+                builder ->
+                    builder.property(
+                        ApacheClientProperties.CONNECTION_MANAGER,
+                        connectionManager(new KmsDnsResolver())))
+            .build(authProvider)) {
       String key =
           resolve(
               this::loadWrapped,
@@ -96,6 +109,14 @@ public class KmsDataKey {
       log.info("암호화 데이터 키를 OCI KMS 로 풀었습니다.");
       return key;
     }
+  }
+
+  static PoolingHttpClientConnectionManager connectionManager(DnsResolver dnsResolver) {
+    return new PoolingHttpClientConnectionManager(
+        RegistryBuilder.<ConnectionSocketFactory>create()
+            .register("https", SSLConnectionSocketFactory.getSocketFactory())
+            .build(),
+        dnsResolver);
   }
 
   static String resolve(

@@ -19,6 +19,13 @@
   에 저장하고, 기동할 때 KMS 로 풀어 메모리에만 둔다. 서버 권한은 정책 `easyrent-kms`(동적 그룹 `easyrent-be`, 이 키만 사용).
   이때 `ENCRYPTION_KEY` 는 예전 데이터 복호화에만 쓰인다. 마스터 키 교체는 OCI 콘솔에서 키를 회전한 뒤 감싼 키 행을 지우고
   `ENCRYPTION_KEY_VERSION` 을 올리는 절차가 필요하다(지우기 전에 재암호화가 끝났는지 확인).
+- **기동 시 KMS 의존**: 데이터 키를 풀지 못하면 서버는 기동하지 않는다(12초 간격 5회 재시도 후 실패). 이전 버전도 같은 키가
+  필요하므로 KMS 에 닿지 못하는 동안에는 배포 자동 복구도 실패한다. 그 노드만 내려가고 다른 노드는 메모리의 키로 계속 서비스한다.
+- **DNS 대비(2026-11-30 장애)**: 리전 DNS 영역의 네임서버 일부(Akamai 쪽)가 갱신이 멈춰 새 Vault 주소를 없는 이름으로 답했고,
+  재귀 DNS 가 그 답을 받는 동안 기동이 실패했다. `KmsDnsResolver` 가 시스템 DNS 실패 시 영역의 권한 네임서버들에 직접 물어
+  하나라도 아는 서버의 답을 쓴다. 접속은 원래 호스트 이름으로 TLS 검증을 하므로 주소가 잘못돼도 다른 서버와 통신하지 않는다.
+  확인: `dig +norec @ns1.p200.dns.oraclecloud.net <vault>-crypto.kms.<region>.oci.oraclecloud.com` 와
+  `dig +norec @a1-143.akam.net ...` 의 답과 SOA 일련번호를 비교한다.
 - **암호화 방식**: AES-256-GCM(`Encryptors.delux`). 예전에 AES-256-CBC 로 저장된 값도 읽을 수 있고,
   `ENCRYPTION_KEY_VERSION` 을 1 올려 배포하면 배치가 키는 그대로 둔 채 전부 GCM 으로 다시 암호화한다.
 - **이중키 복호화**: 암호화는 항상 현재 키(`ENCRYPTION_KEY`)로 한다. 복호화는 현재 키 GCM → 이전 키 GCM →
