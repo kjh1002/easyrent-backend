@@ -21,5 +21,5 @@ COPY layers/application/ ./
 
 # 레이어드로 풀어놓은 상태에서는 -jar 가 아니라 런처 클래스를 직접 실행한다.
 # Boot 3.2+ 부터 로더 패키지가 org.springframework.boot.loader.launch 로 바뀌었고,
-# 이 프로젝트(Boot 4.0.2) jar 의 MANIFEST Main-Class 도 아래와 동일함을 확인했다.
+# 이 프로젝트(Boot 4.0.10) jar 의 MANIFEST Main-Class 도 아래와 동일함을 확인했다.
 ENTRYPOINT ["java", "-Duser.timezone=Asia/Seoul", "org.springframework.boot.loader.launch.JarLauncher"]

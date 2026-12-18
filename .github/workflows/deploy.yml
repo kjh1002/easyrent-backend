@@ -221,7 +221,7 @@ jobs:
               && rm -f app-layer.tgz app.jar"
 
             # 노드별 .env 에 LOG_NODE_NAME 을 덧붙인다(be1/be2 구분 → 업로드 객체 키 충돌 방지).
-            ssh $NODE "cd ~/easyrent-spring && { [ -f .env ] && cp -p .env .env.prev || true; } && mv -f spring.env .env && echo 'LOG_NODE_NAME=$NODE' >> .env && chmod 600 .env && docker compose build spring"
+            ssh $NODE "cd ~/easyrent-spring && { [ -f .env ] && cp -p .env .env.prev || true; } && mv -f spring.env .env && echo 'LOG_NODE_NAME=$NODE' >> .env && chmod 600 .env && { docker pull -q eclipse-temurin:21-jre >/dev/null 2>&1 || true; } && docker compose build spring"
 
             # 사전 점검 — 돌고 있는 컨테이너를 건드리기 전에, 새 이미지로 OCI KMS 에서 데이터 키를 풀 수 있는지 먼저 본다.
             # 서버는 키를 못 풀면 기동하지 않고 이전 버전도 같은 키가 필요하므로, 여기서 막지 않으면 되돌릴 곳 없이 노드가 내려간다
