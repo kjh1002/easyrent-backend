@@ -178,10 +178,11 @@ public class GlobalExceptionHandler {
    * <p>이걸 처리하지 않으면 아래 Exception 핸들러가 500 으로 응답한다. 클라이언트/봇이 손상된 본문을 보내면 서버 오류가 아닌데도 5xx 지표가 오염되고 장애
    * 알림이 발생한다. 405/404 와 같은 취지로, 잘못된 요청은 4xx 로 응답한다. (파싱 예외 메시지는 내부 구조를 드러낼 수 있어 응답엔 일반 메시지만.)
    */
-  @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
-  public ResponseEntity<ErrorResponse> handleNotReadable(
-      org.springframework.http.converter.HttpMessageNotReadableException e,
-      HttpServletRequest request) {
+  @ExceptionHandler({
+    org.springframework.http.converter.HttpMessageNotReadableException.class,
+    org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class
+  })
+  public ResponseEntity<ErrorResponse> handleNotReadable(Exception e, HttpServletRequest request) {
     log.debug("Malformed request body: {} {}", request.getMethod(), request.getRequestURI());
     return ResponseEntity.status(HttpStatus.BAD_REQUEST)
         .body(

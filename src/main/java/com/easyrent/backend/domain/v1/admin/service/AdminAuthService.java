@@ -8,6 +8,7 @@ import com.easyrent.backend.global.alert.AlertLevel;
 import com.easyrent.backend.global.alert.AlertNotifier;
 import com.easyrent.backend.global.exception.CustomException;
 import com.easyrent.backend.global.exception.ErrorCode;
+import com.easyrent.backend.global.logging.RequestLoggingFilter;
 import com.easyrent.backend.global.logging.SecurityAuditLogger;
 import com.easyrent.backend.global.security.JwtTokenProvider;
 import com.easyrent.backend.global.util.TotpService;
@@ -18,6 +19,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -32,6 +34,8 @@ public class AdminAuthService {
   private static final String LOGIN_FAIL_PREFIX = "admin:login:fail:";
   private static final int MAX_LOGIN_ATTEMPTS = 5;
   private static final int LOCKOUT_SECONDS = 900;
+  private static final String IP_FAIL_PREFIX = "admin:login:fail:ip:";
+  private static final int MAX_IP_ATTEMPTS = 10;
 
   private final AdminAccountRepository repository;
   private final PasswordEncoder passwordEncoder;
@@ -48,8 +52,9 @@ public class AdminAuthService {
   /** 1차 로그인(아이디/비번). 2FA 켜져 있으면 OTP 챌린지 토큰만 발급. */
   @Transactional(noRollbackFor = CustomException.class)
   public LoginResult login(String username, String rawPassword) {
-    String failKey = LOGIN_FAIL_PREFIX + username;
+    assertIpNotBlocked();
     AdminAccount account = repository.findByUsername(username).orElse(null);
+    String failKey = LOGIN_FAIL_PREFIX + (account != null ? account.getUsername() : username);
     assertNotLocked(username, failKey, account);
     AdminAccount admin = account != null && account.isEnabled() ? account : null;
     if (admin == null || !passwordEncoder.matches(rawPassword, admin.getPassword())) {
@@ -98,11 +103,56 @@ public class AdminAuthService {
           null,
           SecurityAuditLogger.RESULT_BLOCKED,
           java.util.Map.of("attempts", count));
+      recordIpFailure();
       throw new CustomException(ErrorCode.ADMIN_LOGIN_LOCKED);
     }
   }
 
+  private void assertIpNotBlocked() {
+    String ip = MDC.get(RequestLoggingFilter.MDC_CLIENT_IP);
+    String count = ip == null ? null : redisTemplate.opsForValue().get(IP_FAIL_PREFIX + ip);
+    if (count != null && Integer.parseInt(count) >= MAX_IP_ATTEMPTS) {
+      throw new CustomException(ErrorCode.ADMIN_LOGIN_LOCKED);
+    }
+  }
+
+  private void recordIpFailure() {
+    String ip = MDC.get(RequestLoggingFilter.MDC_CLIENT_IP);
+    if (ip == null) {
+      return;
+    }
+    String key = IP_FAIL_PREFIX + ip;
+    Long attempts = redisTemplate.opsForValue().increment(key);
+    if (attempts == null || (attempts != 1L && attempts != MAX_IP_ATTEMPTS)) {
+      return;
+    }
+    redisTemplate.expire(key, LOCKOUT_SECONDS, TimeUnit.SECONDS);
+    if (attempts == MAX_IP_ATTEMPTS) {
+      securityAuditLogger.event(
+          "admin_login_ip_blocked",
+          ip,
+          "CLIENT_IP",
+          null,
+          SecurityAuditLogger.RESULT_BLOCKED,
+          java.util.Map.of("attempts", String.valueOf(attempts)));
+      try {
+        alertNotifier.send(
+            AlertLevel.SECURITY,
+            "관리자 로그인 IP 차단",
+            "같은 IP에서 관리자 로그인 실패가 "
+                + attempts
+                + "회 발생해 해당 IP의 관리자 로그인을 "
+                + (LOCKOUT_SECONDS / 60)
+                + "분간 차단했습니다.",
+            java.util.Map.of("실패횟수", String.valueOf(attempts)),
+            "admin-ip-block:" + ip);
+      } catch (Exception ignored) {
+      }
+    }
+  }
+
   private void recordLoginFailure(String username, String failKey) {
+    recordIpFailure();
     Long attempts = redisTemplate.opsForValue().increment(failKey);
     if (attempts != null && attempts == 1L) {
       redisTemplate.expire(failKey, LOCKOUT_SECONDS, TimeUnit.SECONDS);
@@ -145,6 +195,7 @@ public class AdminAuthService {
   /** 2차(OTP) 검증 후 액세스 토큰 발급. */
   @Transactional(noRollbackFor = CustomException.class)
   public LoginResult verifyOtp(String challengeToken, String otp) {
+    assertIpNotBlocked();
     Claims claims;
     try {
       claims = jwtTokenProvider.getClaims(challengeToken);

@@ -29,6 +29,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -121,6 +122,42 @@ class AdminAuthHardeningTest {
     when(values.get(FAIL_KEY)).thenReturn("4");
     assertThat(service.verifyOtp(challenge, "123456").accessToken()).isNotNull();
     verify(redis).delete(FAIL_KEY);
+  }
+
+  @Test
+  @DisplayName("아이디 대소문자를 바꿔도 같은 계정의 잠금 카운터에 쌓인다")
+  void usernameCaseVariantsShareOneLockCounter() {
+    AdminAccount admin = admin();
+    when(repository.findByUsername("OP")).thenReturn(Optional.of(admin));
+    assertThatThrownBy(() -> service.login("OP", "wrong"))
+        .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ADMIN_LOGIN_FAILED);
+    verify(values).increment(FAIL_KEY);
+
+    when(values.get(FAIL_KEY)).thenReturn("5");
+    assertThatThrownBy(() -> service.login("OP", "wrong"))
+        .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ADMIN_LOGIN_LOCKED);
+  }
+
+  @Test
+  @DisplayName("같은 IP 의 실패가 10회 쌓이면 알림을 보내고, 그 IP 는 올바른 비밀번호로도 로그인하지 못한다")
+  void ipIsBlockedAfterTenFailures() {
+    String ipKey = "admin:login:fail:ip:203.0.113.9";
+    MDC.put("clientIp", "203.0.113.9");
+    try {
+      admin();
+      when(values.increment(ipKey)).thenReturn(10L);
+      assertThatThrownBy(() -> service.login("op", "wrong"))
+          .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ADMIN_LOGIN_FAILED);
+      verify(redis).expire(eq(ipKey), eq(900L), any());
+      verify(alerts).send(eq(AlertLevel.SECURITY), anyString(), anyString(), any(), anyString());
+
+      when(values.get(ipKey)).thenReturn("10");
+      when(passwordEncoder.matches("pw", "hash")).thenReturn(true);
+      assertThatThrownBy(() -> service.login("op", "pw"))
+          .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ADMIN_LOGIN_LOCKED);
+    } finally {
+      MDC.remove("clientIp");
+    }
   }
 
   @Test
