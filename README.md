@@ -1,4 +1,26 @@
-# easyrent Backend
+# 이지렌트(EasyRent) — Backend
+
+월세를 카드로 결제하면 임대인 계좌로 송금해 주는 월세 납부 서비스 **이지렌트**의 API 서버입니다.
+2026년 6월부터 운영 중이며, 저는 백엔드·인프라·보안을 맡고 있습니다.
+
+> **공개용 사본입니다.** 원본은 회사 비공개 레포입니다. 운영 서버 주소·도메인·식별자와 개인정보는 예시 값(`easyrent.example.com`, `203.0.113.10` 등)으로 바꿨고, 커밋 내역은 병합 커밋을 빼고 메시지 표기를 통일했습니다. 커밋 단위·날짜·작성자는 원본 그대로입니다. 열람용으로 공개하며 사용 허가(라이선스)는 없습니다.
+
+| | |
+|---|---|
+| 기간 | 2026.06 ~ (운영 중) |
+| 구성 | [Backend](https://github.com/kjh1002/easyrent-backend) · [Frontend](https://github.com/kjh1002/easyrent-frontend) · [Admin](https://github.com/kjh1002/easyrent-admin) |
+| 스택 | Java 21 · Spring Boot 4 · MariaDB(Flyway) · Redis · OCI(Object Storage·KMS) · Docker · GitHub Actions |
+| 개발 | 2명(커밋 기준) — kjh1002 179개 중 145개, ohige01 34개 |
+
+## 맡은 일
+
+- **인증·접근 통제** — 보안 점검 지적(C1, H1~H6) 조치: 비밀 없이 토큰이 발급되던 경로 폐지, 웹훅 공유 비밀 검증, SMS 인증·관리자 로그인 무차별 대입 방어, 계약 파일 소유권 검증(IDOR), 관리자 토큰 httpOnly 쿠키화, refresh 토큰 해시·회전. 관리자 2차 인증(TOTP) 강제, 권한 3단계, 로그인 잠금.
+- **개인정보 보호** — 계좌번호 AES-256-GCM 암호화와 OCI KMS 봉투 암호화(마스터 키는 HSM 보관), 키 교체 배치, 민감정보 열람 감사 로그, 탈퇴 회원 즉시 파기와 보존 기간 만료 파기. → [docs/key-rotation.md](docs/key-rotation.md)
+- **배포·운영** — GitHub Actions 배포(로드밸런서를 거쳐 2개 노드, 기동 실패 시 이전 릴리스로 자동 복귀, 배포 전 KMS 사전 점검), 레이어드 jar, Flyway 도입, 비밀값 런타임 주입. → [docs/db-restore.md](docs/db-restore.md)
+- **관측·알림** — 로그 영속화와 보안 감사 로그, Actuator·Prometheus 지표, Discord·텔레그램 운영 알림, 서버 현황판. → [docs/observability.md](docs/observability.md) · [docs/alerting.md](docs/alerting.md)
+- **결제·송금** — 선정산 운영 스위치, 송금 실패 처리와 환불, 펌뱅킹 이체 연동, 관리자 API.
+
+---
 
 ## 🚀 시작하기
 
